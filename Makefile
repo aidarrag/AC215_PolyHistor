@@ -41,7 +41,7 @@ lock:
 
 ## make local: run the pipeline without Docker (quick check on the fixtures); reads .env like compose does
 ## (values in your shell win over .env, e.g. INGEST_MODE=aic make local)
-ENV_FILE := $(if $(wildcard .env),--env-file $(CURDIR)/.env)
+ENV_FILE := $(if $(wildcard .env),--env-file ../../.env)
 local:
 	@for s in $(PIPELINE); do echo "== $$s"; (cd services/$$s && uv run $(ENV_FILE) python -m src.main) || exit 1; done
 	@echo "== api: cd services/api && uv run --env-file ../../.env uvicorn src.main:app --reload"
