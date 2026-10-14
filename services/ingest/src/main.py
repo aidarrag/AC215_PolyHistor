@@ -51,6 +51,11 @@ def fetch_aic(out_file) -> int:
 
 
 def main() -> None:
+    # Once a DATA_VERSION is frozen, its raw pull is no longer needed: don't hit AIC again
+    if paths.manifest_path().exists() and not paths.force_rebuild():
+        log("ingest", status="skipped", reason=f"{paths.data_version()} already built; FORCE_REBUILD=1 to redo")
+        return
+
     mode = os.environ.get("INGEST_MODE", "fixture")
     snapshot = os.environ.get("SNAPSHOT_DATE", date.today().isoformat())
     out_dir = paths.raw_dir("aic") / snapshot

@@ -9,7 +9,7 @@ Docker and it falls back to ./data at the repo root.
       processed/<DATA_VERSION>/images/<id>.jpg       Alex: downloaded images
       processed/<DATA_VERSION>/manifest.json         Alex: counts, checksums, commit
       indexes/<DATA_VERSION>/images/                 Andrew: faiss.index, id_map.json, index_meta.json
-      indexes/<DATA_VERSION>/text/                   Benedict: index_meta.json (vectors live in ChromaDB)
+      indexes/<DATA_VERSION>/text/                   Benedict: index_meta.json (vectors live in the ChromaDB server)
 """
 
 import os
@@ -24,6 +24,11 @@ def data_dir() -> Path:
 
 def data_version() -> str:
     return os.environ.get("DATA_VERSION", "data-v1")
+
+
+def force_rebuild() -> bool:
+    """FORCE_REBUILD=1 makes pipeline steps redo work whose output already exists for this DATA_VERSION."""
+    return os.environ.get("FORCE_REBUILD", "0") == "1"
 
 
 def raw_dir(source: str = "aic") -> Path:

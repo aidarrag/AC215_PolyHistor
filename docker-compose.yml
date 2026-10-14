@@ -5,6 +5,7 @@
 #   chromadb (vector database) runs alongside
 #
 # Every service mounts ./data at /data and reads the same DATA_VERSION.
+# Pipeline steps whose output already exists for DATA_VERSION skip themselves (FORCE_REBUILD=1 redoes them).
 
 x-common: &common
   env_file:
@@ -14,6 +15,7 @@ x-common: &common
     DATA_DIR: /data
     DATA_VERSION: ${DATA_VERSION:-data-v1}
     GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    FORCE_REBUILD: ${FORCE_REBUILD:-0}
     FIXTURES_PATH: /repo/fixtures/artworks_sample.jsonl
   volumes:
     - ./data:/data
@@ -40,6 +42,7 @@ services:
     image: chromadb/chroma:0.5.23
     ports: ["8001:8000"]
     volumes:
+      # Local dev only. Where the shared Chroma server runs and how versions map to it is Benedict's call (README: Open decisions)
       - ./data/chroma:/chroma/chroma
 
   index-text:

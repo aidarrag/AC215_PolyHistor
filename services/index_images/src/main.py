@@ -4,6 +4,8 @@ Placeholder for now: counts the images it would embed and writes index_meta.json
 runs end to end. Andrew replaces build_index() with the real thing.
 
 Output: data/indexes/<DATA_VERSION>/images/{faiss.index, id_map.json, index_meta.json}
+Set "status" in index_meta.json to something other than "placeholder" once the real index is built: that is
+what makes reruns skip this step.
 """
 
 import json
@@ -27,8 +29,17 @@ def build_index(artworks: list[Artwork], out_dir) -> str:
     return "placeholder"
 
 
+def already_built() -> bool:
+    """A real index exists for this DATA_VERSION (placeholder runs are cheap, so they always rerun)."""
+    meta = paths.index_dir("images") / "index_meta.json"
+    return meta.exists() and json.loads(meta.read_text()).get("status") != "placeholder"
+
+
 def main() -> None:
-    df = pd.read_parquet(paths.catalog_path())
+    if already_built() and not paths.force_rebuild():
+        log("index_images", status="skipped", reason=f"{paths.data_version()} already indexed; FORCE_REBUILD=1 to redo")
+        return
+    df =pd.read_parquet(paths.catalog_path())
     artworks = [Artwork.from_row(row) for row in df.to_dict(orient="records")]
     with_image = [a for a in artworks if a.image_local_path and (paths.processed_dir() / a.image_local_path).exists()]
 

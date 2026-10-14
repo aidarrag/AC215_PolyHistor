@@ -4,6 +4,9 @@ Placeholder for now: builds the documents and chunks and records what it would i
 pipeline runs end to end. Benedict replaces embed_and_store() with the real thing.
 
 Output: vectors in ChromaDB (collection CHROMA_COLLECTION) + data/indexes/<DATA_VERSION>/text/index_meta.json
+Set "status" in index_meta.json to something other than "placeholder" once the real index is built: that is
+what makes reruns skip this step. Open decisions for Benedict (README): where the shared Chroma server runs,
+and how DATA_VERSION maps to it (e.g. one collection per version, "artworks-data-v1").
 """
 
 import json
@@ -61,8 +64,17 @@ def embed_and_store(chunks: list[DocumentChunk]) -> str:
     return "placeholder"
 
 
+def already_built() -> bool:
+    """A real index exists for this DATA_VERSION (placeholder runs are cheap, so they always rerun)."""
+    meta = paths.index_dir("text") / "index_meta.json"
+    return meta.exists() and json.loads(meta.read_text()).get("status") != "placeholder"
+
+
 def main() -> None:
-    df = pd.read_parquet(paths.catalog_path())
+    if already_built() and not paths.force_rebuild():
+        log("index_text", status="skipped", reason=f"{paths.data_version()} already indexed; FORCE_REBUILD=1 to redo")
+        return
+    df =pd.read_parquet(paths.catalog_path())
     artworks = [Artwork.from_row(row) for row in df.to_dict(orient="records")]
     chunks = [c for a in artworks for c in chunk(a, build_document(a))]
     status = embed_and_store(chunks)

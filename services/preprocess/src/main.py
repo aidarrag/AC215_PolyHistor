@@ -92,7 +92,11 @@ def sha256(path) -> str:
 
 def main() -> None:
     version = paths.data_version()
-    snapshots = sorted(p for p in paths.raw_dir("aic").iterdir() if p.is_dir())
+    # A version is frozen once its manifest exists: never overwrite it by accident
+    if paths.manifest_path().exists() and not paths.force_rebuild():
+        log("preprocess", status="skipped", reason=f"{version} already built; FORCE_REBUILD=1 to redo")
+        return
+    snapshots =sorted(p for p in paths.raw_dir("aic").iterdir() if p.is_dir())
     if not snapshots:
         raise SystemExit("No raw snapshot found; run ingest first")
     snapshot = snapshots[-1]
