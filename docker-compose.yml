@@ -1,0 +1,66 @@
+# One command runs everything in order:  make run   (= docker compose up --build)
+#
+#   ingest -> preprocess -> index-images ┐
+#                        -> index-text   ┴-> api
+#   chromadb (vector database) runs alongside
+#
+# Every service mounts ./data at /data and reads the same DATA_VERSION.
+
+x-common: &common
+  env_file:
+    - path: .env
+      required: false
+  environment: &env
+    DATA_DIR: /data
+    DATA_VERSION: ${DATA_VERSION:-data-v1}
+    GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    FIXTURES_PATH: /repo/fixtures/artworks_sample.jsonl
+  volumes:
+    - ./data:/data
+    - ./fixtures:/repo/fixtures:ro
+
+services:
+  ingest:
+    <<: *common
+    build: { context: ., dockerfile: services/ingest/Dockerfile }
+
+  preprocess:
+    <<: *common
+    build: { context: ., dockerfile: services/preprocess/Dockerfile }
+    depends_on:
+      ingest: { condition: service_completed_successfully }
+
+  index-images:
+    <<: *common
+    build: { context: ., dockerfile: services/index_images/Dockerfile }
+    depends_on:
+      preprocess: { condition: service_completed_successfully }
+
+  chromadb:
+    image: chromadb/chroma:0.5.23
+    ports: ["8001:8000"]
+    volumes:
+      - ./data/chroma:/chroma/chroma
+
+  index-text:
+    <<: *common
+    build: { context: ., dockerfile: services/index_text/Dockerfile }
+    environment:
+      <<: *env
+      CHROMA_HOST: chromadb
+      CHROMA_PORT: "8000"
+    depends_on:
+      preprocess: { condition: service_completed_successfully }
+      chromadb: { condition: service_started }
+
+  api:
+    <<: *common
+    build: { context: ., dockerfile: services/api/Dockerfile }
+    environment:
+      <<: *env
+      CHROMA_HOST: chromadb
+      CHROMA_PORT: "8000"
+    ports: ["8000:8000"]
+    depends_on:
+      index-images: { condition: service_completed_successfully }
+      index-text: { condition: service_completed_successfully }

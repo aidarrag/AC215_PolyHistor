@@ -1,0 +1,30 @@
+# Data, images and indexes never go in git (versioned via data/ manifests + the bucket)
+data/
+*.parquet
+*.index
+*.faiss
+*.npy
+images/
+chroma/
+
+# Secrets
+.env
+*.json.key
+gcp-key*.json
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Node (frontend, later)
+node_modules/
+dist/
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/

@@ -1,0 +1,9 @@
+# Build context is the repo root, so keep it small
+data/
+.git/
+**/.venv/
+**/__pycache__/
+**/node_modules/
+reports/
+examples/
+.env

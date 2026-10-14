@@ -1,0 +1,17 @@
+[project]
+name = "index-text"
+version = "0.1.0"
+description = "Text documents, chunks, embeddings and ChromaDB (owner: Benedict)"
+requires-python = ">=3.11"
+dependencies = [
+  "polyhistor-schema",
+  "pandas>=2.2",
+  "pyarrow>=16",
+  # Benedict: add e.g. "chromadb-client", "sentence-transformers" or "google-cloud-aiplatform"
+]
+
+[tool.uv]
+package = false  # a runnable service, not a library
+
+[tool.uv.sources]
+polyhistor-schema = { path = "../../packages/polyhistor_schema", editable = true }

@@ -1,0 +1,17 @@
+[project]
+name = "index-images"
+version = "0.1.0"
+description = "CLIP embeddings and the FAISS index (owner: Andrew)"
+requires-python = ">=3.11"
+dependencies = [
+  "polyhistor-schema",
+  "pandas>=2.2",
+  "pyarrow>=16",
+  # Andrew: add e.g. "open-clip-torch", "faiss-cpu", "pillow"
+]
+
+[tool.uv]
+package = false  # a runnable service, not a library
+
+[tool.uv.sources]
+polyhistor-schema = { path = "../../packages/polyhistor_schema", editable = true }

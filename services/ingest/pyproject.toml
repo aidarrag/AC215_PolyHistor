@@ -1,0 +1,15 @@
+[project]
+name = "ingest"
+version = "0.1.0"
+description = "Pull public-domain paintings from the AIC API into a raw snapshot (owner: Alex)"
+requires-python = ">=3.11"
+dependencies = [
+  "polyhistor-schema",
+  "httpx>=0.27",
+]
+
+[tool.uv]
+package = false  # a runnable service, not a library
+
+[tool.uv.sources]
+polyhistor-schema = { path = "../../packages/polyhistor_schema", editable = true }
