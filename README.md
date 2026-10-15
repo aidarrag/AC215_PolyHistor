@@ -19,11 +19,12 @@ No Docker handy? `make local` runs the pipeline steps with `uv` directly.
 
 ## Which command when
 
-The pipeline (ingest, preprocess, both indexes) is a batch job that **produces** data and indexes. The API is a long-running server that only **reads** them. You build a `DATA_VERSION` once; after that you only start the API. (Sharing a built version so other machines don't rebuild it is an [open decision](#open-decisions-and-who-owns-them).)
+The pipeline (ingest, preprocess, both indexes) is a batch job that **produces** data and indexes. The API is a long-running server that only **reads** them. You build a `DATA_VERSION` once; after that you only start the API. To get a built version without rebuilding it, use `make pull-data` (see [Data layout and versioning](#data-layout-and-versioning)).
 
 | Situation | Command | What happens |
 | --- | --- | --- |
 | Fresh clone, or you don't know what's in `data/` | `make run` | Builds whatever is missing for `DATA_VERSION`, then serves the API. Steps already built skip themselves (look for `"status": "skipped"` in the logs), so this is safe to rerun. |
+| Fresh clone, and you want the real data without rebuilding | `make pull-data`, then `make api` | Downloads the versioned data from the GCS bucket with DVC. Needs bucket access (see below). |
 | Data is built, you're working on the API or frontend | `make api` | Starts only ChromaDB and the API on the existing data. No pipeline step runs. Fastest. |
 | You only want to (re)check the data and indexes | `make pipeline` | Runs the pipeline steps, skipping what's built, then stops. |
 | You changed pipeline code and need to redo the current version | `make rebuild` | Forces every step to run again and **overwrites** that version. For a new AIC pull, prefer bumping `DATA_VERSION` (e.g. `data-v2`) instead. |
@@ -52,8 +53,8 @@ ingest ──► preprocess ──► index-images ──┐
 
 | Who | Your job | Fill in | Test with |
 | --- | --- | --- | --- |
-| **Alex** | **1. The data:** finish the AIC pull and the record mapping (starter code is drafted), then build the real 50-painting fixture, then the full `data-v1`. | `fetch_aic()` in `services/ingest/src/main.py`; `map_aic_record()` in `services/preprocess/src/main.py`; `fixtures/artworks_sample.jsonl` | `make local` |
-| **Alex** | **2. Data versioning:** DVC + a GCS bucket, so every machine gets the same `data-v1` without rerunning the pipeline. Details in [Open decisions](#open-decisions-and-who-owns-them). | `make pull-data` / `make push-data` (stubs in the `Makefile`) | A fresh clone gets `data-v1` with `make pull-data` |
+| **Alex** | **1. The data:** 50-painting fixture; full `data-v1` (1,874 paintings). | `fetch_aic()` in `services/ingest/src/main.py`; `map_aic_record()` in `services/preprocess/src/main.py`; `services/preprocess/src/build_fixture.py` | `make local` |
+| **Alex** | **2. Data versioning:** DVC + the GCS bucket, so every machine gets the same `data-v1` without rerunning the pipeline. | `services/data_versioning`; `make pull-data` / `make push-data` | A fresh clone gets `data-v1` with `make pull-data` |
 | **Andrew** | CLIP image vectors into FAISS. | `build_index()` in `services/index_images/src/main.py` | `make local` (needs images: see below) |
 | **Benedict** | Text chunks embedded into ChromaDB. Chunking and the document template already run; swap them if you like. | `embed_and_store()` in `services/index_text/src/main.py` | `make local` with a Chroma server running (see [Working on your piece](#working-on-your-piece)) |
 | **Kyle** | The two search tools. `rrf_merge` and `search_combined` are done. | `search_text()` in `packages/polyhistor_search/src/polyhistor_search/text.py`; `search_images()` in `images.py` | Through the API with `MOCK_MODE=false` (see below) |
@@ -69,7 +70,7 @@ Alex's 50-painting fixture ──► Andrew (needs images) ──┐
    image_url filled in)
 ```
 
-The current fixture is 3 records with placeholder descriptions and **no images**, so Andrew can't test anything and Benedict's chunks are placeholder text until Alex's fixture lands. **Alex: the fixture comes first.** Preprocess accepts it either as raw AIC records or already in `Artwork` shape. With `image_url` filled in, `DOWNLOAD_IMAGES=1 make local` fetches the images.
+The fixture is 50 real paintings with descriptions and `image_url` filled in, so `DOWNLOAD_IMAGES=1 make local` gives Andrew 50 images and Benedict real text in about a minute. To rebuild it: `cd services/preprocess && uv run --env-file ../../.env python -m src.build_fixture`.
 
 ### Hand-offs between people
 
@@ -111,14 +112,20 @@ data/                                   # never committed (see .gitignore)
 
 We pull from AIC once, freeze the result as `data-v1`, and every container reads `DATA_VERSION` from the environment and writes it into every log line. A new pull or a processing change means a new version (`data-v2`), never an overwrite. Indexes are built from one version and belong to it.
 
+**data-v1** (pulled Oct 14, 2026): all 1,874 public-domain AIC paintings that have an image. 1,851 images (AIC refuses 23 image files), 718 with a catalog description, 1,272 with subject terms. Counts and checksum: `data/processed/data-v1/manifest.json`.
+
+**Getting it:** `make pull-data` downloads it from `gs://polyhistor-215-project-data/dvc_store` (for that exact version, `git checkout data-v1` first). Credentials, first one found wins: the key at `../secrets/gcp-key.json`;  or your own Google login (g.harvard) (`gcloud auth application-default login`); on the GCP VM, the VM's service account (grant it Storage Object Viewer). Git tracks only the small `*.dvc` pointer files under `data/`.
+
+**Versioning a new build:** `make push-data`, then commit the `.dvc` files it lists and tag the version (`data-v2`, ...) on `main` after the merge.
+
 ## Open decisions and who owns them
 
 The skeleton fixes the **interfaces** (the shared schema, the paths, what each step reads and writes, the make targets). How each piece is built and hosted is its owner's call. We aim for standard practice, not shortcuts that only work because the first dataset is small, and we'll rewire the skeleton once each piece settles. Decide, then update this list and tell whoever is affected.
 
 | Owner | Open decision | Affects |
 | --- | --- | --- |
-| **Alex** | **Data versioning and sharing with DVC + a GCS bucket** (this is Alex's job alongside the data itself, not optional). Create the bucket (and choose public-read or private), `dvc init`, decide what DVC tracks (raw snapshot, `processed/<v>/`, likely the FAISS index), and fill in the stubbed `make pull-data` / `make push-data`. Goal: a new machine (teammate, the VM, a grader) gets `data-v1` without rerunning the pipeline. | Everyone; the VM |
-| **Alex** | **Turning on the real pull:** `INGEST_MODE=aic` and `DOWNLOAD_IMAGES=1` (add them to `.env.example`), then freeze `data-v1`. | Everyone downstream |
+| **Alex** | **Decided: data versioning.** DVC in a container (`services/data_versioning`); private bucket `polyhistor-215-project-data`, remote `dvc_store/`. Tracks the raw snapshot and `processed/<v>/`, plus an index once its `index_meta.json` status is real (not `"placeholder"`). Access by IAM grant (Storage Object Viewer), not shared keys. | Everyone; the VM |
+| **Alex** | **Decided: the real pull.** `INGEST_MODE`, `DOWNLOAD_IMAGES`, `MAX_RECORDS`, `SNAPSHOT_DATE` are in `.env.example`; `data-v1` is frozen. | Everyone downstream |
 | **Benedict** | **ChromaDB as a server.** Where the shared instance runs (e.g. a service on the GCP VM, or a managed vector database), how teammates and the API reach it (`CHROMA_HOST`/`CHROMA_PORT`), how `DATA_VERSION` maps to it (e.g. one collection per version, `artworks-data-v1`), and how it's backed up. The compose `chromadb` service with `./data/chroma` is a local-dev placeholder. | Kyle (search_text), Moksha (API config, VM) |
 | **Benedict + Kyle** | **Text embedding model** (`TEXT_EMBEDDING_MODEL=TBD`). Queries must be embedded with the same model as the chunks. | Both |
 | **Andrew** | **CLIP model** (pin `CLIP_MODEL`) and **how model weights get into containers**: downloaded once at image build, not at every container start. Where `faiss.index` is shared is part of Alex's DVC setup. | Kyle (same model for queries), Moksha (API image) |
@@ -147,7 +154,8 @@ The API runs in mock mode until Kyle's tools are built (`MOCK_MODE=auto`), so fr
 | `make pipeline` | Data and indexes only (skips what's built) |
 | `make rebuild` | Redo every pipeline step for `DATA_VERSION`, overwriting it |
 | `make api` | API and ChromaDB only (no pipeline), on existing data or the fixture |
-| `make pull-data` / `make push-data` | Share built data and indexes (stub until Alex sets up DVC) |
+| `make pull-data` / `make push-data` | Download a versioned `DATA_VERSION` from the bucket / version and upload a built one (DVC) |
+| `make data-status` | Compare local data with the bucket |
 | `make local` | Pipeline without Docker |
 | `make lock` | Refresh every `uv.lock` |
 | `make logs` | Save the last run's logs to `reports/ms2/logs/` |
@@ -157,7 +165,7 @@ The API runs in mock mode until Kyle's tools are built (`MOCK_MODE=auto`), so fr
 
 - [ ] GCP VM running Docker, screenshot in `reports/ms2/`
 - [ ] `make run` works from a fresh clone on the VM
-- [ ] Real AIC ingest and preprocess, frozen as `data-v1` (Alex)
+- [x] Real AIC ingest and preprocess, frozen as `data-v1` (Alex)
 - [ ] Text chunks embedded into ChromaDB (Benedict)
 - [ ] CLIP vectors in FAISS (Andrew)
 - [ ] `search_text`, `search_images`, `search_combined` working; RAG example saved to `examples/rag_example_01.json` (Kyle)
