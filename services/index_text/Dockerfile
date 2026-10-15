@@ -13,5 +13,14 @@ COPY services/index_text/pyproject.toml services/index_text/uv.lock services/ind
 WORKDIR /repo/services/index_text
 RUN uv sync --frozen --no-dev
 
+# Model weights are downloaded once, into the image, at build time (not at every container start); the container
+# then runs offline. Keep in step with DEFAULT_MODEL / DEFAULT_REVISION in src/main.py.
+ARG TEXT_EMBEDDING_MODEL=BAAI/bge-base-en-v1.5
+ARG TEXT_EMBEDDING_REVISION=a5beb1e3e68b9ab74eb54cfd186867f64f240e1a
+ENV HF_HOME=/opt/huggingface
+RUN uv run --frozen --no-sync python -c "from sentence_transformers import SentenceTransformer; \
+SentenceTransformer('${TEXT_EMBEDDING_MODEL}', revision='${TEXT_EMBEDDING_REVISION}')"
+ENV HF_HUB_OFFLINE=1
+
 COPY services/index_text/src ./src
 CMD ["uv", "run", "--frozen", "--no-sync", "python", "-m", "src.main"]
