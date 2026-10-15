@@ -1,5 +1,10 @@
 # Data, images and indexes never go in git (versioned via data/ manifests + the bucket)
-data/
+# Data never goes in git: DVC versions it in the bucket (make push-data / make pull-data).
+# Only DVC's small pointer files (*.dvc) and the .gitignore files it writes are committed.
+/data/**
+!/data/**/
+!/data/**/*.dvc
+!/data/**/.gitignore
 *.parquet
 *.index
 *.faiss

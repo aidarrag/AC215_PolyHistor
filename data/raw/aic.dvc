@@ -1,0 +1,6 @@
+outs:
+- md5: 6458efc34d2895990359033dbe37222f.dir
+  size: 5353194
+  nfiles: 21
+  hash: md5
+  path: aic
