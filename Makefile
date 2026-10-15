@@ -4,7 +4,7 @@ export GIT_COMMIT
 SERVICES := ingest preprocess index_text index_images api
 PIPELINE := ingest preprocess index_images index_text
 
-.PHONY: run pipeline rebuild api pull-data push-data down clean lock local logs
+.PHONY: run pipeline rebuild api pull-data push-data data-status down clean lock local logs
 
 ## make run: build data + indexes if missing (steps already built for DATA_VERSION skip), then serve the API on :8000
 run:
@@ -22,10 +22,18 @@ rebuild:
 api:
 	docker compose up --build --no-deps chromadb api
 
-## make pull-data / push-data: share built data + indexes so new machines don't rebuild them.
-## Not set up yet: Alex is choosing the tool (DVC + GCS bucket). See "Open decisions" in the README.
-pull-data push-data:
-	@echo "make $@ is not set up yet (owner: Alex, DVC). See 'Open decisions' in the README."; exit 1
+## make push-data: version DATA_VERSION with DVC and upload it to the GCS bucket (raw snapshot, catalog + images,
+## and any index whose owner has built the real thing). It prints the git commands to run next.
+push-data:
+	docker compose run --rm --build data-versioning push
+
+## make pull-data: download the versioned data the committed .dvc files point to, instead of rebuilding it
+pull-data:
+	docker compose run --rm --build data-versioning pull
+
+## make data-status: compare local data with what is in the bucket
+data-status:
+	docker compose run --rm --build data-versioning status
 
 down:
 	docker compose down

@@ -16,6 +16,11 @@ x-common: &common
     DATA_VERSION: ${DATA_VERSION:-data-v1}
     GIT_COMMIT: ${GIT_COMMIT:-unknown}
     FORCE_REBUILD: ${FORCE_REBUILD:-0}
+    # Ingest/preprocess settings (Alex); listed here so a shell prefix like `INGEST_MODE=aic make pipeline` reaches the containers
+    INGEST_MODE: ${INGEST_MODE:-fixture}
+    MAX_RECORDS: ${MAX_RECORDS:-2000}
+    DOWNLOAD_IMAGES: ${DOWNLOAD_IMAGES:-0}
+    SNAPSHOT_DATE: ${SNAPSHOT_DATE:-}
     FIXTURES_PATH: /repo/fixtures/artworks_sample.jsonl
   volumes:
     - ./data:/data
@@ -67,3 +72,20 @@ services:
     depends_on:
       index-images: { condition: service_completed_successfully }
       index-text: { condition: service_completed_successfully }
+
+  # Data versioning (Alex): DVC + the GCS bucket, from the Lecture 11 tutorial. A tool, not a pipeline step:
+  # the "tools" profile keeps it out of `make run` / `docker compose up`. Use make push-data / pull-data / data-status.
+  data-versioning:
+    build: { context: ., dockerfile: services/data_versioning/Dockerfile }
+    profiles: ["tools"]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATA_VERSION: ${DATA_VERSION:-data-v1}
+      GCS_BUCKET: ${GCS_BUCKET:-polyhistor-215-project-data}
+    volumes:
+      - .:/repo                              # DVC works on the repo itself: .dvc/, data/, the *.dvc pointer files
+      - ../secrets:/secrets:ro               # laptop: service-account key at ../secrets/gcp-key.json
+      - ${HOME}/.config/gcloud:/gcloud:ro    # or your own `gcloud auth application-default login`
+      # On the GCP VM neither is needed: the VM's service account is used (grant it access to the bucket)
