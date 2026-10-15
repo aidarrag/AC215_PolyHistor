@@ -24,12 +24,12 @@ The pipeline (ingest, preprocess, both indexes) is a batch job that **produces**
 | Situation | Command | What happens |
 | --- | --- | --- |
 | Fresh clone, or you don't know what's in `data/` | `make run` | Builds whatever is missing for `DATA_VERSION`, then serves the API. Steps already built skip themselves (look for `"status": "skipped"` in the logs), so this is safe to rerun. |
-| Fresh clone, and you want the real data without rebuilding | `make pull-data`, then `make api` | Downloads the versioned data from the GCS bucket with DVC. Needs bucket access (see below). |
+| Fresh clone, and you want the real data without rebuilding | `make pull-data`, then `make run` | Downloads the versioned data from the GCS bucket with DVC. Needs bucket access (see below). The text vectors aren't in DVC, so `make run` rebuilds them in your ChromaDB (about 3 minutes); the other steps skip what's already built. After that, `make api` is enough. |
 | Data is built, you're working on the API or frontend | `make api` | Starts only ChromaDB and the API on the existing data. No pipeline step runs. Fastest. |
 | You only want to (re)check the data and indexes | `make pipeline` | Runs the pipeline steps, skipping what's built, then stops. |
 | You changed pipeline code and need to redo the current version | `make rebuild` | Forces every step to run again and **overwrites** that version. For a new AIC pull, prefer bumping `DATA_VERSION` (e.g. `data-v2`) instead. |
 
-"Built" means: `processed/<DATA_VERSION>/manifest.json` exists (ingest and preprocess), or an index's `index_meta.json` has a real status, not `"placeholder"` (index steps). Placeholder steps always rerun because they're cheap.
+"Built" means: `processed/<DATA_VERSION>/manifest.json` exists (ingest and preprocess), or an index's `index_meta.json` has a real status, not `"placeholder"` (index steps; for the text index, the ChromaDB collection must also hold every chunk it lists). Placeholder steps always rerun because they're cheap.
 
 ## How the pieces fit
 
@@ -83,7 +83,7 @@ These formats cross from one person's code to another's. They're agreed contract
 | Benedict → Kyle | Text index | ChromaDB collection `CHROMA_COLLECTION` (default `artworks-<DATA_VERSION>`, e.g. `artworks-data-v1`); one entry per `DocumentChunk`: id = `chunk_id`, document = `text`, metadata = `artwork_id`, `chunk_index`, `date_start` (left out when unknown), `source_url`, `doc_type`, `license`, `embedding_model`, `dataset_version`. A painting can have several chunks (`aic:20684#0`, `#1`, ...), each starting with its header line: keep each painting's best chunk. Vectors are normalized and the collection uses cosine distance, so **score = 1 − distance**. Everything here is also in `indexes/<v>/text/index_meta.json` |
 | Andrew, Benedict → Kyle | Models | Kyle embeds queries with the **same** `CLIP_MODEL` and `TEXT_EMBEDDING_MODEL` (`BAAI/bge-base-en-v1.5`, revision in `index_meta.json`). Text queries need bge's instruction in front, documents don't: `"Represent this sentence for searching relevant passages: " + query`, then `normalize_embeddings=True`. Dependencies that work with the 0.5.23 server: `chromadb-client>=0.5.23,<0.6`, which caps NumPy below 2, so also `pyarrow<26` and `posthog<6` (see `services/index_text/pyproject.toml`) |
 | Kyle → Moksha | Search results | `list[Candidate]` from `search_text`, `search_images`, `search_combined` |
-| Every pipeline step → `make run` | "Done" marker | `manifest.json` (preprocess) or `index_meta.json` with a `status` other than `"placeholder"` (indexes); this is what makes reruns skip |
+| Every pipeline step → `make run` | "Done" marker | `manifest.json` (preprocess) or `index_meta.json` with a `status` other than `"placeholder"` (indexes; the text index also checks that its ChromaDB collection holds every chunk); this is what makes reruns skip |
 
 ## Shared contracts (read before coding)
 
@@ -108,6 +108,7 @@ data/                                   # never committed (see .gitignore)
   processed/data-v1/manifest.json       # snapshot date, counts, checksum, git commit
   indexes/data-v1/images/               # faiss.index, id_map.json, index_meta.json
   indexes/data-v1/text/                 # index_meta.json (the vectors live in the ChromaDB server)
+  chroma/                               # local ChromaDB server storage: not versioned, rebuilt by index-text
 ```
 
 We pull from AIC once, freeze the result as `data-v1`, and every container reads `DATA_VERSION` from the environment and writes it into every log line. A new pull or a processing change means a new version (`data-v2`), never an overwrite. Indexes are built from one version and belong to it.
