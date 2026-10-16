@@ -13,11 +13,15 @@ dependencies = [
   "pyarrow>=16,<26",
   "sentence-transformers>=3.0",
   "torch>=2.4",
-  # Image search (search_images) will add faiss-cpu and open-clip-torch
+  # Image search: Andrew's pinned CLIP model (packages/polyhistor_clip) and the same FAISS as services/index_images
+  "polyhistor-clip",
+  "faiss-cpu==1.15.1",
+  "numpy>=1.25,<2",
 ]
 
 [tool.uv.sources]
 polyhistor-schema = { path = "../polyhistor_schema", editable = true }
+polyhistor-clip = { path = "../polyhistor_clip", editable = true }
 
 [build-system]
 requires = ["hatchling"]

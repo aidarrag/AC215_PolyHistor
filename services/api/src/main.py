@@ -14,6 +14,12 @@ Mock search ranks catalog records by simple word overlap, so the frontend can be
 Interactive docs: http://localhost:8000/docs
 """
 
+# macOS: CLIP (torch) and FAISS each bundle an OpenMP runtime, and two in one process crash. This restarts the process
+# once so they share one, so it must run first, before serving anything. Linux and Docker: returns at once.
+from polyhistor_clip import use_one_openmp_on_macos
+
+use_one_openmp_on_macos()
+
 import json
 import os
 import re

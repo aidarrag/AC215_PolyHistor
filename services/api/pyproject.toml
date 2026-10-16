@@ -12,6 +12,7 @@ dependencies = [
   "polyhistor-search",
   # Listed here only so the CPU-only source below applies (uv sources cover direct dependencies, not transitive ones)
   "torch>=2.4",
+  "torchvision",  # needed by polyhistor-clip
 ]
 
 [tool.uv]
@@ -20,9 +21,11 @@ package = false  # a runnable service, not a library
 [tool.uv.sources]
 polyhistor-schema = { path = "../../packages/polyhistor_schema", editable = true }
 polyhistor-search = { path = "../../packages/polyhistor_search", editable = true }
+polyhistor-clip = { path = "../../packages/polyhistor_clip", editable = true }
 # CPU-only PyTorch (polyhistor-search needs it for query embeddings): the default wheels bundle several GB of CUDA
 # libraries we never use. Same setup as services/index_text
 torch = [{ index = "pytorch-cpu" }]
+torchvision = [{ index = "pytorch-cpu" }]
 
 [[tool.uv.index]]
 name = "pytorch-cpu"
