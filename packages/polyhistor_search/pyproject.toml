@@ -5,8 +5,15 @@ description = "Search tools over the text and image indexes (owner: Kyle)"
 requires-python = ">=3.11"
 dependencies = [
   "polyhistor-schema",
-  # Kyle: add what the real tools need, e.g.
-  # "chromadb-client", "faiss-cpu", "open-clip-torch", "sentence-transformers"
+  # Text search: same pins as services/index_text (Benedict), so queries and chunks use the same client and model
+  # Must match the chromadb server image in docker-compose.yml (0.5.23); 1.x clients speak a different API
+  "chromadb-client>=0.5.23,<0.6",
+  "posthog<6",  # chromadb 0.5.x calls the pre-6 posthog API; newer versions print a telemetry error on every start
+  # pyarrow 26 needs NumPy 2 at runtime (undeclared), and chromadb-client 0.5.x caps NumPy below 2; the API reads parquet
+  "pyarrow>=16,<26",
+  "sentence-transformers>=3.0",
+  "torch>=2.4",
+  # Image search (search_images) will add faiss-cpu and open-clip-torch
 ]
 
 [tool.uv.sources]
