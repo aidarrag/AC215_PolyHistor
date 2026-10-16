@@ -8,6 +8,7 @@ WORKDIR /repo
 # Shared packages first (path dependencies in pyproject.toml point here)
 COPY packages/polyhistor_schema packages/polyhistor_schema
 COPY packages/polyhistor_search packages/polyhistor_search
+COPY packages/polyhistor_clip packages/polyhistor_clip
 # Install exact locked dependencies before copying code, so code edits don't reinstall everything
 COPY services/api/pyproject.toml services/api/uv.lock services/api/
 WORKDIR /repo/services/api
