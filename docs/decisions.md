@@ -18,13 +18,13 @@ What we chose and why, and what's still open. Settle an open item, then update t
 | API | FastAPI; catalog in memory; real search only (503 when an index isn't built) | Small catalog; no mock results to confuse a demo |
 | Images on the page | Served by the API from the dataset | AIC's image server refuses images embedded in other sites |
 | Web page | One static page behind nginx, which forwards `/api/*` to the API | No build step; works unchanged on a laptop or a VM |
+| Model weights | Baked into every image that uses them (index-text, index-images, api) at build time; containers run offline and load models at startup | Small pinned models (about 1 GB) that don't change: no download at runtime, no dependency on Hugging Face, fast first search |
 
 ## Open
 
 | Owner | Item |
 | --- | --- |
 | Andrew + Benedict (or Alex) | Push both indexes to DVC (`make rebuild`, then `make push-data`, then commit the `.dvc` files), so new machines download them instead of building |
-| Moksha | Bake the bge and CLIP weights into the API image, and load them at startup, so the first search isn't slow |
 | Moksha | Deploy on the GCP VM (`make pull-data`, `make run`); grant the VM's service account read access to the bucket |
 | Benedict | A shared ChromaDB beyond each machine's own (e.g. one on the VM), and backups |
 | Team | Serving images from cloud storage instead of the API, at deployment |

@@ -153,7 +153,7 @@ $("form").addEventListener("submit", async (event) => {
 
   $("go").disabled = true;
   $("results").replaceChildren();
-  setStatus("Searching… (the first search after the API starts can take about a minute while the models load)");
+  setStatus("Searching…");
   const started = performance.now();
   try {
     const resp = await fetch(`${API}/search`, {

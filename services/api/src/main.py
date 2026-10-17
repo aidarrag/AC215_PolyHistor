@@ -23,6 +23,8 @@ from fastapi.staticfiles import StaticFiles
 from polyhistor_schema import Artwork, Candidate, SearchRequest, SearchResult, Versions, paths
 from polyhistor_schema.logging import log, versions
 from polyhistor_search import search_combined, search_images, search_text
+from polyhistor_search.images import warm_up as warm_up_images
+from polyhistor_search.text import warm_up as warm_up_text
 
 app = FastAPI(title="PolyHistor API", version="0.1.0")
 
@@ -37,6 +39,15 @@ def load_catalog() -> dict[str, Artwork]:
 
 CATALOG = load_catalog()
 log("api", status="catalog_loaded", artworks=len(CATALOG), origin=str(paths.catalog_path()))
+
+# Load both models and indexes now (weights are baked into the image), so the first search doesn't wait. If an index
+# isn't built or ChromaDB isn't answering yet, log it and carry on: the first search retries, and answers 503 if the
+# index really is missing.
+for name, warm_up in (("images", warm_up_images), ("text", warm_up_text)):
+    try:
+        warm_up()
+    except Exception as err:
+        log("api", level="warning", status="warm_up_failed", index=name, error=str(err)[:300])
 
 # Serve the dataset's own images (pulled with DVC) rather than linking to artic.edu: AIC's image server refuses
 # requests that carry another site's Referer (403), which is every <img> on our page. Paths match image_local_path.

@@ -20,7 +20,7 @@ make pull-data                             # the versioned dataset data-v1 (1,87
 make run                                   # builds what isn't downloaded, then starts the API and the web page
 ```
 
-Open **http://localhost:3000**, type a brief (e.g. *rainy Paris streets in the 19th century*), and the matching paintings appear as cards. The API is at http://localhost:8000/docs. The first search after the API starts takes about a minute while it loads the models.
+Open **http://localhost:3000**, type a brief (e.g. *rainy Paris streets in the 19th century*), and the matching paintings appear as cards. The API is at http://localhost:8000/docs.
 
 **No bucket access?** `make fixture` runs the same pipeline and app on 50 paintings committed in `fixtures/`, as a separate data version (`fixture`), with no credentials needed.
 

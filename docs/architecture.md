@@ -50,7 +50,7 @@ Builds one text document per painting (title, artist, date, medium, style, subje
 FastAPI. At startup it loads the catalog into memory; each search calls the search tools in `packages/polyhistor_search` and attaches the full catalog record to each result.
 - `POST /search`: body `SearchRequest` (`query`, `mode` = `text` | `image` | `combined`, `top_k`, optional `filters.date_from` / `date_to`); returns `SearchResult`s.
 - `GET /artworks/{id}`, `GET /health` (data version, models, git commit), `GET /images/<id>.jpg` (the dataset's images; AIC's own image server refuses images embedded in other sites).
-- Models load on the first search (about a minute), then each search takes milliseconds to a second.
+- Both models are baked into the API image at build time and loaded at startup (`warm_up()`), so the API is ready about 10 seconds after it starts and each search takes well under a second.
 
 ### frontend (`services/frontend`)
 One static page (`public/index.html`, plain HTML and JavaScript) served by nginx. nginx forwards `/api/*` to the API container, so the page needs no API address and works the same on a laptop or a VM.
