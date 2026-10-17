@@ -83,7 +83,7 @@ def check_vectors(vectors: np.ndarray, ids: list[str], total: int, skipped: list
     """Fail loudly instead of writing a bad index."""
     if len(ids) == 0:
         raise SystemExit(f"No images could be read under {paths.images_dir()}: were they downloaded? "
-                         "(DOWNLOAD_IMAGES=1 make local for the fixture, make pull-data for a versioned dataset)")
+                         "(make pull-data for a versioned dataset; make fixture downloads the fixture's)")
     if len(skipped) > MAX_SKIPPED_FRACTION * total:
         raise SystemExit(f"{len(skipped)} of {total} images missing or unreadable (over {MAX_SKIPPED_FRACTION:.0%}), "
                          f"e.g. {skipped[:3]}: is the images folder complete?")

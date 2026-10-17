@@ -1,60 +1,79 @@
 GIT_COMMIT := $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
 export GIT_COMMIT
 
-SERVICES := ingest preprocess index_text index_images api
-PIPELINE := ingest preprocess index_images index_text
+.PHONY: run api down pull-data push-data data-status pipeline rebuild fixture rag-example logs clean lock
 
-.PHONY: run pipeline rebuild api pull-data push-data data-status down clean lock local logs
+# ---- Run the app (on data already pulled or built) ------------------------------------------------------------
 
-## make run: build data + indexes if missing (steps already built for DATA_VERSION skip), then serve the API on :8000
+## make run: the whole pipeline in order, then the API (:8000) and the web page (:3000). Steps whose output already
+## exists for DATA_VERSION skip themselves, so after `make pull-data` only what isn't in DVC gets built.
 run:
 	docker compose up --build
 
-## make pipeline: data + indexes only, then stop (also skips what's already built)
-pipeline:
-	docker compose up --build ingest preprocess index-images index-text
-
-## make rebuild: redo every pipeline step for DATA_VERSION even if it exists (overwrites that version)
-rebuild:
-	FORCE_REBUILD=1 docker compose up --build ingest preprocess index-images index-text
-
-## make api: just the API + ChromaDB, skipping the pipeline (uses existing data, or the fixtures in mock mode)
+## make api: just ChromaDB, the API and the web page; no pipeline step runs
 api:
-	docker compose up --build --no-deps chromadb api
-
-## make push-data: version DATA_VERSION with DVC and upload it to the GCS bucket (raw snapshot, catalog + images,
-## and any index whose owner has built the real thing). It prints the git commands to run next.
-push-data:
-	docker compose run --rm --build data-versioning push
-
-## make pull-data: download the versioned data the committed .dvc files point to, instead of rebuilding it
-pull-data:
-	docker compose run --rm --build data-versioning pull
-
-## make data-status: compare local data with what is in the bucket
-data-status:
-	docker compose run --rm --build data-versioning status
+	docker compose up --build --no-deps chromadb api frontend
 
 down:
 	docker compose down
 
-## make clean: remove generated data (keeps fixtures)
-clean:
-	docker compose down -v
-	rm -rf data/
+# ---- Data versioning (DVC + the GCS bucket) ---------------------------------------------------------------------
 
-## make lock: refresh every uv.lock after editing a pyproject.toml
-lock:
-	@for s in $(SERVICES); do echo "== $$s"; (cd services/$$s && uv lock); done
+## make pull-data: download what the committed .dvc files point to (the data, plus any index already pushed)
+pull-data:
+	docker compose run --rm --build data-versioning pull
 
-## make local: run the pipeline without Docker (quick check on the fixtures); reads .env like compose does
-## (values in your shell win over .env, e.g. INGEST_MODE=aic make local)
-ENV_FILE := $(if $(wildcard .env),--env-file ../../.env)
-local:
-	@for s in $(PIPELINE); do echo "== $$s"; (cd services/$$s && uv run $(ENV_FILE) python -m src.main) || exit 1; done
-	@echo "== api: cd services/api && uv run --env-file ../../.env uvicorn src.main:app --reload"
+## make push-data: version DATA_VERSION (raw snapshot, catalog + images, built indexes) and upload it.
+## It prints the git commands to run next (commit the .dvc pointer files).
+push-data:
+	docker compose run --rm --build data-versioning push
 
-## make logs: save the last run's logs as MS2 evidence
+## make data-status: compare local data with the bucket
+data-status:
+	docker compose run --rm --build data-versioning status
+
+# ---- Build data and indexes -------------------------------------------------------------------------------------
+
+## make pipeline: the pipeline steps only, then stop. Builds a new version from AIC, e.g.
+##   DATA_VERSION=data-v2 INGEST_MODE=aic DOWNLOAD_IMAGES=1 make pipeline   (then make push-data)
+pipeline:
+	docker compose up --build ingest preprocess index-images index-text
+
+## make rebuild: rebuild both indexes for DATA_VERSION even if they exist (after changing index code).
+## Data versions themselves are frozen: new data means a new DATA_VERSION, never an overwrite.
+rebuild:
+	docker compose up -d chromadb
+	FORCE_REBUILD=1 docker compose up --build --no-deps index-images index-text
+
+## make fixture: everything on the committed 50-painting sample, as its own version "fixture" (never data-v1).
+## For quick tests, or without bucket access. Downloads its 50 images on the first run.
+fixture:
+	DATA_VERSION=fixture INGEST_MODE=fixture DOWNLOAD_IMAGES=1 docker compose up --build
+
+# ---- MS2 evidence ------------------------------------------------------------------------------------------------
+
+## make rag-example: one retrieval flow (brief -> retrieved context) saved to examples/, run in the api container.
+## More examples: make rag-example BRIEF="..." OUT=examples/rag_example_02.json
+BRIEF ?= Rainy city streets in 19th-century Paris: people with umbrellas, wet pavements, grey skies
+OUT ?= examples/rag_example_01.json
+RAG_ARGS ?= --top-k 5 --date-from 1800 --date-to 1899
+rag-example:
+	docker compose up -d chromadb
+	docker compose run --rm --build --no-deps -v $(CURDIR)/examples:/repo/examples api \
+	  uv run --frozen --no-sync python -m polyhistor_search.rag_example --brief "$(BRIEF)" --out /repo/$(OUT) $(RAG_ARGS)
+
+## make logs: save every container's logs from the last run to reports/ms2/logs/
 logs:
 	mkdir -p reports/ms2/logs
 	docker compose logs --no-color > reports/ms2/logs/run-$$(date +%Y%m%d-%H%M).log
+
+# ---- Housekeeping ------------------------------------------------------------------------------------------------
+
+## make clean: stop everything and delete generated data (keeps the git-tracked .dvc pointer files)
+clean:
+	docker compose down -v
+	git clean -fdX -- data/
+
+## make lock: refresh every service's uv.lock after editing its pyproject.toml
+lock:
+	@for s in ingest preprocess index_images index_text api data_versioning; do echo "== $$s"; (cd services/$$s && uv lock); done

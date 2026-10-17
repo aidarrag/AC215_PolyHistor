@@ -18,7 +18,7 @@ Run (needs network, no credentials):
     uv run --env-file ../../.env python -m src.build_fixture            # writes fixtures/artworks_sample.jsonl
     uv run python -m src.build_fixture --size 50 --out /tmp/check.jsonl  # try without overwriting
 
-Then test the pipeline on it:  DOWNLOAD_IMAGES=1 make local   (from the repo root)
+Then test the pipeline on it:  make fixture   (from the repo root)
 """
 
 import argparse

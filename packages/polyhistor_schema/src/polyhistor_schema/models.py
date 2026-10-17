@@ -11,7 +11,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-FoundBy = Literal["text", "image", "keyword", "subject"]
+FoundBy = Literal["text", "image"]
 
 
 class Artwork(BaseModel):
@@ -65,7 +65,7 @@ class DocumentChunk(BaseModel):
 
 
 class SearchFilters(BaseModel):
-    """Optional filters every search tool accepts. Unused in MS2, but in the signatures so MS3 needs no changes."""
+    """Optional filters every search tool accepts: the painting's start year must fall in [date_from, date_to]."""
 
     date_from: int | None = None
     date_to: int | None = None

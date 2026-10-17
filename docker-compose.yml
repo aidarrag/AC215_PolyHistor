@@ -1,7 +1,7 @@
 # One command runs everything in order:  make run   (= docker compose up --build)
 #
 #   ingest -> preprocess -> index-images ┐
-#                        -> index-text   ┴-> api
+#                        -> index-text   ┴-> api (:8000) -> frontend (:3000)
 #   chromadb (vector database) runs alongside
 #
 # Every service mounts ./data at /data and reads the same DATA_VERSION.
@@ -72,6 +72,14 @@ services:
     depends_on:
       index-images: { condition: service_completed_successfully }
       index-text: { condition: service_completed_successfully }
+
+  # The web page (Moksha): type a brief, see the paintings. http://localhost:3000
+  # nginx serves services/frontend/public and forwards /api/* to the api service.
+  frontend:
+    build: { context: ., dockerfile: services/frontend/Dockerfile }
+    ports: ["3000:80"]
+    depends_on:
+      api: { condition: service_started }
 
   # Data versioning (Alex): DVC + the GCS bucket, from the Lecture 11 tutorial. A tool, not a pipeline step:
   # the "tools" profile keeps it out of `make run` / `docker compose up`. Use make push-data / pull-data / data-status.

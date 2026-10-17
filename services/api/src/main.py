@@ -1,17 +1,13 @@
 """PolyHistor API: Kyle's search tools over HTTP. Owner: Moksha.
 
 Endpoints
-  GET  /health              status, search mode, data and model versions, catalog size
+  GET  /health              status, data and model versions, catalog size
   GET  /artworks/{id}       one full Artwork record
   POST /search              SearchRequest -> list[SearchResult]
+  GET  /images/<id>.jpg     the painting images from the dataset (an Artwork's image_local_path, under /)
 
-MOCK_MODE
-  auto  (default) use the real tools; if one isn't built yet, fall back to mock search
-  true  always mock (frontend work without indexes)
-  false always real (errors surface as 501)
-
-Mock search ranks catalog records by simple word overlap, so the frontend can be built today.
-Interactive docs: http://localhost:8000/docs
+Reads DATA_VERSION's catalog at startup and searches its two indexes, so both must be built (make run) or pulled
+(make pull-data) first. Interactive docs: http://localhost:8000/docs
 """
 
 # macOS: CLIP (torch) and FAISS each bundle an OpenMP runtime, and two in one process crash. This restarts the process
@@ -20,73 +16,50 @@ from polyhistor_clip import use_one_openmp_on_macos
 
 use_one_openmp_on_macos()
 
-import json
-import os
-import re
-
 import pandas as pd
-from fastapi import FastAPI, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi import Body, FastAPI, HTTPException
+from fastapi.staticfiles import StaticFiles
 
 from polyhistor_schema import Artwork, Candidate, SearchRequest, SearchResult, Versions, paths
 from polyhistor_schema.logging import log, versions
+from polyhistor_search import search_combined, search_images, search_text
+from polyhistor_search.images import warm_up as warm_up_images
+from polyhistor_search.text import warm_up as warm_up_text
 
 app = FastAPI(title="PolyHistor API", version="0.1.0")
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
-
-MOCK_MODE = os.environ.get("MOCK_MODE", "auto").lower()
 
 
-def load_catalog() -> tuple[dict[str, Artwork], str]:
-    if paths.catalog_path().exists():
-        df = pd.read_parquet(paths.catalog_path())
-        rows, origin = df.to_dict(orient="records"), str(paths.catalog_path())
-    else:
-        rows = [json.loads(line) for line in paths.fixtures_path().open() if line.strip()]
-        origin = str(paths.fixtures_path())
-    catalog = {a.artwork_id: a for a in (Artwork.from_row(r) for r in rows)}
-    return catalog, origin
+def load_catalog() -> dict[str, Artwork]:
+    if not paths.catalog_path().exists():
+        raise SystemExit(f"No catalog at {paths.catalog_path()}: get {paths.data_version()} with `make pull-data` "
+                         "(or run the fixture with `make fixture`)")
+    df = pd.read_parquet(paths.catalog_path())
+    return {a.artwork_id: a for a in (Artwork.from_row(r) for r in df.to_dict(orient="records"))}
 
 
-CATALOG, CATALOG_ORIGIN = load_catalog()
-log("api", status="catalog_loaded", artworks=len(CATALOG), origin=CATALOG_ORIGIN, mock_mode=MOCK_MODE)
+CATALOG = load_catalog()
+log("api", status="catalog_loaded", artworks=len(CATALOG), origin=str(paths.catalog_path()))
 
+# Load both models and indexes now (weights are baked into the image), so the first search doesn't wait. If an index
+# isn't built or ChromaDB isn't answering yet, log it and carry on: the first search retries, and answers 503 if the
+# index really is missing.
+for name, warm_up in (("images", warm_up_images), ("text", warm_up_text)):
+    try:
+        warm_up()
+    except Exception as err:
+        log("api", level="warning", status="warm_up_failed", index=name, error=str(err)[:300])
 
-def mock_search(req: SearchRequest) -> list[Candidate]:
-    terms = set(re.findall(r"[a-z]+", req.query.lower()))
-    scored = []
-    for a in CATALOG.values():
-        text = " ".join(filter(None, [a.title, a.artist, a.description, " ".join(a.subjects)])).lower()
-        words = set(re.findall(r"[a-z]+", text))
-        overlap = len(terms & words)
-        f = req.filters
-        if f.date_from and a.date_end and a.date_end < f.date_from:
-            continue
-        if f.date_to and a.date_start and a.date_start > f.date_to:
-            continue
-        scored.append(Candidate(artwork_id=a.artwork_id, score=float(overlap), found_by=["text"],
-                                matched_text=f"MOCK: {overlap} matching words", source_url=a.source_url))
-    scored.sort(key=lambda c: c.score, reverse=True)
-    return scored[: req.top_k]
-
-
-def real_search(req: SearchRequest) -> list[Candidate]:
-    from polyhistor_search import search_combined, search_images, search_text
-
-    if req.mode == "text":
-        return search_text(req.query, filters=req.filters, top_k=req.top_k)
-    if req.mode == "image":
-        return search_images(text=req.query, filters=req.filters, top_k=req.top_k)
-    return search_combined(req.query, filters=req.filters, top_k=req.top_k)
+# Serve the dataset's own images (pulled with DVC) rather than linking to artic.edu: AIC's image server refuses
+# requests that carry another site's Referer (403), which is every <img> on our page. Paths match image_local_path.
+app.mount("/images", StaticFiles(directory=paths.images_dir(), check_dir=False), name="images")
 
 
 @app.get("/health")
 def health() -> dict:
     return {
         "status": "ok",
-        "mock_mode": MOCK_MODE,
         "catalog_size": len(CATALOG),
-        "catalog_origin": CATALOG_ORIGIN,
+        "catalog": str(paths.catalog_path()),
         "versions": Versions(**versions()).model_dump(),
     }
 
@@ -98,20 +71,32 @@ def get_artwork(artwork_id: str) -> Artwork:
     return CATALOG[artwork_id]
 
 
+# What /docs pre-fills under "Try it out". Without these, Swagger invents "date_from": 0, "date_to": 0 (only paintings
+# dated year 0 or earlier), so the example request returns nothing.
+SEARCH_EXAMPLES = {
+    "brief": {"summary": "A brief", "value": {"query": "rainy Paris street", "mode": "combined", "top_k": 10}},
+    "dated": {"summary": "A brief with a date range",
+              "value": {"query": "people at leisure by the water", "top_k": 10,
+                        "filters": {"date_from": 1860, "date_to": 1900}}},
+}
+
+
+def run_search(req: SearchRequest) -> list[Candidate]:
+    if req.mode == "text":
+        return search_text(req.query, filters=req.filters, top_k=req.top_k)
+    if req.mode == "image":
+        return search_images(text=req.query, filters=req.filters, top_k=req.top_k)
+    return search_combined(req.query, filters=req.filters, top_k=req.top_k)
+
+
 @app.post("/search", response_model=list[SearchResult])
-def search(req: SearchRequest) -> list[SearchResult]:
-    used = "real"
-    if MOCK_MODE == "true":
-        results, used = mock_search(req), "mock"
-    else:
-        try:
-            results = real_search(req)
-        except NotImplementedError as err:
-            if MOCK_MODE == "false":
-                raise HTTPException(status_code=501, detail=str(err))
-            results, used = mock_search(req), "mock"
+def search(req: SearchRequest = Body(openapi_examples=SEARCH_EXAMPLES)) -> list[SearchResult]:
+    try:
+        results = run_search(req)
+    except RuntimeError as err:  # the search tools raise this when an index isn't built for DATA_VERSION
+        raise HTTPException(status_code=503, detail=str(err))
 
     # Catalog check: never return a painting that isn't in our catalog
     out = [SearchResult(**c.model_dump(), artwork=CATALOG[c.artwork_id]) for c in results if c.artwork_id in CATALOG]
-    log("api", endpoint="/search", query=req.query, mode=req.mode, search=used, returned=len(out))
+    log("api", endpoint="/search", query=req.query, mode=req.mode, returned=len(out))
     return out
