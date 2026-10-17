@@ -89,3 +89,17 @@ services:
       - ../secrets:/secrets:ro               # laptop: service-account key at ../secrets/gcp-key.json
       - ${HOME}/.config/gcloud:/gcloud:ro    # or your own `gcloud auth application-default login`
       # On the GCP VM neither is needed: the VM's service account is used (grant it access to the bucket)
+
+  # Tagging (Alex): Claude Haiku tags for AIC paintings and WikiArt metadata. On demand: make tag SOURCE=aic|wikiart
+  tag:
+    <<: *common
+    build: { context: ., dockerfile: services/tag/Dockerfile }
+    profiles: ["tools"]
+    environment:
+      <<: *env
+      WIKIART_IMAGES_DIR: /wikiart_images
+    volumes:
+      - ./data:/data
+      # Optional: the Painter by Numbers image folder; set WIKIART_IMAGES in .env to tag from images
+      - ${WIKIART_IMAGES:-./data/raw/wikiart/images}:/wikiart_images:ro
+      - ./reports:/repo/reports            # make tag-eval writes reports/ms2/tagging-eval/

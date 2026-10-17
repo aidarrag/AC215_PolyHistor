@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Data versioning for PolyHistor with DVC + the GCS bucket. Owner: Alex.
 #
-#   dvc_tool push     version DATA_VERSION (raw snapshot, processed catalog + images, built indexes) and upload it
+#   dvc_tool push     version DATA_VERSION (raw sources, processed catalog + images, tags, built indexes) and upload it
 #   dvc_tool pull     download everything the committed .dvc files point to (no pipeline rerun, no AIC calls)
 #   dvc_tool status   compare the local data with the bucket
 #
@@ -65,8 +65,10 @@ ensure_dvc() {
 cmd_push() {
   local processed="data/processed/${DATA_VERSION}"
   [ -f "${processed}/manifest.json" ] || die "${processed}/manifest.json not found: build the data first (make pipeline)"
-  local targets=("$processed")
-  [ -d data/raw/aic ] && targets=(data/raw/aic "${targets[@]}")
+  local targets=() src
+  for src in data/raw/*/; do [ -d "$src" ] && targets+=("${src%/}"); done   # every raw source: aic, wikiart, ...
+  targets+=("$processed")
+  [ -d data/tags ] && targets+=(data/tags)                        # LLM tags (make tag)
   # Indexes are versioned only once their owner has built the real thing (not a placeholder)
   local kind meta
   for kind in images text; do

@@ -4,7 +4,7 @@ export GIT_COMMIT
 SERVICES := ingest preprocess index_text index_images api
 PIPELINE := ingest preprocess index_images index_text
 
-.PHONY: run pipeline rebuild api pull-data push-data data-status down clean lock local logs
+.PHONY: run pipeline rebuild api pull-data push-data data-status tag tag-batch tag-eval viewer eda down clean lock local logs
 
 ## make run: build data + indexes if missing (steps already built for DATA_VERSION skip), then serve the API on :8000
 run:
@@ -34,6 +34,39 @@ pull-data:
 ## make data-status: compare local data with what is in the bucket
 data-status:
 	docker compose run --rm --build data-versioning status
+
+## make tag SOURCE=aic|wikiart PROMPT=tags-v2a [ARGS="--limit 200"]: LLM tags (Claude Haiku) into data/tags/;
+## needs ANTHROPIC_API_KEY in .env. PROMPT is a file in services/tag/prompts/ (default tags-v1)
+SOURCE ?= aic
+PROMPT ?= tags-v1
+tag:
+	docker compose run --rm --build tag --source $(SOURCE) --prompt $(PROMPT) $(ARGS)
+
+## make tag-batch SOURCE=aic|wikiart PROMPT=tags-v2d: the same tagging through the Message Batches API (half price,
+## results within 24 h). Run the same command again to check on it and collect the results; once collected, running
+## it again resubmits anything still untagged. ARGS=--wait keeps checking every minute instead.
+tag-batch:
+	docker compose run --rm --build tag --source $(SOURCE) --prompt $(PROMPT) --batch $(ARGS)
+
+## make tag-eval PROMPT=tags-v2a [RUNS=2]: test a prompt on the 40-painting eval set (about a cent per run) and
+## compare it with tags-v1 in reports/ms2/tagging-eval/summary.md. ARGS="--report-only" just rebuilds the reports
+RUNS ?= 2
+tag-eval:
+	docker compose run --rm --build --entrypoint "uv run --frozen --no-sync python -m src.evaluate" tag --prompt $(PROMPT) --runs $(RUNS) $(ARGS)
+
+## make eda: profile the raw AIC records and the WikiArt CSV (columns, empty values, frequencies, text, images,
+## overlap, raw -> catalog audit) into reports/ms2/eda/eda-<DATA_VERSION>.html
+eda:
+	cd services/preprocess && uv run $(ENV_FILE) python -m eda.eda
+
+## make viewer [TAGS=tags-v1 | TAGS=eval/tags-v2a/run-1]: browse paintings, LLM tags and tag overlap at
+## http://localhost:8765/services/preprocess/viewer/ (reads data/ on your machine: teammates run make pull-data first)
+## (TAGS empty = the newest full run in data/tags/, e.g. tags-v2c)
+TAGS ?=
+viewer:
+	cd services/preprocess && TAGS=$(TAGS) uv run $(ENV_FILE) python viewer/build_data.py
+	@echo "Open http://localhost:8765/services/preprocess/viewer/  (Ctrl-C to stop)"
+	python3 -m http.server 8765 --bind 127.0.0.1
 
 down:
 	docker compose down

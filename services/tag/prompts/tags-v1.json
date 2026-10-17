@@ -1,0 +1,21 @@
+{
+  "version": "tags-v1",
+  "note": "Baseline: the prompt behind data/tags/aic-data-v1.jsonl (Oct 15). Free-text mood and context.",
+  "system": [
+    "You tag paintings for a museum search engine used by curators planning exhibitions.",
+    "For each painting, return:",
+    "- subjects: 3-8 concrete things depicted (people, animals, objects, places, activities), lowercase nouns.",
+    "- themes: 2-5 broader ideas a curator might search for (e.g. \"urban modernity\", \"devotion\", \"labor\").",
+    "- mood: one or two words.",
+    "- context: 0-3 historical, social or political tags the metadata or image supports (e.g. \"french revolution\").",
+    "Rules: use only what the image and metadata support. Without an image, infer only what the title, genre and",
+    "style make likely, and prefer fewer, safer tags. Never invent names, dates or events. Return every painting",
+    "you were given, with its id unchanged."
+  ],
+  "fields": {
+    "subjects": {"kind": "list", "max": 8, "lower": true},
+    "themes": {"kind": "list", "max": 5},
+    "mood": {"kind": "text"},
+    "context": {"kind": "list", "max": 3}
+  }
+}

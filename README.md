@@ -103,11 +103,13 @@ These formats cross from one person's code to another's. They're agreed contract
 ```
 data/                                   # never committed (see .gitignore)
   raw/aic/<snapshot-date>/records.jsonl
+  raw/wikiart/imagesinfo.csv              Alex: Painter by Numbers metadata (103,250 paintings)
   processed/data-v1/artworks.parquet
   processed/data-v1/images/<id>.jpg
   processed/data-v1/manifest.json       # snapshot date, counts, checksum, git commit
   indexes/data-v1/images/               # faiss.index, id_map.json, index_meta.json
   indexes/data-v1/text/                 # index_meta.json (the vectors live in the ChromaDB server)
+  tags/aic-data-v1.jsonl, tags/wikiart-wikiart.jsonl   # LLM tags (make tag)
 ```
 
 We pull from AIC once, freeze the result as `data-v1`, and every container reads `DATA_VERSION` from the environment and writes it into every log line. A new pull or a processing change means a new version (`data-v2`), never an overwrite. Indexes are built from one version and belong to it.
@@ -115,6 +117,8 @@ We pull from AIC once, freeze the result as `data-v1`, and every container reads
 **data-v1** (pulled Oct 14, 2026): all 1,874 public-domain AIC paintings that have an image. 1,851 images (AIC refuses 23 image files), 718 with a catalog description, 1,272 with subject terms. Counts and checksum: `data/processed/data-v1/manifest.json`.
 
 **Getting it:** `make pull-data` downloads it from `gs://polyhistor-215-project-data/dvc_store` (for that exact version, `git checkout data-v1` first). Credentials, first one found wins: the key at `../secrets/gcp-key.json`;  or your own Google login (g.harvard) (`gcloud auth application-default login`); on the GCP VM, the VM's service account (grant it Storage Object Viewer). Git tracks only the small `*.dvc` pointer files under `data/`.
+
+**LLM tags** (`make tag SOURCE=aic` or `SOURCE=wikiart`, needs `ANTHROPIC_API_KEY` in `.env`): Claude Haiku fills subjects, themes, mood and context for AIC paintings missing a description or subjects (from image + metadata) and for WikiArt (metadata only, or images if `WIKIART_IMAGES` is set). One JSONL row per painting keyed by `artwork_id`; `basis` says whether the image was seen. Tags are a separate file, so `data-v1` itself never changes. Prompts are versioned files in `services/tag/prompts/` (tags-v2 adds fixed vocabularies for object type, mood and period); test a new one with `make tag-eval` before a full run.
 
 **Versioning a new build:** `make push-data`, then commit the `.dvc` files it lists and tag the version (`data-v2`, ...) on `main` after the merge.
 
@@ -156,6 +160,11 @@ The API runs in mock mode until Kyle's tools are built (`MOCK_MODE=auto`), so fr
 | `make api` | API and ChromaDB only (no pipeline), on existing data or the fixture |
 | `make pull-data` / `make push-data` | Download a versioned `DATA_VERSION` from the bucket / version and upload a built one (DVC) |
 | `make data-status` | Compare local data with the bucket |
+| `make tag SOURCE=aic\|wikiart` | LLM tags into `data/tags/` (add `ARGS="--limit 200"` to try a few first) |
+| `make tag-batch SOURCE=wikiart PROMPT=tags-v2d` | Same tagging via the Message Batches API: half price, results within 24 h; rerun to check and collect |
+| `make tag-eval PROMPT=tags-v2a` | Test a tagging prompt on the 40-painting eval set; compare with tags-v1 in `reports/ms2/tagging-eval/` |
+| `make eda` | EDA of the raw AIC records and WikiArt CSV: `reports/ms2/eda/eda-data-v1.html` |
+| `make viewer` | Browse paintings, their LLM tags and % tag overlap at localhost:8765, plus a Tag versions page comparing every prompt version side by side (run `make pull-data` first) |
 | `make local` | Pipeline without Docker |
 | `make lock` | Refresh every `uv.lock` |
 | `make logs` | Save the last run's logs to `reports/ms2/logs/` |

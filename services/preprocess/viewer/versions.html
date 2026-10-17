@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PolyHistor Tag Versions</title>
+<!--
+  Tag versions page (owner: Alex). One painting, its tags from every prompt version and run side by side.
+  Reads data/viewer/versions-<DATA_VERSION>.json, written by build_data.py (make viewer).
+  Tick versions in the bar to add or remove columns; chips found in only one column are highlighted.
+-->
+<link rel="stylesheet" href="viewer.css">
+<style>
+.vbar { display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--panel); align-items: center; }
+.vgroup { display: inline-flex; gap: 10px; align-items: center; }
+.vgroup b { font-size: 12.5px; white-space: nowrap; }
+.vgroup label { display: inline-flex; gap: 4px; align-items: center; font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+.vgroup label.on { color: var(--fg); }
+.vlayout { display: grid; grid-template-columns: minmax(260px, 320px) minmax(0, 1fr); min-height: 0; }
+.vapp { display: grid; grid-template-rows: auto auto 1fr; height: 100%; }
+.diffn { font: 11px var(--mono); padding: 1px 6px; border-radius: 9px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+.diffn.hot { border-color: var(--accent); color: var(--accent); }
+.vhead { display: grid; grid-template-columns: minmax(140px, 260px) minmax(0, 1fr); gap: 18px; align-items: start; }
+.vhead img { width: 100%; max-height: 260px; object-fit: contain; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; display: block; }
+.vhead .none { display: grid; place-items: center; height: 140px; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; color: var(--muted); font-size: 12px; }
+.expect { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 8px 12px; font-size: 13px; display: grid; gap: 4px; }
+.vtwrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); }
+table.vt { border-collapse: collapse; width: 100%; font-size: 13px; }
+table.vt th, table.vt td { border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); padding: 7px 10px; text-align: left; vertical-align: top; }
+table.vt th:last-child, table.vt td:last-child { border-right: 0; }
+table.vt thead th { position: sticky; top: 0; background: var(--panel); min-width: 170px; font-weight: 600; }
+table.vt thead th .note { display: block; font-weight: 400; }
+table.vt tbody th { width: 110px; min-width: 110px; font-weight: 600; color: var(--muted); }
+table.vt tbody th .diff { display: block; font-weight: 400; font-size: 11px; color: var(--accent); }
+table.vt tr.same td { opacity: .75; }
+.chip.common { background: transparent; color: var(--muted); }
+.chip.unique { background: var(--accent-soft); border-color: var(--accent); font-weight: 600; }
+.mark { font: 600 12px var(--mono); margin-left: 4px; }
+.mark.ok { color: var(--accent); } .mark.no { color: var(--shared); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: 12px; color: var(--muted); }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; }
+@media (max-width: 1000px) { .vlayout { grid-template-columns: 1fr; } .vapp { height: auto; } .vhead { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div id="root"><p class="status">Loading tag versions…</p></div>
+<script src="vendor/react.production.min.js"></script>
+<script src="vendor/react-dom.production.min.js"></script>
+<script src="vendor/htm.umd.js"></script>
+<script>
+const { useState, useEffect, useMemo } = React;
+const html = htm.bind(React.createElement);
+const FIELD_ORDER = ["object_type", "subjects", "themes", "context", "mood", "period", "place"];
+const STORE = "polyhistor.versions.checked";
+const norm = s => String(s).toLowerCase().replace(/\s+/g, " ").trim();
+
+// A field as a list of normalized values; tags-v1 mood is free text ("serene, contemplative").
+function values(t, f) {
+  if (!t) return null;
+  const v = t[f];
+  if (v == null) return null;
+  if (Array.isArray(v)) return v.map(norm).filter(Boolean);
+  if (f === "mood") return String(v).split(/,|\band\b/).map(norm).filter(Boolean);
+  return [norm(v)].filter(Boolean);
+}
+const sameSet = (a, b) => a.length === b.length && a.every(x => b.includes(x));
+
+// For one painting and the ticked versions: per field, each column's values and which values are unique/common.
+function compare(item, cols) {
+  const present = cols.filter(c => item.tags[c.key]);
+  const fields = FIELD_ORDER.filter(f => present.some(c => values(item.tags[c.key], f) !== null));
+  const rows = fields.map(f => {
+    const vals = present.map(c => values(item.tags[c.key], f));
+    const have = vals.filter(v => v !== null);
+    const count = new Map();
+    for (const v of have) for (const x of new Set(v)) count.set(x, (count.get(x) || 0) + 1);
+    const differs = have.length > 1 && !have.every(v => sameSet(v, have[0]));
+    return { f, vals, count, n: have.length, differs };
+  });
+  return { present, rows, diffs: rows.filter(r => r.differs).length };
+}
+
+function Chips({ list, count, n }) {
+  if (list === null) return html`<span class="note">not in this version</span>`;
+  if (!list.length) return html`<span class="note">none</span>`;
+  return html`<div class="chips">${list.map(x => {
+    const k = count.get(x), cls = n > 1 && k === n ? " common" : n > 1 && k === 1 ? " unique" : "";
+    return html`<span key=${x} class=${"chip" + cls} title=${`${k} of ${n} versions`}>${x}</span>`;
+  })}</div>`;
+}
+
+function Head({ item }) {
+  const facts = [["Artist", item.artist], ["Date", item.date], ["Medium", item.medium], ["Style", item.style],
+                 ["Genre", item.genre], ["Place", item.place], ["ID", item.id]].filter(([, v]) => v);
+  return html`<div class="vhead">
+    ${item.image ? html`<img src=${"/" + item.image} alt="" />` : html`<div class="none">${item.source === "wikiart" ? "WikiArt: metadata only" : "No image on disk"}</div>`}
+    <div style=${{ display: "grid", gap: "10px" }}>
+      <div><div class="eyebrow">${item.source === "aic" ? "Art Institute of Chicago" : "WikiArt"}</div>
+        <h2 style=${{ font: "600 24px/1.15 var(--display)", margin: "2px 0 0" }}>${item.title}</h2></div>
+      <dl class="facts">${facts.map(([k, v]) => html`<${React.Fragment} key=${k}><dt>${k}</dt><dd>${v}</dd></${React.Fragment}>`)}</dl>
+      ${item.eval && html`<div class="expect"><div class="eyebrow">Eval set</div><div>${item.eval.why}</div>
+        ${Object.entries(item.eval.expect || {}).map(([f, ok]) => html`<div key=${f}><b>${f}</b> expected: ${ok.join(" / ")}</div>`)}</div>`}
+      <a class="note" href=${"index.html#" + item.id}>Open in the paintings page →</a>
+    </div></div>`;
+}
+
+function Table({ item, cols, onlyDiff }) {
+  const { present, rows } = compare(item, cols);
+  const missing = cols.filter(c => !item.tags[c.key]);
+  if (!present.length) return html`<div class="empty">None of the ticked versions tagged this painting.</div>`;
+  const expect = (item.eval && item.eval.expect) || {};
+  const score = c => {
+    const fs = Object.keys(expect).filter(f => values(item.tags[c.key], f) !== null);
+    if (!fs.length) return null;
+    return [fs.filter(f => values(item.tags[c.key], f).some(x => expect[f].includes(x))).length, fs.length];
+  };
+  const shown = onlyDiff ? rows.filter(r => r.differs) : rows;
+  return html`<div style=${{ display: "grid", gap: "8px" }}>
+    <div class="vtwrap"><table class="vt">
+      <thead><tr><th></th>${present.map(c => { const s = score(c); return html`<th key=${c.key}>${c.prompt}
+        <span class="note">${c.kind === "eval" ? c.label.split("· ")[1] : "full run"}${s ? ` · expected ${s[0]}/${s[1]}` : ""}</span></th>`; })}</tr></thead>
+      <tbody>${shown.map(r => html`<tr key=${r.f} class=${r.differs ? "" : "same"}>
+        <th>${r.f}${r.differs ? html`<span class="diff">differs</span>` : ""}</th>
+        ${r.vals.map((v, i) => { const ok = expect[r.f] && v !== null ? v.some(x => expect[r.f].includes(x)) : null;
+          return html`<td key=${present[i].key}><${Chips} list=${v} count=${r.count} n=${r.n} />
+            ${ok !== null ? html`<span class=${"mark " + (ok ? "ok" : "no")} title=${ok ? "matches the expected answer" : "does not match the expected answer"}>${ok ? "✓" : "✗"}</span>` : ""}</td>`; })}
+      </tr>`)}
+      ${!onlyDiff && html`<tr><th>from</th>${present.map(c => html`<td key=${c.key} class="note">${item.tags[c.key].basis === "image+metadata" ? "image + metadata" : "metadata only"} · ${item.tags[c.key].model || ""}${item.tags[c.key].period_source ? ` · period from ${item.tags[c.key].period_source}` : ""}</td>`)}</tr>`}
+      </tbody></table></div>
+    ${shown.length === 0 && html`<div class="note">Every ticked version agrees on every field.</div>`}
+    ${missing.length > 0 && html`<div class="note">Not tagged by: ${missing.map(c => c.label).join(", ")}.</div>`}
+  </div>`;
+}
+
+function App({ data }) {
+  const versions = data.versions;
+  const defaults = () => {                                // the full runs plus the first eval run of each prompt
+    const firstEval = new Set();
+    return new Set(versions.filter(v => v.kind === "full" || (!firstEval.has(v.prompt) && firstEval.add(v.prompt))).map(v => v.key));
+  };
+  const [checked, setChecked] = useState(() => {
+    try { const s = JSON.parse(localStorage.getItem(STORE)); if (Array.isArray(s)) { const k = s.filter(x => versions.some(v => v.key === x)); if (k.length) return new Set(k); } } catch (e) {}
+    return defaults();
+  });
+  useEffect(() => { try { localStorage.setItem(STORE, JSON.stringify([...checked])); } catch (e) {} }, [checked]);
+  const hasEval = data.items.some(it => it.eval);
+  const [evalOnly, setEvalOnly] = useState(hasEval);
+  const [q, setQ] = useState("");
+  const [sortBy, setSortBy] = useState("eval");
+  const [onlyDiff, setOnlyDiff] = useState(false);
+  const [selId, setSelId] = useState(() => decodeURIComponent(location.hash.slice(1)) || null);
+  useEffect(() => { if (selId) history.replaceState(null, "", "#" + encodeURIComponent(selId)); }, [selId]);
+  const cols = versions.filter(v => checked.has(v.key));
+  const list = useMemo(() => {
+    const nq = norm(q);
+    let out = data.items.filter(it => (!evalOnly || it.eval) && (!nq || norm([it.title, it.artist, it.id, it.style].join(" ")).includes(nq)))
+      .map(it => ({ it, diffs: compare(it, cols).diffs }));
+    if (sortBy === "diff") out = out.slice().sort((a, b) => b.diffs - a.diffs);
+    return out;
+  }, [data, evalOnly, q, sortBy, checked]);
+  const sel = data.items.find(it => it.id === selId) || (list[0] && list[0].it) || null;
+  const toggle = key => setChecked(prev => { const n = new Set(prev); n.has(key) ? n.delete(key) : n.add(key); return n; });
+  const groups = [...new Set(versions.map(v => v.prompt))];
+
+  return html`<div class="vapp">
+    <header>
+      <h1>PolyHistor Tag Viewer</h1>
+      <nav class="pages" aria-label="Pages"><a href=${"index.html" + (sel ? "#" + sel.id : "")}>Paintings</a><a aria-current="page">Tag versions</a><a href="eda.html">EDA</a></nav>
+      <span class="meta">${data.dataset_version} · ${versions.length} tag sets · ${data.items.length.toLocaleString()} paintings tagged by 2+ of them${hasEval ? " or in the eval set" : ""}</span>
+      <input class="search" type="search" placeholder="Search title, artist, id…" value=${q} onInput=${e => setQ(e.target.value)} aria-label="Search" />
+      ${hasEval && html`<label class="chk"><input type="checkbox" checked=${evalOnly} onChange=${e => setEvalOnly(e.target.checked)} />eval set only</label>`}
+      <select value=${sortBy} onChange=${e => setSortBy(e.target.value)} aria-label="Sort">
+        <option value="eval">eval set order</option><option value="diff">most disagreement first</option></select>
+    </header>
+    <div class="vbar" role="group" aria-label="Versions to compare">
+      ${groups.map(g => html`<span class="vgroup" key=${g}><b>${g}</b>
+        ${versions.filter(v => v.prompt === g).map(v => html`<label key=${v.key} class=${checked.has(v.key) ? "on" : ""}>
+          <input type="checkbox" checked=${checked.has(v.key)} onChange=${() => toggle(v.key)} />
+          ${v.kind === "eval" ? v.label.split("· ")[1] : "full run"} <span class="n">${v.count}</span></label>`)}</span>`)}
+      <button class="x" onClick=${() => setChecked(defaults())}>Reset</button>
+    </div>
+    <div class="vlayout">
+      <aside class="col" aria-label="Paintings">
+        <div class="colhead"><span>${list.length} paintings</span><span>fields that differ</span></div>
+        ${list.length === 0 ? html`<div class="empty">No paintings match.</div>` : list.map(({ it, diffs }) => html`
+          <button key=${it.id} class="row" aria-current=${sel && sel.id === it.id} onClick=${() => setSelId(it.id)}>
+            ${it.image ? html`<img class="thumb" src=${"/" + it.image} alt="" loading="lazy" />` : html`<div class="thumb none">${it.source === "wikiart" ? "WikiArt" : "no image"}</div>`}
+            <div style=${{ minWidth: 0 }}><div class="t1">${it.title}</div><div class="t2">${[it.artist, it.date].filter(Boolean).join(" · ")}</div></div>
+            <span class=${"diffn" + (diffs ? " hot" : "")}>${diffs ? diffs : "same"}</span></button>`)}
+      </aside>
+      <main class="col">
+        ${!sel ? html`<div class="empty">Pick a painting.</div>` : html`<div class="record" style=${{ maxWidth: "none" }}>
+          <${Head} item=${sel} />
+          <div class="toolbar">
+            <div class="legend"><span><span class="chip unique">only here</span> in one column only</span>
+              <span><span class="chip">some</span> in some columns</span><span><span class="chip common">all</span> in every column</span>
+              <span><span class="mark ok">✓</span><span class="mark no">✗</span> vs the eval set's expected answer</span></div>
+            <label class="chk"><input type="checkbox" checked=${onlyDiff} onChange=${e => setOnlyDiff(e.target.checked)} />only fields that differ</label>
+          </div>
+          ${cols.length === 0 ? html`<div class="empty">Tick at least one version above.</div>` : html`<${Table} item=${sel} cols=${cols} onlyDiff=${onlyDiff} />`}
+        </div>`}
+      </main>
+    </div>
+  </div>`;
+}
+
+function Status({ title, children }) { return html`<div class="status"><h1 style=${{ font: "600 22px var(--display)" }}>${title}</h1>${children}</div>`; }
+
+(async () => {
+  const root = ReactDOM.createRoot(document.getElementById("root"));
+  try {
+    const latest = await (await fetch("/data/viewer/latest.json", { cache: "no-store" })).json();
+    if (!latest.versions) throw new Error("no versions file");
+    const data = await (await fetch("/data/viewer/" + latest.versions, { cache: "no-store" })).json();
+    if (!data.versions.length) throw new Error("no tags on disk");
+    root.render(html`<${App} data=${data} />`);
+  } catch (err) {
+    root.render(html`<${Status} title="No tag versions found">
+      <p>Run <code>make viewer</code> from the repo root (teammates: <code>make pull-data</code> first, and tag files come from <code>make tag</code> / <code>make tag-eval</code>), then open <code>http://localhost:8765/services/preprocess/viewer/versions.html</code>.</p>
+      <p class="note">${String(err)}</p></${Status}>`);
+  }
+})();
+</script>
+</body>
+</html>

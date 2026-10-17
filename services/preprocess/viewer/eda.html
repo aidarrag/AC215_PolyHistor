@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PolyHistor EDA</title>
+<!--
+  EDA page of the tag viewer (owner: Alex). Shows the report that make eda writes to
+  reports/ms2/eda/eda-<DATA_VERSION>.html; the same file stays a standalone page for the milestone.
+-->
+<link rel="stylesheet" href="viewer.css">
+<style>
+.edaapp { display: grid; grid-template-rows: auto 1fr; height: 100%; }
+#body { min-height: 0; height: 100%; }
+.edaapp iframe { width: 100%; height: 100%; border: 0; display: block; background: var(--bg); }
+</style>
+</head>
+<body>
+<div id="root" class="edaapp">
+  <header>
+    <h1>PolyHistor Tag Viewer</h1>
+    <nav class="pages" aria-label="Pages"><a href="index.html">Paintings</a><a href="versions.html">Tag versions</a><a aria-current="page">EDA</a></nav>
+    <span class="meta" id="meta">Loading the EDA report…</span>
+    <a class="note" id="standalone" target="_blank" rel="noopener" hidden>Open on its own ↗</a>
+  </header>
+  <div id="body"></div>
+</div>
+<script>
+(async () => {
+  const meta = document.getElementById("meta"), body = document.getElementById("body"), solo = document.getElementById("standalone");
+  const missing = why => {
+    meta.textContent = "No EDA report found";
+    body.innerHTML = '<div class="status"><p>Run <code>make eda</code> and then <code>make viewer</code> from the repo root ' +
+      '(teammates: <code>make pull-data</code> first). The report is written to <code>reports/ms2/eda/</code>.</p>' +
+      '<p class="note"></p></div>';
+    body.querySelector(".note").textContent = why;
+  };
+  try {
+    const latest = await (await fetch("/data/viewer/latest.json", { cache: "no-store" })).json();
+    if (!latest.eda) return missing("data/viewer/latest.json has no EDA report");
+    const head = await fetch(latest.eda, { method: "HEAD", cache: "no-store" });
+    if (!head.ok) return missing(`${latest.eda}: HTTP ${head.status}`);
+    meta.textContent = latest.eda.replace(/^\//, "");
+    solo.href = latest.eda; solo.hidden = false;
+    const frame = document.createElement("iframe");
+    frame.src = latest.eda + location.hash;
+    frame.title = "EDA report";
+    body.appendChild(frame);
+  } catch (err) { missing(String(err)); }
+})();
+</script>
+</body>
+</html>
