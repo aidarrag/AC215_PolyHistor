@@ -1,10 +1,11 @@
-"""One-line JSON logs that always carry the data and model versions.
+"""One-line JSON logs stamped with the data version.
 
     from polyhistor_schema.logging import log
-    log("index_images", vectors=1874, dim=512)
-    -> {"ts": "...", "step": "index_images", "dataset_version": "data-v1", "clip_model": "...", "vectors": 1874, "dim": 512}
+    log("index_images", vectors=1850, dim=512)
+    -> {"ts": "...", "level": "info", "step": "index_images", "dataset_version": "data-v1", "vectors": 1850, "dim": 512}
 
-These lines are our evidence for the MS2 "which data version did each container use" requirement.
+Every container logs this way, so its logs show which data version it used (an MS2 requirement). versions() adds
+the models and git commit; GET /health returns it.
 """
 
 import json

@@ -1,0 +1,31 @@
+# Decisions
+
+What we chose and why, and what's still open. Settle an open item, then update this file in the same pull request.
+
+## Decided
+
+| Area | Decision | Why |
+| --- | --- | --- |
+| Data source | All public-domain AIC paintings with an image (1,874), pulled once and frozen as `data-v1` | Public domain images and CC-BY catalog text can be stored and shown; a frozen version makes results reproducible |
+| Data versioning | DVC in a container, remote `gs://polyhistor-215-project-data/dvc_store`, private bucket, access by IAM grant | Git tracks code and small pointer files; DVC tracks the data; no shared keys |
+| Default setup | `make pull-data`, then `make run`; the 50-painting fixture is a separate version (`fixture`) for quick tests and anyone without bucket access | Everyone works on the same data; the fixture can never be mistaken for `data-v1` |
+| Image model | OpenCLIP ViT-B-32, `laion2b_s34b_b79k`, weights pinned to a Hugging Face commit, baked into the image | Text and images in one vector space; pinning keeps index and queries identical |
+| Image index | FAISS `IndexFlatIP` on normalized vectors (exact cosine search) | 1,850 vectors: exact search takes milliseconds, no tuning needed |
+| Text model | `BAAI/bge-base-en-v1.5` (768 dimensions), pinned revision, baked into the image | Strong small retrieval model; runs on CPU |
+| Chunking | One document per painting; split above 350 model tokens at sentence boundaries, one sentence of overlap, header line repeated | Most catalog entries fit whole; nothing is silently truncated |
+| Vector database | ChromaDB server, one collection per data version; the saved vectors (`chunks.parquet`, `embeddings.npy`) are the versioned artifact and Chroma the serving copy | New machines restore in seconds instead of re-embedding |
+| Combined search | Reciprocal rank fusion of text and image results | Merges lists whose scores aren't comparable; rewards paintings both find |
+| API | FastAPI; catalog in memory; real search only (503 when an index isn't built) | Small catalog; no mock results to confuse a demo |
+| Images on the page | Served by the API from the dataset | AIC's image server refuses images embedded in other sites |
+| Web page | One static page behind nginx, which forwards `/api/*` to the API | No build step; works unchanged on a laptop or a VM |
+
+## Open
+
+| Owner | Item |
+| --- | --- |
+| Andrew + Benedict (or Alex) | Push both indexes to DVC (`make rebuild`, then `make push-data`, then commit the `.dvc` files), so new machines download them instead of building |
+| Moksha | Bake the bge and CLIP weights into the API image, and load them at startup, so the first search isn't slow |
+| Moksha | Deploy on the GCP VM (`make pull-data`, `make run`); grant the VM's service account read access to the bucket |
+| Benedict | A shared ChromaDB beyond each machine's own (e.g. one on the VM), and backups |
+| Team | Serving images from cloud storage instead of the API, at deployment |
+| Team | The agent layer for later milestones: an LLM that plans several searches and writes grounded explanations, using the search tools |
