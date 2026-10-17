@@ -5,6 +5,8 @@ INGEST_MODE=fixture (default): copy fixtures/artworks_sample.jsonl (50 real pain
 INGEST_MODE=aic: fetch from the AIC search API, up to MAX_RECORDS (default 2000).
 
 Output: data/raw/aic/<snapshot-date>/records.jsonl  (one JSON record per line, as received)
+        The fixture goes to data/raw/fixture/<snapshot-date>/ instead, and only into DATA_VERSION=fixture
+        (paths.check_ingest_mode), so it never mixes with the DVC-versioned real snapshots.
 
 How the real pull pages through AIC
   AIC refuses (403) anonymous searches that page past the first 1,000 results, so the pull never pages:
@@ -151,9 +153,10 @@ def main() -> None:
         log("ingest", status="skipped", reason=f"{paths.data_version()} already built; FORCE_REBUILD=1 to redo")
         return
 
-    mode = os.environ.get("INGEST_MODE", "fixture")
+    mode = paths.ingest_mode()
+    paths.check_ingest_mode()
     snapshot = os.environ.get("SNAPSHOT_DATE") or date.today().isoformat()  # empty counts as unset
-    out_dir = paths.raw_dir("aic") / snapshot
+    out_dir = paths.raw_dir(paths.raw_source()) / snapshot
     out_dir.mkdir(parents=True, exist_ok=True)
     out_path = out_dir / "records.jsonl"
 

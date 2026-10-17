@@ -11,10 +11,17 @@ counted with the model's own tokenizer, and a chunk over the limit stops the ste
 Hand-off to Kyle (also written to index_meta.json): vectors are normalized and the collection uses cosine distance,
 so score = 1 - distance. Documents are embedded as they are; queries get QUERY_INSTRUCTION in front.
 
-Output: vectors in ChromaDB + data/indexes/<DATA_VERSION>/text/index_meta.json
-"index_meta.json" gets a real status ("built") only after every vector is stored and counted, and a rerun skips
-this step only if the collection still holds that many chunks (after `make pull-data` it doesn't: the vectors live
-in the Chroma server, not in DVC).
+Output: vectors in ChromaDB + data/indexes/<DATA_VERSION>/text/
+  chunks.parquet    one row per chunk: chunk_id, text, metadata (JSON), in the same order as embeddings.npy
+  embeddings.npy    the normalized float32 vectors, row-aligned with chunks.parquet
+  index_meta.json   model, counts, files, catalog checksum; written last, with status "built"
+The two data files are the versioned artifact (make push-data puts them in DVC); ChromaDB is the serving copy.
+
+Reruns, in order:
+  1. the collection already holds every chunk                      -> skip
+  2. it doesn't (a fresh machine after `make pull-data`), but the    -> restore: load the saved vectors into Chroma
+     saved files match this model, revision, catalog and count          (seconds; the model isn't even loaded)
+  3. anything else, or FORCE_REBUILD=1 (make rebuild)                -> embed everything again
 """
 
 import json
@@ -24,6 +31,7 @@ import time
 from datetime import datetime, timezone
 
 import chromadb
+import numpy as np
 import pandas as pd
 from chromadb.config import Settings
 from chromadb.errors import InvalidCollectionException
@@ -47,6 +55,9 @@ QUERY_INSTRUCTION = "Represent this sentence for searching relevant passages: "
 COLLECTION = os.environ.get("CHROMA_COLLECTION") or f"artworks-{paths.data_version()}"
 CHROMA_HOST = os.environ.get("CHROMA_HOST", "localhost")
 CHROMA_PORT = int(os.environ.get("CHROMA_PORT", "8001"))  # compose maps the chromadb service to localhost:8001
+
+CHUNKS_FILE = "chunks.parquet"
+EMBEDDINGS_FILE = "embeddings.npy"
 
 CHUNK_MAX_TOKENS = 350  # header included; well under bge's 512, and small enough for focused chunks of long texts
 ENCODE_BATCH = 32
@@ -154,13 +165,8 @@ def chunk_metadata(c: DocumentChunk) -> dict:
     return {k: v for k, v in meta.items() if v is not None}  # Chroma rejects None (11 paintings have no date_start)
 
 
-def embed_and_store(chunks: list[DocumentChunk], model: SentenceTransformer) -> dict:
-    """Embed every chunk (normalized, no instruction) and store it in a fresh collection; returns stats for the meta."""
-    started = time.time()
-    vectors = model.encode([c.text for c in chunks], batch_size=ENCODE_BATCH, normalize_embeddings=True,
-                           convert_to_numpy=True, show_progress_bar=False)
-    embed_seconds = round(time.time() - started, 1)
-
+def store(ids: list[str], texts: list[str], metadatas: list[dict], vectors: np.ndarray) -> None:
+    """Put the chunks into a fresh collection (deleted and recreated, so never duplicates) and check the count."""
     client = connect()
     if COLLECTION in {c.name for c in client.list_collections()}:
         client.delete_collection(COLLECTION)
@@ -168,44 +174,104 @@ def embed_and_store(chunks: list[DocumentChunk], model: SentenceTransformer) -> 
         "hnsw:space": "cosine", "dataset_version": paths.data_version(),
         "embedding_model": EMBEDDING_MODEL, "embedding_revision": EMBEDDING_REVISION or "latest",
     })
-    for start in range(0, len(chunks), ADD_BATCH):
-        batch = chunks[start : start + ADD_BATCH]
-        collection.add(
-            ids=[c.chunk_id for c in batch],
-            embeddings=vectors[start : start + ADD_BATCH].tolist(),
-            documents=[c.text for c in batch],
-            metadatas=[chunk_metadata(c) for c in batch],
-        )
+    for start in range(0, len(ids), ADD_BATCH):
+        end = start + ADD_BATCH
+        collection.add(ids=ids[start:end], embeddings=vectors[start:end].tolist(), documents=texts[start:end],
+                       metadatas=metadatas[start:end])
     stored = collection.count()
-    if stored != len(chunks):
-        raise SystemExit(f"Stored {stored} vectors in {COLLECTION}, expected {len(chunks)}")
-    return {"status": "built", "embedding_dim": int(vectors.shape[1]), "embed_seconds": embed_seconds}
+    if stored != len(ids):
+        raise SystemExit(f"Stored {stored} vectors in {COLLECTION}, expected {len(ids)}")
 
 
-def already_built() -> bool:
-    """A real index exists for this DATA_VERSION: index_meta.json says so AND the Chroma collection holds every chunk."""
+def embed_and_store(chunks: list[DocumentChunk], model: SentenceTransformer) -> tuple[np.ndarray, dict]:
+    """Embed every chunk (normalized, no instruction) and store it; returns the vectors and stats for the meta."""
+    started = time.time()
+    vectors = model.encode([c.text for c in chunks], batch_size=ENCODE_BATCH, normalize_embeddings=True,
+                           convert_to_numpy=True, show_progress_bar=False).astype(np.float32)
+    embed_seconds = round(time.time() - started, 1)
+    store([c.chunk_id for c in chunks], [c.text for c in chunks], [chunk_metadata(c) for c in chunks], vectors)
+    return vectors, {"status": "built", "embedding_dim": int(vectors.shape[1]), "embed_seconds": embed_seconds}
+
+
+def save_vectors(chunks: list[DocumentChunk], vectors: np.ndarray) -> None:
+    """The versioned artifact: chunks and their vectors as files, so another machine restores instead of re-embedding."""
+    out = paths.index_dir("text")
+    out.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame({
+        "chunk_id": [c.chunk_id for c in chunks],
+        "text": [c.text for c in chunks],
+        "metadata": [json.dumps(chunk_metadata(c)) for c in chunks],
+    }).to_parquet(out / CHUNKS_FILE, index=False)
+    np.save(out / EMBEDDINGS_FILE, vectors)
+
+
+def catalog_sha256() -> str | None:
+    """The catalog checksum from preprocess's manifest: saved vectors are only reused for the same catalog."""
+    manifest = paths.manifest_path()
+    return json.loads(manifest.read_text()).get("catalog_sha256") if manifest.exists() else None
+
+
+def restorable(meta: dict) -> str | None:
+    """Why the saved vectors can't be reused, or None when they can (same model, revision, catalog, count)."""
+    folder = paths.index_dir("text")
+    files = meta.get("files") or {}
+    if not files or not all((folder / f).exists() for f in files.values()):
+        return "no saved vectors"
+    if (meta.get("embedding_model"), meta.get("embedding_revision")) != (EMBEDDING_MODEL, EMBEDDING_REVISION):
+        return f"saved vectors are from {meta.get('embedding_model')}@{meta.get('embedding_revision')}"
+    if meta.get("catalog_sha256") != catalog_sha256():
+        return "saved vectors are from another catalog"
+    return None
+
+
+def restore(meta: dict) -> None:
+    """Load the saved chunks and vectors into Chroma: no model, no embedding."""
+    folder = paths.index_dir("text")
+    started = time.time()
+    rows = pd.read_parquet(folder / meta["files"]["chunks"])
+    vectors = np.load(folder / meta["files"]["embeddings"])
+    if not len(rows) == len(vectors) == meta["chunks"] or vectors.shape[1] != meta["embedding_dim"]:
+        raise SystemExit(f"Saved text vectors disagree: {len(rows)} chunks, {vectors.shape} vectors, "
+                         f"index_meta.json {meta['chunks']} x {meta['embedding_dim']}; FORCE_REBUILD=1 to re-embed")
+    store(rows["chunk_id"].tolist(), rows["text"].tolist(), [json.loads(m) for m in rows["metadata"]], vectors)
+    log("index_text", status="restored", collection=COLLECTION, chunks=len(rows),
+        seconds=round(time.time() - started, 1), source=str(folder))
+
+
+def built_meta() -> dict | None:
+    """index_meta.json for this DATA_VERSION when it describes a real build (not a placeholder), else None."""
     meta_path = paths.index_dir("text") / "index_meta.json"
     if not meta_path.exists():
-        return False
+        return None
     meta = json.loads(meta_path.read_text())
-    if meta.get("status") == "placeholder":
-        return False
+    return None if meta.get("status") in (None, "placeholder") else meta
+
+
+def collection_complete(meta: dict) -> bool:
+    """The Chroma collection holds every chunk index_meta.json lists."""
     try:
         stored = connect().get_collection(meta["collection"]).count()
     except (KeyError, ValueError, InvalidCollectionException) as err:
-        log("index_text", level="warning", status="rebuilding", reason=f"collection missing: {err}")
+        log("index_text", level="warning", status="collection_missing", reason=str(err)[:200])
         return False
     if stored != meta.get("chunks"):
-        log("index_text", level="warning", status="rebuilding",
+        log("index_text", level="warning", status="collection_incomplete",
             reason=f"{meta['collection']} holds {stored} chunks, index_meta.json expects {meta.get('chunks')}")
         return False
     return True
 
 
 def main() -> None:
-    if not paths.force_rebuild() and already_built():
-        log("index_text", status="skipped", reason=f"{paths.data_version()} already indexed; FORCE_REBUILD=1 to redo")
-        return
+    meta = None if paths.force_rebuild() else built_meta()
+    if meta is not None:
+        if collection_complete(meta):
+            log("index_text", status="skipped", reason=f"{paths.data_version()} already indexed; FORCE_REBUILD=1 to redo")
+            return
+        why_not = restorable(meta)
+        if why_not is None:
+            restore(meta)
+            return
+        log("index_text", level="warning", status="rebuilding", reason=why_not)
     df = pd.read_parquet(paths.catalog_path())
     artworks = [Artwork.from_row(row) for row in df.to_dict(orient="records")]
 
@@ -222,10 +288,10 @@ def main() -> None:
     log("index_text", status="embedding", documents=len(artworks), chunks=len(chunks), largest_chunk_tokens=max(tokens),
         embedding_model=EMBEDDING_MODEL, collection=COLLECTION)
 
-    stats = embed_and_store(chunks, model)
+    vectors, stats = embed_and_store(chunks, model)
+    save_vectors(chunks, vectors)
 
     out = paths.index_dir("text")
-    out.mkdir(parents=True, exist_ok=True)
     meta = {
         "status": stats["status"],
         "collection": COLLECTION,
@@ -242,6 +308,8 @@ def main() -> None:
         "score": "1 - distance",
         "query_instruction": QUERY_INSTRUCTION,
         "embed_seconds": stats["embed_seconds"],
+        "files": {"chunks": CHUNKS_FILE, "embeddings": EMBEDDINGS_FILE},
+        "catalog_sha256": catalog_sha256(),
         "built_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "dataset_version": paths.data_version(),
     }

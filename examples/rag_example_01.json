@@ -1,0 +1,205 @@
+{
+  "description": "One end-to-end retrieval flow from a curator's brief to the retrieved context.",
+  "created_at": "2026-10-17T17:46:34+00:00",
+  "versions": {
+    "dataset_version": "data-v1",
+    "clip_model": "ViT-B-32/laion2b_s34b_b79k",
+    "text_embedding_model": "BAAI/bge-base-en-v1.5",
+    "git_commit": "fd5f054"
+  },
+  "input": {
+    "brief": "Rainy city streets in 19th-century Paris: people with umbrellas, wet pavements, grey skies",
+    "filters": {
+      "date_from": 1800,
+      "date_to": 1899
+    },
+    "top_k": 5
+  },
+  "step_1_text_retrieval": {
+    "how": "brief embedded with the text model (query instruction in front), nearest chunks in ChromaDB, each painting's best chunk kept; score = 1 - cosine distance",
+    "embedded_query": "Represent this sentence for searching relevant passages: Rainy city streets in 19th-century Paris: people with umbrellas, wet pavements, grey skies",
+    "index": {
+      "collection": "artworks-data-v1",
+      "embedding_model": "BAAI/bge-base-en-v1.5",
+      "embedding_revision": "a5beb1e3e68b9ab74eb54cfd186867f64f240e1a",
+      "chunks": 1954,
+      "chunk_max_tokens": 350,
+      "distance": "cosine"
+    },
+    "seconds": 20.13,
+    "results": [
+      {
+        "rank": 1,
+        "artwork_id": "aic:20684",
+        "score": 0.6985,
+        "title": "Paris Street; Rainy Day",
+        "matched_chunk": "Paris Street; Rainy Day. Gustave Caillebotte, 1877. Oil on canvas. Impressionism.\nSubjects: Essentials, Paris, Save Ferris, building, cityscapes, couples, everyday life (genre), figures, hat, leisure, men, rain, street, umbrellas, urban life, water, weather/seasons, women.\nThis monumental painting is Gustave Caillebotte’s largest, most ambitious work and has been a visitor favorite since the Art Institute acquired it in 1964, well before the artist’s contributions to the Impressionist movement were widely recognized. Caillebotte captured a busy intersection of Paris that was only a short walk from his home. In fact, his paintings of Paris rarely depict areas beyond his familiar neighborhoods. Caillebotte demonstrated his affinity with the Impressionists through his subject of modern urban life but approached these settings with a more Realist technique. The dramatic cropping of the scene may have been inspired by the newly popularized medium of photography; the two central figures seem to be walking straight into the viewer as something captures their attention outside of the frame. At the time, artists rarely attempted to depict people in motion; Caillebotte carefully placed each of the background figures to evoke the feeling of bustling city streets. When he started exhibiting with the Impressionists, Caillebotte also focused on portraying the atmosphere of his scenes; here, instead of explicitly painting raindrops to indicate the weather, he suggests it through the incorporation of newly available retractable umbrellas and the subtle reflections on the wet cobblestones."
+      },
+      {
+        "rank": 2,
+        "artwork_id": "aic:891",
+        "score": 0.5608,
+        "title": "The Cottage by the Roadside, Stormy Sky",
+        "matched_chunk": "The Cottage by the Roadside, Stormy Sky. Jules Dupré, c. 1860. Oil on canvas. nineteenth century.\nSubjects: France, French, building, buildings, clouds, countryside, house, nature, paths, peasants, pond, road, rural life, sky, tree of life, water, woman."
+      },
+      {
+        "rank": 3,
+        "artwork_id": "aic:86297",
+        "score": 0.5537,
+        "title": "Two Boats in a Storm",
+        "matched_chunk": "Two Boats in a Storm. Jules Dupré, 1870–75. Oil on canvas. nineteenth century.\nSubjects: boats, clouds, ocean, sailing, sky, storms, travel, waves, weather/seasons."
+      },
+      {
+        "rank": 4,
+        "artwork_id": "aic:4760",
+        "score": 0.5491,
+        "title": "Bathing Nymphs and Child",
+        "matched_chunk": "Bathing Nymphs and Child. Jean Baptiste Camille Corot, 1855–60. Oil on canvas. 19th century.\nSubjects: Century of Progress, Chicago World's Fairs, bathers, children, clouds, foliage, lake, landscape, mountain, mythical, mythological figures, sky, trees, water, woman with children, women, world's fairs."
+      },
+      {
+        "rank": 5,
+        "artwork_id": "aic:21914",
+        "score": 0.5471,
+        "title": "The Storm",
+        "matched_chunk": "The Storm. Georges Michel, c. 1814–c. 1830. Oil on panel. nineteenth century.\nSubjects: clouds, fences, horse, horses, labor, landscape, man, men, rural life, sky, storms, trees, weather/seasons, wheel, windmill, work."
+      }
+    ]
+  },
+  "step_2_image_retrieval": {
+    "how": "brief embedded with CLIP, nearest painting images in FAISS; score = cosine similarity",
+    "index": {
+      "clip_model": "ViT-B-32",
+      "pretrained": "laion2b_s34b_b79k",
+      "weights_revision": "1a25a446712ba5ee05982a381eed697ef9b435cf",
+      "count": 1850,
+      "metric": "inner product on L2-normalized vectors"
+    },
+    "seconds": 27.59,
+    "results": [
+      {
+        "rank": 1,
+        "artwork_id": "aic:20684",
+        "score": 0.3742,
+        "title": "Paris Street; Rainy Day"
+      },
+      {
+        "rank": 2,
+        "artwork_id": "aic:81568",
+        "score": 0.2951,
+        "title": "Notre Dame de Paris"
+      },
+      {
+        "rank": 3,
+        "artwork_id": "aic:64732",
+        "score": 0.2756,
+        "title": "Threatening"
+      },
+      {
+        "rank": 4,
+        "artwork_id": "aic:111655",
+        "score": 0.2732,
+        "title": "The Apple Market"
+      },
+      {
+        "rank": 5,
+        "artwork_id": "aic:81551",
+        "score": 0.2571,
+        "title": "The Place du Havre, Paris"
+      }
+    ]
+  },
+  "step_3_merge": {
+    "how": "reciprocal rank fusion of both lists (score = sum of 1 / (60 + rank)); found_by lists both tools when both found the painting",
+    "seconds": 2.04
+  },
+  "output": {
+    "retrieved_sources": [
+      {
+        "source": 1,
+        "artwork_id": "aic:20684",
+        "title": "Paris Street; Rainy Day",
+        "artist": "Gustave Caillebotte",
+        "date": "1877",
+        "medium": "Oil on canvas",
+        "source_url": "https://www.artic.edu/artworks/20684",
+        "image": "images/20684.jpg",
+        "found_by": [
+          "image",
+          "text"
+        ],
+        "rrf_score": 0.032787,
+        "evidence": "Paris Street; Rainy Day. Gustave Caillebotte, 1877. Oil on canvas. Impressionism.\nSubjects: Essentials, Paris, Save Ferris, building, cityscapes, couples, everyday life (genre), figures, hat, leisure, men, rain, street, umbrellas, urban life, water, weather/seasons, women.\nThis monumental painting is Gustave Caillebotte’s largest, most ambitious work and has been a visitor favorite since the Art Institute acquired it in 1964, well before the artist’s contributions to the Impressionist movement were widely recognized. Caillebotte captured a busy intersection of Paris that was only a short walk from his home. In fact, his paintings of Paris rarely depict areas beyond his familiar neighborhoods. Caillebotte demonstrated his affinity with the Impressionists through his subject of modern urban life but approached these settings with a more Realist technique. The dramatic cropping of the scene may have been inspired by the newly popularized medium of photography; the two central figures seem to be walking straight into the viewer as something captures their attention outside of the frame. At the time, artists rarely attempted to depict people in motion; Caillebotte carefully placed each of the background figures to evoke the feeling of bustling city streets. When he started exhibiting with the Impressionists, Caillebotte also focused on portraying the atmosphere of his scenes; here, instead of explicitly painting raindrops to indicate the weather, he suggests it through the incorporation of newly available retractable umbrellas and the subtle reflections on the wet cobblestones.",
+        "evidence_is": "matched catalog chunk"
+      },
+      {
+        "source": 2,
+        "artwork_id": "aic:81568",
+        "title": "Notre Dame de Paris",
+        "artist": "Jean-François Rafaëlli",
+        "date": "c. 1890",
+        "medium": "Oil on composition board",
+        "source_url": "https://www.artic.edu/artworks/81568",
+        "image": "images/81568.jpg",
+        "found_by": [
+          "image",
+          "text"
+        ],
+        "rrf_score": 0.029462,
+        "evidence": "Notre Dame de Paris. Jean-François Rafaëlli, c. 1890. Oil on composition board. nineteenth century.\nSubjects: France, Paris, animals, bridge, church, cities, dog, dogs, landscape, street, trees.",
+        "evidence_is": "matched catalog chunk"
+      },
+      {
+        "source": 3,
+        "artwork_id": "aic:891",
+        "title": "The Cottage by the Roadside, Stormy Sky",
+        "artist": "Jules Dupré",
+        "date": "c. 1860",
+        "medium": "Oil on canvas",
+        "source_url": "https://www.artic.edu/artworks/891",
+        "image": "images/891.jpg",
+        "found_by": [
+          "image",
+          "text"
+        ],
+        "rrf_score": 0.028629,
+        "evidence": "The Cottage by the Roadside, Stormy Sky. Jules Dupré, c. 1860. Oil on canvas. nineteenth century.\nSubjects: France, French, building, buildings, clouds, countryside, house, nature, paths, peasants, pond, road, rural life, sky, tree of life, water, woman.",
+        "evidence_is": "matched catalog chunk"
+      },
+      {
+        "source": 4,
+        "artwork_id": "aic:99654",
+        "title": "French Street Scene",
+        "artist": "Edouard Béliard",
+        "date": "1873–77",
+        "medium": "Oil on panel",
+        "source_url": "https://www.artic.edu/artworks/99654",
+        "image": "images/99654.jpg",
+        "found_by": [
+          "image",
+          "text"
+        ],
+        "rrf_score": 0.027746,
+        "evidence": "French Street Scene. Edouard Béliard, 1873–77. Oil on panel. 19th century.\nSubjects: France, carriage, figure, horse, street, towns, townscapes, trees.",
+        "evidence_is": "matched catalog chunk"
+      },
+      {
+        "source": 5,
+        "artwork_id": "aic:104106",
+        "title": "Two Washerwomen Crossing a Small Park in Paris",
+        "artist": "Jean-François Rafaëlli",
+        "date": "c. 1890",
+        "medium": "Oil on panel",
+        "source_url": "https://www.artic.edu/artworks/104106",
+        "image": "images/104106.jpg",
+        "found_by": [
+          "image",
+          "text"
+        ],
+        "rrf_score": 0.027584,
+        "evidence": "Two Washerwomen Crossing a Small Park in Paris. Jean-François Rafaëlli, c. 1890. Oil on panel. nineteenth century.\nSubjects: animals, basket, building, buildings, dog, labor, nature, road, trees, woman, women.",
+        "evidence_is": "matched catalog chunk"
+      }
+    ],
+    "retrieved_context": "[1] Paris Street; Rainy Day. Gustave Caillebotte, 1877. Oil on canvas. Impressionism.\nSubjects: Essentials, Paris, Save Ferris, building, cityscapes, couples, everyday life (genre), figures, hat, leisure, men, rain, street, umbrellas, urban life, water, weather/seasons, women.\nThis monumental painting is Gustave Caillebotte’s largest, most ambitious work and has been a visitor favorite since the Art Institute acquired it in 1964, well before the artist’s contributions to the Impressionist movement were widely recognized. Caillebotte captured a busy intersection of Paris that was only a short walk from his home. In fact, his paintings of Paris rarely depict areas beyond his familiar neighborhoods. Caillebotte demonstrated his affinity with the Impressionists through his subject of modern urban life but approached these settings with a more Realist technique. The dramatic cropping of the scene may have been inspired by the newly popularized medium of photography; the two central figures seem to be walking straight into the viewer as something captures their attention outside of the frame. At the time, artists rarely attempted to depict people in motion; Caillebotte carefully placed each of the background figures to evoke the feeling of bustling city streets. When he started exhibiting with the Impressionists, Caillebotte also focused on portraying the atmosphere of his scenes; here, instead of explicitly painting raindrops to indicate the weather, he suggests it through the incorporation of newly available retractable umbrellas and the subtle reflections on the wet cobblestones.\n(Source: https://www.artic.edu/artworks/20684, AIC catalog, CC-BY 4.0)\n\n[2] Notre Dame de Paris. Jean-François Rafaëlli, c. 1890. Oil on composition board. nineteenth century.\nSubjects: France, Paris, animals, bridge, church, cities, dog, dogs, landscape, street, trees.\n(Source: https://www.artic.edu/artworks/81568, AIC catalog, CC-BY 4.0)\n\n[3] The Cottage by the Roadside, Stormy Sky. Jules Dupré, c. 1860. Oil on canvas. nineteenth century.\nSubjects: France, French, building, buildings, clouds, countryside, house, nature, paths, peasants, pond, road, rural life, sky, tree of life, water, woman.\n(Source: https://www.artic.edu/artworks/891, AIC catalog, CC-BY 4.0)\n\n[4] French Street Scene. Edouard Béliard, 1873–77. Oil on panel. 19th century.\nSubjects: France, carriage, figure, horse, street, towns, townscapes, trees.\n(Source: https://www.artic.edu/artworks/99654, AIC catalog, CC-BY 4.0)\n\n[5] Two Washerwomen Crossing a Small Park in Paris. Jean-François Rafaëlli, c. 1890. Oil on panel. nineteenth century.\nSubjects: animals, basket, building, buildings, dog, labor, nature, road, trees, woman, women.\n(Source: https://www.artic.edu/artworks/104106, AIC catalog, CC-BY 4.0)"
+  }
+}

@@ -2,20 +2,21 @@
 
 An AI assistant for curators: write a thematic brief, get paintings from the Art Institute of Chicago's public-domain collection, with grounded explanations. AC215, Fall 2026.
 
-This is the **Milestone 2 skeleton**: every step of the pipeline runs end to end in Docker, with placeholder logic where a teammate's real code will go.
+Milestone 2: every step of the pipeline runs end to end in Docker on the real, DVC-versioned dataset (`data-v1`, 1,874 paintings).
 
 ## Quick start
 
 You need [Docker Desktop](https://www.docker.com/products/docker-desktop/) (running) and [uv](https://docs.astral.sh/uv/getting-started/installation/); uv installs Python 3.11 for you.
 
 ```bash
-cp .env.example .env        # fill in what you have; defaults work for the placeholder run
-make run                    # builds the containers, builds anything still missing, serves the API on :8000
+cp .env.example .env        # defaults are fine
+make pull-data              # the real data-v1 from the bucket with DVC (needs access: see "Data layout and versioning")
+make run                    # builds what isn't in DVC (the text vectors, a few minutes the first time), serves the API on :8000
 ```
 
-Then open http://localhost:8000/docs and try `POST /search` with `{"query": "rainy Paris street"}`.
+Then open **http://localhost:3000**, type a brief, and the matching paintings appear as cards. The API itself is at http://localhost:8000/docs (try `POST /search`). The first search after the API starts takes about a minute while it loads the models.
 
-No Docker handy? `make local` runs the pipeline steps with `uv` directly.
+**No bucket access (e.g. graders), or just a quick test?** `make fixture` runs everything on the committed 50-painting sample instead, as its own version `fixture`: it downloads those 50 images on the first run and never touches `data-v1`. No Docker handy? `make fixture-local` (or `make local` on pulled data) runs the pipeline steps with `uv` directly.
 
 ## Which command when
 
@@ -23,11 +24,13 @@ The pipeline (ingest, preprocess, both indexes) is a batch job that **produces**
 
 | Situation | Command | What happens |
 | --- | --- | --- |
-| Fresh clone, or you don't know what's in `data/` | `make run` | Builds whatever is missing for `DATA_VERSION`, then serves the API. Steps already built skip themselves (look for `"status": "skipped"` in the logs), so this is safe to rerun. |
-| Fresh clone, and you want the real data without rebuilding | `make pull-data`, then `make run` | Downloads the versioned data from the GCS bucket with DVC. Needs bucket access (see below). The text vectors aren't in DVC, so `make run` rebuilds them in your ChromaDB (about 3 minutes); the image index is rebuilt too if the bucket doesn't hold it yet (about 30 seconds); the other steps skip what's already built. After that, `make api` is enough. |
-| Data is built, you're working on the API or frontend | `make api` | Starts only ChromaDB and the API on the existing data. No pipeline step runs. Fastest. |
+| Fresh clone (the normal setup) | `make pull-data`, then `make run` | Downloads the versioned data from the GCS bucket with DVC. Needs bucket access (see below). Each index is downloaded too once its owner has pushed it with `make push-data`: the text index's saved vectors are then loaded into your ChromaDB in seconds, and the image index is used as is. Anything not in the bucket yet is built locally (text about 6 minutes, images about 5 minutes in Docker). Steps already done skip themselves (look for `"status": "skipped"` or `"restored"` in the logs), so this is safe to rerun. After that, `make api` is enough. |
+| No bucket access (graders), or a quick test | `make fixture` | Runs the whole pipeline and the API on the 50-painting fixture as `DATA_VERSION=fixture` (its own folders and Chroma collection, never `data-v1`). Downloads the 50 images on the first run. Afterwards `DATA_VERSION=fixture make api` starts just the API on it. |
+| Data is built, you're working on the API or frontend | `make api` | Starts only ChromaDB, the API and the web page on the existing data. No pipeline step runs. Fastest. |
 | You only want to (re)check the data and indexes | `make pipeline` | Runs the pipeline steps, skipping what's built, then stops. |
-| You changed pipeline code and need to redo the current version | `make rebuild` | Forces every step to run again and **overwrites** that version. For a new AIC pull, prefer bumping `DATA_VERSION` (e.g. `data-v2`) instead. |
+| You changed index code and need to redo the indexes | `make rebuild` | Rebuilds both indexes for `DATA_VERSION` even if they exist. The data itself is frozen: a new AIC pull or a processing change is a new version (`DATA_VERSION=data-v2 INGEST_MODE=aic DOWNLOAD_IMAGES=1 make pipeline`), never an overwrite. |
+
+`make run`, `make api`, `make pipeline` and `make local` stop with a hint when `DATA_VERSION` isn't on this machine, instead of quietly building a fake `data-v1` out of the fixture. Building a new version from AIC on purpose passes: `DATA_VERSION=data-v2 INGEST_MODE=aic DOWNLOAD_IMAGES=1 make pipeline`.
 
 "Built" means: `processed/<DATA_VERSION>/manifest.json` exists (ingest and preprocess), or an index's `index_meta.json` has a real status, not `"placeholder"` (index steps; for the text index, the ChromaDB collection must also hold every chunk it lists). Placeholder steps always rerun because they're cheap.
 
@@ -48,16 +51,17 @@ ingest ──► preprocess ──► index-images ──┐
 | Image index | `services/index_images` | Andrew | The catalog + images | `faiss.index`, `id_map.json`, `embeddings.npy`, `index_meta.json` |
 | Search tools | `packages/polyhistor_search` | Kyle | The two indexes | `search_text`, `search_images`, `search_combined` |
 | API, Docker, compose | `services/api`, root files | Moksha | Kyle's tools | `GET /health`, `GET /artworks/{id}`, `POST /search` |
+| Web page | `services/frontend` | Moksha | The API (nginx forwards `/api/*` to it) | http://localhost:3000: brief in, painting cards out |
 
 ## Start here: where your code goes
 
 | Who | Your job | Fill in | Test with |
 | --- | --- | --- | --- |
-| **Alex** | **1. The data:** 50-painting fixture; full `data-v1` (1,874 paintings). | `fetch_aic()` in `services/ingest/src/main.py`; `map_aic_record()` in `services/preprocess/src/main.py`; `services/preprocess/src/build_fixture.py` | `make local` |
+| **Alex** | **1. The data:** 50-painting fixture; full `data-v1` (1,874 paintings). | `fetch_aic()` in `services/ingest/src/main.py`; `map_aic_record()` in `services/preprocess/src/main.py`; `services/preprocess/src/build_fixture.py` | `make fixture-local` |
 | **Alex** | **2. Data versioning:** DVC + the GCS bucket, so every machine gets the same `data-v1` without rerunning the pipeline. | `services/data_versioning`; `make pull-data` / `make push-data` | A fresh clone gets `data-v1` with `make pull-data` |
 | **Andrew** | **Done for `data-v1`:** every painting image embedded with OpenCLIP `ViT-B-32` (`laion2b_s34b_b79k`) into a FAISS `IndexFlatIP` (1,850 vectors; 24 images missing or unreadable are skipped and listed in `index_meta.json`). The shared CLIP helper is `packages/polyhistor_clip`. | `services/index_images/src/main.py`, `packages/polyhistor_clip` | The step alone (see [Working on your piece](#working-on-your-piece)) |
 | **Benedict** | **Done for `data-v1`:** text chunks embedded with `BAAI/bge-base-en-v1.5` into ChromaDB (collection `artworks-data-v1`, 1,954 chunks). Next: where the shared Chroma server runs (see open decisions). | `services/index_text/src/main.py` | The step alone against a Chroma server (see [Working on your piece](#working-on-your-piece)) |
-| **Kyle** | **All three search tools done for `data-v1`:** `search_text` (bge queries against `artworks-data-v1`, each painting's best chunk), `search_images` (CLIP text queries, or "more like this" from a painting's own vector, against Andrew's FAISS index), and `search_combined` (both, merged with `rrf_merge`); all take date filters. Next: the RAG example. | `packages/polyhistor_search/src/polyhistor_search/` (`text.py`, `images.py`, `combined.py`) | Through the API with `MOCK_MODE=false` (see below) |
+| **Kyle** | **All three search tools done for `data-v1`:** `search_text` (bge queries against `artworks-data-v1`, each painting's best chunk), `search_images` (CLIP text queries, or "more like this" from a painting's own vector, against Andrew's FAISS index), and `search_combined` (both, merged with `rrf_merge`); all take date filters. The RAG example (`make rag-example`, `polyhistor_search/rag_example.py`) records one full retrieval flow: text and image retrieval, the merge, and the numbered context an LLM would receive. | `packages/polyhistor_search/src/polyhistor_search/` (`text.py`, `images.py`, `combined.py`) | Through the API (see below) |
 | **Moksha** | API, Docker, compose, the VM. | `services/api/src/main.py`, root files | `make api`, http://localhost:8000/docs |
 
 Each file's docstring and `TODO` lists the steps.
@@ -70,7 +74,7 @@ Alex's 50-painting fixture ──► Andrew (needs images) ──┐
    image_url filled in)
 ```
 
-The fixture is 50 real paintings with descriptions and `image_url` filled in, so `DOWNLOAD_IMAGES=1 make local` gives Andrew 50 images and Benedict real text in about a minute. To rebuild it: `cd services/preprocess && uv run --env-file ../../.env python -m src.build_fixture`.
+The fixture is 50 real paintings with descriptions and `image_url` filled in, so `make fixture-local` (or `make fixture` in Docker) gives Andrew 50 images and Benedict real text in about a minute, as `DATA_VERSION=fixture`. To rebuild it: `cd services/preprocess && uv run --env-file ../../.env python -m src.build_fixture`.
 
 ### Hand-offs between people
 
@@ -104,13 +108,15 @@ These formats cross from one person's code to another's. They're agreed contract
 
 ```
 data/                                   # never committed (see .gitignore)
-  raw/aic/<snapshot-date>/records.jsonl
+  raw/aic/<snapshot-date>/records.jsonl     # real pulls (DVC)
+  raw/fixture/<snapshot-date>/records.jsonl # the fixture, copied by `make fixture` (never versioned)
   processed/data-v1/artworks.parquet
   processed/data-v1/images/<id>.jpg
   processed/data-v1/manifest.json       # snapshot date, counts, checksum, git commit
   indexes/data-v1/images/               # faiss.index, id_map.json, embeddings.npy, index_meta.json
-  indexes/data-v1/text/                 # index_meta.json (the vectors live in the ChromaDB server)
-  chroma/                               # local ChromaDB server storage: not versioned, rebuilt by index-text
+  indexes/data-v1/text/                 # chunks.parquet, embeddings.npy (the saved vectors), index_meta.json
+  chroma/                               # local ChromaDB server storage: not versioned, loaded from indexes/<v>/text/
+  processed/fixture/, indexes/fixture/  # `make fixture`'s own version (Chroma collection artworks-fixture); never versioned
 ```
 
 We pull from AIC once, freeze the result as `data-v1`, and every container reads `DATA_VERSION` from the environment and writes it into every log line. A new pull or a processing change means a new version (`data-v2`), never an overwrite. Indexes are built from one version and belong to it.
@@ -129,26 +135,26 @@ The skeleton fixes the **interfaces** (the shared schema, the paths, what each s
 | --- | --- | --- |
 | **Alex** | **Decided: data versioning.** DVC in a container (`services/data_versioning`); private bucket `polyhistor-215-project-data`, remote `dvc_store/`. Tracks the raw snapshot and `processed/<v>/`, plus an index once its `index_meta.json` status is real (not `"placeholder"`). Access by IAM grant (Storage Object Viewer), not shared keys. | Everyone; the VM |
 | **Alex** | **Decided: the real pull.** `INGEST_MODE`, `DOWNLOAD_IMAGES`, `MAX_RECORDS`, `SNAPSHOT_DATE` are in `.env.example`; `data-v1` is frozen. | Everyone downstream |
-| **Benedict** | **ChromaDB as a server.** *Decided:* one collection per data version (`artworks-<DATA_VERSION>`), rebuilt from scratch (deleted and recreated) on `FORCE_REBUILD`; the step skips only if the collection still holds every chunk, so a fresh machine after `make pull-data` rebuilds its vectors (about 3 minutes on a laptop CPU). *Still open:* where the shared instance runs (e.g. a service on the GCP VM), how teammates and the API reach it (`CHROMA_HOST`/`CHROMA_PORT`), and how it's backed up. The compose `chromadb` service with `./data/chroma` is a local-dev placeholder. | Kyle (search_text), Moksha (API config, VM) |
+| **Benedict** | **ChromaDB as a server.** *Decided:* one collection per data version (`artworks-<DATA_VERSION>`), deleted and recreated whenever it's (re)loaded, so it never holds duplicates. **The saved vectors are the versioned artifact, Chroma is the serving copy:** a build also writes `chunks.parquet` + `embeddings.npy` to `indexes/<v>/text/` (which `make push-data` versions), and on a machine whose Chroma lacks the collection, the step loads those files instead of re-embedding (about 5 seconds instead of 6 minutes) when they match the model, revision, catalog checksum and chunk count; `FORCE_REBUILD=1` always re-embeds. *Still open:* where a shared instance runs beyond the VM's own compose service, and backups. A running API keeps its handle on the collection, so restart it after a rebuild or restore. | Kyle (search_text), Moksha (API config, VM) |
 | **Benedict + Kyle** | **Decided: text embedding model** `BAAI/bge-base-en-v1.5` (768 dimensions, 512-token limit), pinned revision, baked into the `index-text` image at build time. Chunks are capped at 350 model tokens, counted with the model's own tokenizer, so nothing is silently truncated. | Both |
 | **Andrew** | **Decided: CLIP model** OpenCLIP `ViT-B-32`, pretrained `laion2b_s34b_b79k` (512 dimensions), `open_clip_torch==3.3.0`, weights from `laion/CLIP-ViT-B-32-laion2B-s34B-b79K` at a pinned Hugging Face commit, all set in `packages/polyhistor_clip`. **Decided: weights in containers:** baked into the `index-images` image at build time (`HF_HOME=/opt/huggingface`, then offline). An image that searches with CLIP (the API) should do the same: `RUN python -c "from polyhistor_clip import load_model; load_model()"`. Dependencies work with NumPy 1.x (`numpy<2`, `faiss-cpu==1.15.1`, CPU-only `torch`). The built index goes into DVC with `make push-data` as designed; until it's there, a fresh machine rebuilds it (about 30 s), skipped once built for the same dataset version, model and image files. | Kyle (same model for queries), Moksha (API image) |
 | **Kyle** | **Decided: loading models and indexes once, and the search package's dependencies.** Each tool loads its model and index once per process, on the first search or at startup via `text.warm_up()` / `images.warm_up()` (when is Moksha's call). Settings come from each index's `index_meta.json`: the text model, revision, collection and query instruction; for images, a check that the index was built with `polyhistor_clip`'s CLIP model. Date filters on images come from the catalog (FAISS holds no metadata) and use a FAISS `IDSelector`, so a filter never cuts the list short. Dependencies: `chromadb-client` 0.5.x, `sentence-transformers`, `polyhistor-clip`, `faiss-cpu==1.15.1`, `numpy<2`, with Benedict's pins (`pyarrow<26`, `posthog<6`). The API lists `torch` and `torchvision` directly with the CPU-only index, because uv applies a source only to direct dependencies; without it the API lock pulls the CUDA build (several GB). The API Dockerfile copies `packages/polyhistor_clip`. *Still open (Moksha):* baking the bge and CLIP weights into the API image at build time like `index-text` and `index-images` do (until then, the first searches in a new container download them). | Moksha (API image size, startup time, API Dockerfile) |
-| **Moksha** | Switch `MOCK_MODE` to `false` once real search lands; warm up models at API startup vs on the first request; catalog storage if the collection grows a lot (pandas or DuckDB instead of objects in memory); deployment on the VM. | Frontend |
-| **Team** | **Frontend owner.** | Moksha (API shape) |
+| **Moksha** | *Decided:* no mock search; the API always uses the real tools and answers 503 when an index isn't built. *Still open:* warm up models at API startup vs on the first request; catalog storage if the collection grows a lot (pandas or DuckDB instead of objects in memory); deployment on the VM. | Frontend |
+| **Moksha** | **Frontend.** *Decided for MS2:* one static page (`services/frontend/public/index.html`, plain HTML and JavaScript, no build step) served by nginx on :3000, which forwards `/api/*` to the API, so the page works unchanged on a laptop and the VM. *Still open:* whether a later milestone moves to a framework (e.g. React) and who owns it. | Everyone (demo) |
 
 ## Working on your piece
 
 1. **Branch from `main`** and open a pull request back into `main`. Keep PRs small and merge at least daily. (At the deadline we cut the `milestone2` branch from `main` and submit its commit hash.)
 2. **Dependencies:** add them to **your** `pyproject.toml`, run `uv lock` in that folder (or `make lock`), and commit the `uv.lock`. **Kyle:** the API installs your package, so after adding dependencies to `packages/polyhistor_search/pyproject.toml`, also run `uv lock` in `services/api` and commit that `uv.lock` too.
-3. **Test on the fixture first.** `make local` runs the pipeline without Docker and reads `.env` (values in your shell win, e.g. `DOWNLOAD_IMAGES=1 make local`). One step only: `cd services/<yours> && uv run --env-file ../../.env python -m src.main`.
+3. **Test on the fixture first.** `make fixture-local` runs the pipeline on the fixture without Docker, as `DATA_VERSION=fixture`; `make local` runs it on `data-v1` once you've pulled it. Both read `.env`, and values in your shell win. One step only, on the fixture: `cd services/<yours> && DATA_VERSION=fixture uv run --env-file ../../.env python -m src.main` (drop `DATA_VERSION=fixture` for `data-v1`).
    - **Benedict:** your step needs a Chroma server. Start one with `docker compose up -d chromadb` (it listens on port 8001), then run the step alone: `cd services/index_text && CHROMA_HOST=localhost CHROMA_PORT=8001 uv run --env-file ../../.env python -m src.main`. In Docker, `docker compose up --no-deps index-text` (add `FORCE_REBUILD=1` to redo it; `--no-deps` keeps ingest and preprocess from running).
-   - **Andrew:** the step needs the catalog and images (`make pull-data`, or `DOWNLOAD_IMAGES=1 make local` for the fixture), then `cd services/index_images && uv run --env-file ../../.env python -m src.main` (about 20 seconds for `data-v1` on a laptop CPU). In Docker, `docker compose up --no-deps index-images` (add `FORCE_REBUILD=1` to redo it). It skips itself if `index_meta.json` says `"built"` for the same dataset version, model and image files.
-   - **Kyle:** the search tools need both indexes built and ChromaDB running: `docker compose up -d chromadb`, plus `docker compose up --no-deps index-text` and `docker compose up --no-deps index-images` if they aren't built yet. Your package has no `main.py`; test it through the API with mock fallback off, so errors show instead of mock results: `cd services/api && MOCK_MODE=false uv run --env-file ../../.env uvicorn src.main:app`, then `POST /search` at http://localhost:8000/docs. **`--reload` on macOS** needs torch's OpenMP set before uvicorn starts (its reload child can't restart itself): `DYLD_LIBRARY_PATH=$(uv run python -c "import torch, pathlib; print(pathlib.Path(torch.__file__).parent / 'lib')") MOCK_MODE=false uv run --env-file ../../.env uvicorn src.main:app --reload --reload-dir src --reload-dir ../../packages` (the `--reload-dir`s keep it from watching `.venv`). A quick check without the server must call the macOS fix first: `cd services/api && uv run python -c "from polyhistor_clip import use_one_openmp_on_macos; use_one_openmp_on_macos(); from polyhistor_search import search_combined; print(search_combined('rainy street'))"`.
+   - **Andrew:** the step needs the catalog and images (`make pull-data`, or `make fixture-local` for the fixture), then `cd services/index_images && uv run --env-file ../../.env python -m src.main` (about 20 seconds for `data-v1` on a laptop CPU). In Docker, `docker compose up --no-deps index-images` (add `FORCE_REBUILD=1` to redo it). It skips itself if `index_meta.json` says `"built"` for the same dataset version, model and image files.
+   - **Kyle:** the search tools need both indexes built and ChromaDB running: `docker compose up -d chromadb`, plus `docker compose up --no-deps index-text` and `docker compose up --no-deps index-images` if they aren't built yet. Your package has no `main.py`; test it through the API: `cd services/api && uv run --env-file ../../.env uvicorn src.main:app`, then `POST /search` at http://localhost:8000/docs. **`--reload` on macOS** needs torch's OpenMP set before uvicorn starts (its reload child can't restart itself): `DYLD_LIBRARY_PATH=$(uv run python -c "import torch, pathlib; print(pathlib.Path(torch.__file__).parent / 'lib')") uv run --env-file ../../.env uvicorn src.main:app --reload --reload-dir src --reload-dir ../../packages` (the `--reload-dir`s keep it from watching `.venv`). A quick check without the server must call the macOS fix first: `cd services/api && uv run python -c "from polyhistor_clip import use_one_openmp_on_macos; use_one_openmp_on_macos(); from polyhistor_search import search_combined; print(search_combined('rainy street'))"`.
 4. **Then in Docker:** `make run` (or `make rebuild` after changing a pipeline step whose output already exists).
 5. **Pipeline owners:** once your step builds the real thing, write a real `status` (not `"placeholder"`) into your `index_meta.json` so reruns skip it. Ingest and preprocess skip once `manifest.json` exists.
 6. **Own an open decision?** Settle it, then update [the table](#open-decisions-and-who-owns-them) in the same pull request.
 
-The API runs in mock mode until Kyle's tools are built (`MOCK_MODE=auto`), so frontend work can start now. All three modes (`"text"`, `"image"`, `"combined"`) now return real results.
+All three search modes (`"text"`, `"image"`, `"combined"`) return real results.
 
 ## Make targets
 
@@ -156,14 +162,16 @@ The API runs in mock mode until Kyle's tools are built (`MOCK_MODE=auto`), so fr
 | --- | --- |
 | `make run` | Build what's missing, then serve the API on :8000 |
 | `make pipeline` | Data and indexes only (skips what's built) |
-| `make rebuild` | Redo every pipeline step for `DATA_VERSION`, overwriting it |
-| `make api` | API and ChromaDB only (no pipeline), on existing data or the fixture |
+| `make rebuild` | Rebuild both indexes for `DATA_VERSION` (the data stays frozen) |
+| `make api` | ChromaDB, the API (:8000) and the web page (:3000), no pipeline, on data already pulled or built |
+| `make rag-example` | One end-to-end retrieval flow (brief → retrieved context) saved to `examples/rag_example_01.json`; `BRIEF="..." OUT=...` for more |
+| `make fixture` / `make fixture-local` | Everything on the 50-painting fixture as `DATA_VERSION=fixture`, in Docker / without Docker |
 | `make pull-data` / `make push-data` | Download a versioned `DATA_VERSION` from the bucket / version and upload a built one (DVC) |
 | `make data-status` | Compare local data with the bucket |
 | `make local` | Pipeline without Docker |
 | `make lock` | Refresh every `uv.lock` |
 | `make logs` | Save the last run's logs to `reports/ms2/logs/` |
-| `make clean` | Delete generated data |
+| `make clean` | Delete generated data (keeps the git-tracked `.dvc` pointer files) |
 
 ## Milestone 2 checklist
 
@@ -172,7 +180,7 @@ The API runs in mock mode until Kyle's tools are built (`MOCK_MODE=auto`), so fr
 - [x] Real AIC ingest and preprocess, frozen as `data-v1` (Alex)
 - [x] Text chunks embedded into ChromaDB (Benedict)
 - [x] CLIP vectors in FAISS (Andrew)
-- [ ] `search_text`, `search_images`, `search_combined` working; RAG example saved to `examples/rag_example_01.json` (Kyle)
+- [x] `search_text`, `search_images`, `search_combined` working; RAG example saved to `examples/rag_example_01.json` (`make rag-example`)
 - [ ] API serving real results; logs and sample input/output in `reports/ms2/` and `examples/` (Moksha)
-- [ ] Minimum frontend: brief in, 10 cards out (owner TBD)
+- [x] Minimum frontend: brief in, 10 cards out (Moksha, `services/frontend`)
 - [ ] Commit hash on the `milestone2` branch submitted on Canvas by Oct 20, 10 PM ET
