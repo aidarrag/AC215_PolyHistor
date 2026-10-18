@@ -38,11 +38,12 @@ Open **http://localhost:3000**, type a brief (e.g. *rainy Paris streets in the 1
 | `make data-status` | Checking | Compares local data with the bucket |
 | `make rag-example` | MS2 evidence | One retrieval flow, brief → retrieved context, saved to `examples/rag_example_01.json` |
 | `make logs` | MS2 evidence | Saves every container's logs to `reports/ms2/logs/` |
+| `make test` | Before a pull request | Runs every service's tests inside its own container (about a minute; never touches `data/`) |
 | `make down` / `make clean` | Housekeeping | Stop the containers / also delete generated data (keeps the `.dvc` files) |
 
 ## Containers
 
-Each container has its own `Dockerfile` and `pyproject.toml` with a committed `uv.lock`; `docker-compose.yml` wires them together and `make run` starts them in order.
+Each container has its own `Dockerfile` and `README.md`; each Python service also has a `pyproject.toml` with a committed `uv.lock` and a `tests/` folder; `docker-compose.yml` wires them together and `make run` starts them in order.
 
 | Container | Folder | Reads | Writes |
 | --- | --- | --- | --- |
@@ -54,6 +55,8 @@ Each container has its own `Dockerfile` and `pyproject.toml` with a committed `u
 | `api` | `services/api` | catalog, both indexes | `GET /health`, `GET /artworks/{id}`, `POST /search`, `GET /images/...` |
 | `frontend` | `services/frontend` | the API | the web page on :3000 (nginx forwards `/api/*` to the API) |
 | `data-versioning` | `services/data_versioning` | `data/`, the bucket | DVC push/pull (`make pull-data` / `push-data`); not part of `make run` |
+
+How our folders map to the course's [project template](https://github.com/dlops-io/project-setup-template/tree/milestone2): `ingest` = data-collector; `preprocess`, `index-images`, `index-text` = data-processor (split by step and by modality); `api` = api-service; `frontend` = frontend-app. The template's other services (MCP, training, deployment) belong to later milestones.
 
 Shared code lives in `packages/`: `polyhistor_schema` (data formats, file paths, logging), `polyhistor_search` (the search tools the API calls) and `polyhistor_clip` (the pinned CLIP model, shared by indexing and search).
 
