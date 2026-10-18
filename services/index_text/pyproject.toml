@@ -6,8 +6,13 @@ requires-python = ">=3.11"
 dependencies = [
   "polyhistor-schema",
   "pandas>=2.2",
-  "pyarrow>=16",
-  # Benedict: add e.g. "chromadb-client", "sentence-transformers" or "google-cloud-aiplatform"
+  # pyarrow 26 needs NumPy 2 at runtime (undeclared), and chromadb-client 0.5.x caps NumPy below 2
+  "pyarrow>=16,<26",
+  # Must match the chromadb server image in docker-compose.yml (0.5.23); 1.x clients speak a different API
+  "chromadb-client>=0.5.23,<0.6",
+  "posthog<6",  # chromadb 0.5.x calls the pre-6 posthog API; newer versions print a telemetry error on every start
+  "sentence-transformers>=3.0",
+  "torch>=2.4",
 ]
 
 [tool.uv]
@@ -15,3 +20,10 @@ package = false  # a runnable service, not a library
 
 [tool.uv.sources]
 polyhistor-schema = { path = "../../packages/polyhistor_schema", editable = true }
+# CPU-only PyTorch: the default wheels bundle several GB of CUDA libraries we never use
+torch = [{ index = "pytorch-cpu" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true

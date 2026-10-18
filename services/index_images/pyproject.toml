@@ -5,9 +5,17 @@ description = "CLIP embeddings and the FAISS index (owner: Andrew)"
 requires-python = ">=3.11"
 dependencies = [
   "polyhistor-schema",
+  "polyhistor-clip",  # the pinned CLIP model (packages/polyhistor_clip), shared with image search
   "pandas>=2.2",
-  "pyarrow>=16",
-  # Andrew: add e.g. "open-clip-torch", "faiss-cpu", "pillow"
+  # pyarrow 26 needs NumPy 2 at runtime (undeclared); we stay on NumPy 1.x to match chromadb-client 0.5.x in the API
+  "pyarrow>=16,<26",
+  "numpy>=1.25,<2",
+  "faiss-cpu==1.15.1",
+  "open-clip-torch==3.3.0",
+  "pillow",
+  # Listed directly so the CPU-only index below applies (uv uses an index only for direct dependencies)
+  "torch>=2.4",
+  "torchvision",
 ]
 
 [tool.uv]
@@ -15,3 +23,12 @@ package = false  # a runnable service, not a library
 
 [tool.uv.sources]
 polyhistor-schema = { path = "../../packages/polyhistor_schema", editable = true }
+polyhistor-clip = { path = "../../packages/polyhistor_clip", editable = true }
+# CPU-only PyTorch: the default wheels bundle several GB of CUDA libraries we never use
+torch = [{ index = "pytorch-cpu" }]
+torchvision = [{ index = "pytorch-cpu" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true

@@ -96,9 +96,11 @@ def main() -> None:
     if paths.manifest_path().exists() and not paths.force_rebuild():
         log("preprocess", status="skipped", reason=f"{version} already built; FORCE_REBUILD=1 to redo")
         return
-    snapshots =sorted(p for p in paths.raw_dir("aic").iterdir() if p.is_dir())
+    paths.check_ingest_mode()
+    raw_root = paths.raw_dir(paths.raw_source())  # data/raw/fixture for the fixture, data/raw/aic for real pulls
+    snapshots = sorted(p for p in raw_root.iterdir() if p.is_dir()) if raw_root.is_dir() else []
     if not snapshots:
-        raise SystemExit("No raw snapshot found; run ingest first")
+        raise SystemExit(f"No raw snapshot found under {raw_root}; run ingest first")
     snapshot = snapshots[-1]
     raw = [json.loads(line) for line in (snapshot / "records.jsonl").open() if line.strip()]
 
@@ -111,7 +113,7 @@ def main() -> None:
 
     manifest = {
         "dataset_version": version,
-        "source": "aic",
+        "source": paths.raw_source(),
         "raw_snapshot": snapshot.name,
         "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "records": len(artworks),
