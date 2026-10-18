@@ -7,7 +7,7 @@ Working on one component without running everything.
 1. Branch from `main`, open a pull request back into `main`. Keep pull requests small.
 2. Dependencies go in **your** service's `pyproject.toml`; run `uv lock` in that folder (or `make lock` for all) and commit the `uv.lock`. Containers install exactly what the lock says (`uv sync --frozen`).
    - The API installs `packages/polyhistor_search` and `packages/polyhistor_clip`, so after changing their dependencies, also run `uv lock` in `services/api`.
-3. Test on the fixture first (`make fixture`), then on `data-v1`.
+3. Run `make test` (every service's `tests/`, inside its container), then try it on the fixture (`make fixture`) and on `data-v1`.
 4. Changing a shared format (`packages/polyhistor_schema`, the formats in [architecture.md](architecture.md#formats-passed-between-components))? Tell whoever reads it first.
 
 ## Running one step
@@ -64,3 +64,16 @@ git tag -a data-v2 -m data-v2 && git push origin data-v2               # on main
 ```
 
 Pushing needs write access to the bucket.
+
+## Tests
+
+Each service has a `tests/` folder (shared packages too). `make test` runs them all, each inside its own container: the tests are mounted at run time rather than baked into the images, and pytest is added on the fly (`uv run --with pytest`), so images and lockfiles don't change. Tests work in temporary folders and never touch `data/`, the network, ChromaDB or the models.
+
+| Where | Covers |
+| --- | --- |
+| `services/ingest/tests` | the AIC query (description passes, keyset pagination), fixture mode, the fixture/real-version guard, skipping a built version |
+| `services/preprocess/tests` | HTML cleaning, AIC record → `Artwork`, building a catalog and manifest, the guard |
+| `services/index_images/tests` | the checks that stop a bad index (no images, too many missing, unnormalized vectors), the image fingerprint |
+| `services/index_text/tests` | the document template, chunking (header, limit, overlap), chunk metadata, when saved vectors may be reused |
+| `services/api/tests` | every endpoint, request validation (422), 503 without indexes, image serving |
+| `packages/*/tests` | reciprocal rank fusion, `Artwork.from_row`, paths, the guard |

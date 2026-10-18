@@ -7,3 +7,4 @@ data/
 reports/
 examples/
 .env
+**/tests/
