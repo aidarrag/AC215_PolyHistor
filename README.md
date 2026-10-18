@@ -39,6 +39,9 @@ Open **http://localhost:3000**, type a brief (e.g. *rainy Paris streets in the 1
 | `make rag-example` | MS2 evidence | One retrieval flow, brief → retrieved context, saved to `examples/rag_example_01.json` |
 | `make logs` | MS2 evidence | Saves every container's logs to `reports/ms2/logs/` |
 | `make down` / `make clean` | Housekeeping | Stop the containers / also delete generated data (keeps the `.dvc` files) |
+| `make eda` | Looking at the data | Profiles the raw AIC records and the WikiArt CSV into `reports/ms2/eda/eda-<v>.html` |
+| `make viewer` | Looking at the data | Paintings with their LLM tags, tag versions side by side and the EDA report at http://localhost:8765/services/preprocess/viewer/ |
+| `make tag`, `make tag-batch`, `make tag-eval` | Alex only (API credits) | Claude Haiku tags into `data/tags/`; the batch version at half price; a prompt scored on the 40-painting eval set |
 
 ## Containers
 
@@ -54,6 +57,8 @@ Each container has its own `Dockerfile` and `pyproject.toml` with a committed `u
 | `api` | `services/api` | catalog, both indexes | `GET /health`, `GET /artworks/{id}`, `POST /search`, `GET /images/...` |
 | `frontend` | `services/frontend` | the API | the web page on :3000 (nginx forwards `/api/*` to the API) |
 | `data-versioning` | `services/data_versioning` | `data/`, the bucket | DVC push/pull (`make pull-data` / `push-data`); not part of `make run` |
+| `tag` | `services/tag` | catalog + images, WikiArt CSV + images | LLM tags, one JSONL row per painting in `data/tags/<prompt>/`; Alex only, not part of `make run` |
+| `explore` | `services/preprocess` (`Dockerfile.explore`) | `data/`, `reports/` | `make eda` and `make viewer`; mounts no `.env`, serves on localhost only |
 
 Shared code lives in `packages/`: `polyhistor_schema` (data formats, file paths, logging), `polyhistor_search` (the search tools the API calls) and `polyhistor_clip` (the pinned CLIP model, shared by indexing and search).
 
@@ -63,6 +68,7 @@ Shared code lives in `packages/`: `polyhistor_schema` (data formats, file paths,
 
 - **DVC** versions `data/` in the bucket `gs://polyhistor-215-project-data/dvc_store`. Git holds only small `.dvc` pointer files; the commit tagged `data-v1` points to exactly this dataset.
 - **Every container reads `DATA_VERSION`** from the environment and writes it into each log line, so the logs show which version each container used. `manifest.json` records the counts, a checksum and the git commit that built the catalog.
+- **WikiArt** (`data/raw/wikiart/`, 103,250 paintings with metadata from Painter by Numbers) and the **LLM tags** (`data/tags/`: object type, subjects, themes, mood, period, place for all 1,874 AIC and 103,250 WikiArt works, prompt `tags-v2c`, Claude Haiku) are versioned the same way and come with `make pull-data`. Tags are separate files, so `data-v1` itself never changes. Prompts are versioned files in `services/tag/prompts/`, scored on a 40-painting eval set (`reports/ms2/tagging-eval/`).
 - **Credentials never go in git.** The DVC container uses, in order: a service-account key mounted from `../secrets/`, your own `gcloud auth application-default login` (mounted read-only), or on a GCP VM the VM's service account.
 
 ## MS2 evidence
@@ -70,12 +76,13 @@ Shared code lives in `packages/`: `polyhistor_schema` (data formats, file paths,
 - **Logs:** `reports/ms2/logs/` (`make logs`)
 - **Retrieval example:** `examples/rag_example_01.json`, one complete flow from a brief to the retrieved context (`make rag-example`)
 - **Data versions:** `data/*.dvc`, the `data-v1` git tag, `data/processed/<v>/manifest.json`
+- **EDA:** `reports/ms2/eda/eda-data-v1.html` (`make eda`); tag prompt evaluation: `reports/ms2/tagging-eval/`
 
 ## Team
 
 | Area | Owner |
 | --- | --- |
-| Ingest, preprocess, data versioning | Alex |
+| Ingest, preprocess, data versioning, LLM tags, EDA, viewer | Alex |
 | Image index (CLIP, FAISS) | Andrew |
 | Text index (chunking, embeddings, ChromaDB) | Benedict |
 | Search tools, retrieval example | Kyle |
