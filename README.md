@@ -55,6 +55,7 @@ ingest ──► preprocess ──► index-images ──┐
 | --- | --- | --- | --- |
 | **Alex** | **1. The data:** 50-painting fixture; full `data-v1` (1,874 paintings). | `fetch_aic()` in `services/ingest/src/main.py`; `map_aic_record()` in `services/preprocess/src/main.py`; `services/preprocess/src/build_fixture.py` | `make local` |
 | **Alex** | **2. Data versioning:** DVC + the GCS bucket, so every machine gets the same `data-v1` without rerunning the pipeline. | `services/data_versioning`; `make pull-data` / `make push-data` | A fresh clone gets `data-v1` with `make pull-data` |
+| **Alex** | **3. LLM tags, EDA, viewer:** Claude Haiku tags for AIC + WikiArt; the data EDA report; a local viewer. | `services/tag`; `services/preprocess/eda`, `services/preprocess/viewer` | `make eda`, `make viewer` |
 | **Andrew** | CLIP image vectors into FAISS. | `build_index()` in `services/index_images/src/main.py` | `make local` (needs images: see below) |
 | **Benedict** | Text chunks embedded into ChromaDB. Chunking and the document template already run; swap them if you like. | `embed_and_store()` in `services/index_text/src/main.py` | `make local` with a Chroma server running (see [Working on your piece](#working-on-your-piece)) |
 | **Kyle** | The two search tools. `rrf_merge` and `search_combined` are done. | `search_text()` in `packages/polyhistor_search/src/polyhistor_search/text.py`; `search_images()` in `images.py` | Through the API with `MOCK_MODE=false` (see below) |
@@ -103,22 +104,24 @@ These formats cross from one person's code to another's. They're agreed contract
 ```
 data/                                   # never committed (see .gitignore)
   raw/aic/<snapshot-date>/records.jsonl
-  raw/wikiart/imagesinfo.csv              Alex: Painter by Numbers metadata (103,250 paintings)
+  raw/wikiart/imagesinfo.csv, images/     Alex: Painter by Numbers metadata + images (103,250 paintings)
   processed/data-v1/artworks.parquet
   processed/data-v1/images/<id>.jpg
   processed/data-v1/manifest.json       # snapshot date, counts, checksum, git commit
   indexes/data-v1/images/               # faiss.index, id_map.json, index_meta.json
   indexes/data-v1/text/                 # index_meta.json (the vectors live in the ChromaDB server)
-  tags/aic-data-v1.jsonl, tags/wikiart-wikiart.jsonl   # LLM tags (make tag)
+  tags/tags-v2c/aic-data-v1.jsonl, wikiart-wikiart.jsonl   # LLM tags in use (one row per painting)
+  tags/aic-data-v1.jsonl, tags/wikiart-wikiart.jsonl       # tags-v1, the first run; tags/samples/: WikiArt sample
+  tag_eval/, viewer/                    # make tag-eval runs and make viewer data: local only, not versioned
 ```
 
 We pull from AIC once, freeze the result as `data-v1`, and every container reads `DATA_VERSION` from the environment and writes it into every log line. A new pull or a processing change means a new version (`data-v2`), never an overwrite. Indexes are built from one version and belong to it.
 
 **data-v1** (pulled Oct 14, 2026): all 1,874 public-domain AIC paintings that have an image. 1,851 images (AIC refuses 23 image files), 718 with a catalog description, 1,272 with subject terms. Counts and checksum: `data/processed/data-v1/manifest.json`.
 
-**Getting it:** `make pull-data` downloads it from `gs://polyhistor-215-project-data/dvc_store` (for that exact version, `git checkout data-v1` first). Credentials, first one found wins: the key at `../secrets/gcp-key.json`;  or your own Google login (g.harvard) (`gcloud auth application-default login`); on the GCP VM, the VM's service account (grant it Storage Object Viewer). Git tracks only the small `*.dvc` pointer files under `data/`.
+**Getting it:** `make pull-data` downloads it, with WikiArt and the LLM tags, from `gs://polyhistor-215-project-data/dvc_store` (for that exact version, `git checkout data-v1` first). Credentials, first one found wins: the key at `../secrets/gcp-key.json`;  or your own Google login (g.harvard) (`gcloud auth application-default login`); on the GCP VM, the VM's service account (grant it Storage Object Viewer). Git tracks only the small `*.dvc` pointer files under `data/`.
 
-**LLM tags** (`make tag SOURCE=aic` or `SOURCE=wikiart`, needs `ANTHROPIC_API_KEY` in `.env`): Claude Haiku fills subjects, themes, mood and context for AIC paintings missing a description or subjects (from image + metadata) and for WikiArt (metadata only, or images if `WIKIART_IMAGES` is set). One JSONL row per painting keyed by `artwork_id`; `basis` says whether the image was seen. Tags are a separate file, so `data-v1` itself never changes. Prompts are versioned files in `services/tag/prompts/` (tags-v2 adds fixed vocabularies for object type, mood and period); test a new one with `make tag-eval` before a full run.
+**LLM tags** (tags-v2c, Oct 16): Claude Haiku tags every painting with object type, subjects, themes, one mood, period, place and context; mood, period and object type come from fixed lists. All 1,874 AIC paintings and 103,250 WikiArt works are tagged (from image + metadata, except 10,000 WikiArt tagged earlier from metadata only and the 23 AIC paintings without an image; `basis` in each row says which). Tags are separate files, so `data-v1` itself never changes. **Teammates: get them with `make pull-data`; don't rerun tagging** (it costs API credits; Alex runs it). Prompts are versioned files in `services/tag/prompts/`, scored on a 40-painting eval set with `make tag-eval` (`reports/ms2/tagging-eval/`); full runs go through the Message Batches API (`make tag-batch`, half price).
 
 **Versioning a new build:** `make push-data`, then commit the `.dvc` files it lists and tag the version (`data-v2`, ...) on `main` after the merge.
 
@@ -128,7 +131,7 @@ The skeleton fixes the **interfaces** (the shared schema, the paths, what each s
 
 | Owner | Open decision | Affects |
 | --- | --- | --- |
-| **Alex** | **Decided: data versioning.** DVC in a container (`services/data_versioning`); private bucket `polyhistor-215-project-data`, remote `dvc_store/`. Tracks the raw snapshot and `processed/<v>/`, plus an index once its `index_meta.json` status is real (not `"placeholder"`). Access by IAM grant (Storage Object Viewer), not shared keys. | Everyone; the VM |
+| **Alex** | **Decided: data versioning.** DVC in a container (`services/data_versioning`); private bucket `polyhistor-215-project-data`, remote `dvc_store/`. Tracks the raw sources (AIC snapshot, WikiArt), `processed/<v>/` and the LLM tags, plus an index once its `index_meta.json` status is real (not `"placeholder"`). Access by IAM grant (Storage Object Viewer), not shared keys. | Everyone; the VM |
 | **Alex** | **Decided: the real pull.** `INGEST_MODE`, `DOWNLOAD_IMAGES`, `MAX_RECORDS`, `SNAPSHOT_DATE` are in `.env.example`; `data-v1` is frozen. | Everyone downstream |
 | **Benedict** | **ChromaDB as a server.** Where the shared instance runs (e.g. a service on the GCP VM, or a managed vector database), how teammates and the API reach it (`CHROMA_HOST`/`CHROMA_PORT`), how `DATA_VERSION` maps to it (e.g. one collection per version, `artworks-data-v1`), and how it's backed up. The compose `chromadb` service with `./data/chroma` is a local-dev placeholder. | Kyle (search_text), Moksha (API config, VM) |
 | **Benedict + Kyle** | **Text embedding model** (`TEXT_EMBEDDING_MODEL=TBD`). Queries must be embedded with the same model as the chunks. | Both |
@@ -142,7 +145,7 @@ The skeleton fixes the **interfaces** (the shared schema, the paths, what each s
 1. **Branch from `main`** and open a pull request back into `main`. Keep PRs small and merge at least daily. (At the deadline we cut the `milestone2` branch from `main` and submit its commit hash.)
 2. **Dependencies:** add them to **your** `pyproject.toml`, run `uv lock` in that folder (or `make lock`), and commit the `uv.lock`. **Kyle:** the API installs your package, so after adding dependencies to `packages/polyhistor_search/pyproject.toml`, also run `uv lock` in `services/api` and commit that `uv.lock` too.
 3. **Test on the fixture first.** `make local` runs the pipeline without Docker and reads `.env` (values in your shell win, e.g. `DOWNLOAD_IMAGES=1 make local`). One step only: `cd services/<yours> && uv run --env-file ../../.env python -m src.main`.
-   - **Benedict:** your step needs a Chroma server. Start one with `docker compose up -d chromadb` (it listens on port 8001), then `CHROMA_HOST=localhost CHROMA_PORT=8001 make local`.
+   - **Benedict:** your step needs a Chroma server. Start one with `docker compose up -d chromadb` (it listens on port 8001, or `CHROMA_HOST_PORT` from `.env`), then `CHROMA_HOST=localhost CHROMA_PORT=8001 make local`.
    - **Kyle:** your package has no `main.py`; test it through the API with mock fallback off, so errors show instead of mock results: `cd services/api && MOCK_MODE=false uv run --env-file ../../.env uvicorn src.main:app --reload`, then `POST /search` at http://localhost:8000/docs. Unbuilt tools answer `501`. For a quick check without the server: `cd services/api && uv run python -c "from polyhistor_search import search_text; print(search_text('rainy street'))"`.
 4. **Then in Docker:** `make run` (or `make rebuild` after changing a pipeline step whose output already exists).
 5. **Pipeline owners:** once your step builds the real thing, write a real `status` (not `"placeholder"`) into your `index_meta.json` so reruns skip it. Ingest and preprocess skip once `manifest.json` exists.
@@ -160,15 +163,17 @@ The API runs in mock mode until Kyle's tools are built (`MOCK_MODE=auto`), so fr
 | `make api` | API and ChromaDB only (no pipeline), on existing data or the fixture |
 | `make pull-data` / `make push-data` | Download a versioned `DATA_VERSION` from the bucket / version and upload a built one (DVC) |
 | `make data-status` | Compare local data with the bucket |
-| `make tag SOURCE=aic\|wikiart` | LLM tags into `data/tags/` (add `ARGS="--limit 200"` to try a few first) |
-| `make tag-batch SOURCE=wikiart PROMPT=tags-v2d` | Same tagging via the Message Batches API: half price, results within 24 h; rerun to check and collect |
-| `make tag-eval PROMPT=tags-v2a` | Test a tagging prompt on the 40-painting eval set; compare with tags-v1 in `reports/ms2/tagging-eval/` |
-| `make eda` | EDA of the raw AIC records and WikiArt CSV: `reports/ms2/eda/eda-data-v1.html` |
-| `make viewer` | Browse paintings, their LLM tags and % tag overlap at localhost:8765, plus a Tag versions page comparing every prompt version side by side (run `make pull-data` first) |
+| `make tag SOURCE=aic\|wikiart` | Alex only: LLM tags into `data/tags/<prompt>/` (add `ARGS="--limit 200"` to try a few first) |
+| `make tag-batch SOURCE=wikiart PROMPT=tags-v2c` | Alex only: same tagging via the Message Batches API (half price, results within 24 h); rerun to check and collect |
+| `make tag-eval PROMPT=tags-v2c` | Alex only: score a prompt on the 40-painting eval set; `reports/ms2/tagging-eval/` |
+| `make eda` | EDA of the raw AIC records and WikiArt CSV, in its own container: `reports/ms2/eda/eda-data-v1.html` |
+| `make viewer` | In its own container: paintings with their LLM tags and % tag overlap, tag versions side by side, and the EDA report, at http://localhost:8765/services/preprocess/viewer/ (run `make pull-data` first) |
 | `make local` | Pipeline without Docker |
 | `make lock` | Refresh every `uv.lock` |
 | `make logs` | Save the last run's logs to `reports/ms2/logs/` |
 | `make clean` | Delete generated data |
+
+Port already in use (another copy of the stack, a tutorial)? Set `API_HOST_PORT`, `CHROMA_HOST_PORT` or `VIEWER_PORT` in `.env`.
 
 ## Milestone 2 checklist
 

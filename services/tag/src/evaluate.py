@@ -13,7 +13,7 @@ Usage (from services/tag; or make tag-eval PROMPT=tags-v2a):
   python -m src.evaluate --prompt tags-v2a [--runs 2] [--model claude-haiku-5-5]
   python -m src.evaluate --report-only              rebuild the reports from saved runs
 Writes
-  data/tags/eval/<variant>/run-<k>.jsonl, run-<k>.meta.json      traces (git-ignored like all data)
+  data/tag_eval/<variant>/run-<k>.jsonl, run-<k>.meta.json      traces (git-ignored, not versioned: outside data/tags)
   reports/ms2/tagging-eval/<variant>.md                          every painting's tags beside the baseline
   reports/ms2/tagging-eval/summary.md                            one row per variant: commit this
 """
@@ -36,7 +36,7 @@ from polyhistor_schema.logging import log
 from . import main as tagger
 
 EVAL_SET = Path(__file__).resolve().parents[1] / "eval" / "eval_set.json"
-EVAL_DIR = paths.data_dir() / "tags" / "eval"
+EVAL_DIR = paths.data_dir() / "tag_eval"            # outside data/tags, which DVC versions
 REPORT_DIR = paths.REPO_ROOT / "reports" / "ms2" / "tagging-eval"
 BASELINE = "tags-v1 (production)"
 # Claude Haiku 5.5 list prices, $ per million tokens (prompts under 100k tokens); the Batch API halves them

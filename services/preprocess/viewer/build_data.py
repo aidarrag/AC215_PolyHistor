@@ -15,7 +15,7 @@ TAGS picks which tags the Paintings page shows (default: the newest full run, e.
 
 The EDA page (eda.html) shows reports/ms2/eda/eda-<v>.html from make eda.
 It also writes data/viewer/versions-<v>.json for the "Tag versions" page (versions.html): every set of tags
-on disk side by side (tags-v1, full runs in data/tags/<prompt>/, each eval run in data/tags/eval/), for the
+on disk side by side (tags-v1, full runs in data/tags/<prompt>/, each eval run in data/tag_eval/), for the
 paintings tagged by at least two of them, plus the eval set's expected answers.
 
 Run from the repo root with:  make viewer   (or make viewer TAGS=eval/tags-v2a/run-1)
@@ -46,8 +46,8 @@ TAGS = os.environ.get("TAGS") or newest_full_run()
 def tags_file(source: str):
     """Same layout as services/tag (tags_path) and its eval runs."""
     tags_dir = paths.data_dir() / "tags"
-    if TAGS.startswith("eval/"):
-        return tags_dir / f"{TAGS}.jsonl"                 # one file holds both sources
+    if TAGS.startswith("eval/"):                          # eval/<variant>/run-<k>: one file holds both sources
+        return paths.data_dir() / "tag_eval" / f"{TAGS.removeprefix('eval/')}.jsonl"
     name = f"{source}-{paths.data_version() if source == 'aic' else 'wikiart'}.jsonl"
     return tags_dir / name if TAGS == "tags-v1" else tags_dir / TAGS / name
 
@@ -126,13 +126,13 @@ def tag_versions() -> list[dict]:
     v1 = {**load_tags(tags_dir / f"aic-{paths.data_version()}.jsonl"), **load_tags(tags_dir / "wikiart-wikiart.jsonl")}
     if v1:
         out.append({"key": "tags-v1", "label": "tags-v1 · full run", "kind": "full", "prompt": "tags-v1", "rows": v1})
-    for d in sorted(p for p in tags_dir.iterdir() if p.is_dir() and p.name != "eval") if tags_dir.exists() else []:
+    for d in sorted(p for p in tags_dir.glob("tags-*") if p.is_dir()) if tags_dir.exists() else []:
         rows = {}
         for f in sorted(d.glob("*.jsonl")):
             rows.update(load_tags(f))
         if rows:
             out.append({"key": d.name, "label": f"{d.name} · full run", "kind": "full", "prompt": d.name, "rows": rows})
-    eval_dir = tags_dir / "eval"
+    eval_dir = paths.data_dir() / "tag_eval"
     for d in sorted(p for p in eval_dir.iterdir() if p.is_dir()) if eval_dir.exists() else []:
         runs = sorted(d.glob("run-*.jsonl"), key=lambda f: int(f.stem.split("-")[1]))
         for f in runs:

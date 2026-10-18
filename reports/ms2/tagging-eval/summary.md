@@ -1,7 +1,7 @@
 # Tagging prompt evaluation
 
 Eval set: `services/tag/eval/eval_set.json` (40 paintings). Baseline: `tags-v1 (production)`, the tags already on disk.
-Updated 2026-10-16 14:43 UTC by `make tag-eval`. One row per variant, averaged over its runs.
+Updated 2026-10-17 22:32 UTC by `make tag-eval`. One row per variant, averaged over its runs.
 
 | variant | runs | type acc | period acc | mood hit | moods | top mood | serene/contempl. | mean overlap | pairs ≥60% | Untitled pair | material subj. | subj. stable | enum stable | tok in | tok out | $/1k |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|

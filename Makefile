@@ -35,21 +35,23 @@ pull-data:
 data-status:
 	docker compose run --rm --build data-versioning status
 
-## make tag SOURCE=aic|wikiart PROMPT=tags-v2a [ARGS="--limit 200"]: LLM tags (Claude Haiku) into data/tags/;
-## needs ANTHROPIC_API_KEY in .env. PROMPT is a file in services/tag/prompts/ (default tags-v1)
+## Tagging targets are for Alex (they cost API credits); teammates get the tags with make pull-data.
+## make tag SOURCE=aic|wikiart [PROMPT=tags-v2c] [ARGS="--limit 200"]: LLM tags (Claude Haiku) into data/tags/;
+## needs ANTHROPIC_API_KEY in .env. PROMPT is a file in services/tag/prompts/
 SOURCE ?= aic
-PROMPT ?= tags-v1
+PROMPT ?= tags-v2c
 tag:
 	docker compose run --rm --build tag --source $(SOURCE) --prompt $(PROMPT) $(ARGS)
 
-## make tag-batch SOURCE=aic|wikiart PROMPT=tags-v2d: the same tagging through the Message Batches API (half price,
+## make tag-batch SOURCE=aic|wikiart PROMPT=tags-v2c: the same tagging through the Message Batches API (half price,
 ## results within 24 h). Run the same command again to check on it and collect the results; once collected, running
 ## it again resubmits anything still untagged. ARGS=--wait keeps checking every minute instead.
 tag-batch:
 	docker compose run --rm --build tag --source $(SOURCE) --prompt $(PROMPT) --batch $(ARGS)
 
-## make tag-eval PROMPT=tags-v2a [RUNS=2]: test a prompt on the 40-painting eval set (about a cent per run) and
-## compare it with tags-v1 in reports/ms2/tagging-eval/summary.md. ARGS="--report-only" just rebuilds the reports
+## make tag-eval PROMPT=tags-v2c [RUNS=2]: test a prompt on the 40-painting eval set (a few cents per run) and
+## compare it with tags-v1 in reports/ms2/tagging-eval/summary.md (runs saved in data/tag_eval/).
+## ARGS="--report-only" just rebuilds the reports
 RUNS ?= 2
 tag-eval:
 	docker compose run --rm --build --entrypoint "uv run --frozen --no-sync python -m src.evaluate" tag --prompt $(PROMPT) --runs $(RUNS) $(ARGS)
@@ -57,16 +59,16 @@ tag-eval:
 ## make eda: profile the raw AIC records and the WikiArt CSV (columns, empty values, frequencies, text, images,
 ## overlap, raw -> catalog audit) into reports/ms2/eda/eda-<DATA_VERSION>.html
 eda:
-	cd services/preprocess && uv run $(ENV_FILE) python -m eda.eda
+	docker compose run --rm --build explore python -m eda.eda
 
-## make viewer [TAGS=tags-v1 | TAGS=eval/tags-v2a/run-1]: browse paintings, LLM tags and tag overlap at
-## http://localhost:8765/services/preprocess/viewer/ (reads data/ on your machine: teammates run make pull-data first)
-## (TAGS empty = the newest full run in data/tags/, e.g. tags-v2c)
+## make viewer [TAGS=tags-v1 | TAGS=eval/tags-v2c/run-1]: paintings, LLM tags, tag versions and the EDA report at
+## http://localhost:8765/services/preprocess/viewer/ (VIEWER_PORT in .env changes 8765). Reads data/ on your
+## machine: teammates run make pull-data first. TAGS empty = the newest full run in data/tags/ (e.g. tags-v2c)
 TAGS ?=
 viewer:
-	cd services/preprocess && TAGS=$(TAGS) uv run $(ENV_FILE) python viewer/build_data.py
-	@echo "Open http://localhost:8765/services/preprocess/viewer/  (Ctrl-C to stop)"
-	python3 -m http.server 8765 --bind 127.0.0.1
+	docker compose run --rm --build --service-ports -e TAGS=$(TAGS) explore sh -c \
+	  "python viewer/build_data.py && echo 'Open http://localhost:8765/services/preprocess/viewer/ (or your VIEWER_PORT); Ctrl-C to stop' \
+	  && exec python -m http.server 8765 --directory /repo"
 
 down:
 	docker compose down

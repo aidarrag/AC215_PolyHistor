@@ -1,44 +1,36 @@
-# Data Viewer for Tag Comparison
+# Tag viewer
 
-## How To Use
-To open it, go to the repo and run:
+A local, read-only website for looking at the catalog, the LLM tags and the EDA report. It runs in its own
+container (the `explore` service), so it needs only Docker.
 
 ```
-mv Makefile.new Makefile
+make pull-data
 make viewer
 ```
 
-Then go to http://localhost:8765/services/preprocess/viewer/ in your browser
+Open http://localhost:8765/services/preprocess/viewer/ and press Ctrl-C in the terminal to stop.
+`make viewer` first rebuilds `data/viewer/` from the catalog, images and tag files on your machine, then serves it.
 
-To stop, press Ctrl-C
+## Pages
 
+- **Paintings** (`index.html`): the list with search and filters, the selected painting with its image, details
+  and tags, and "Similar by tags" ranked by tag overlap (shared tags ÷ all distinct tags of the two paintings).
+  Click a match for a side-by-side comparison. "Tag index" counts every value of a field (mood, period, object
+  type...); click one to list its paintings.
+- **Tag versions** (`versions.html`): one painting's tags from every tag set on disk side by side (tags-v1, the
+  full runs, each eval run). Tick versions to add or remove columns; a tag found in only one column is
+  highlighted, and eval-set paintings show ✓/✗ against the expected answers.
+- **EDA** (`eda.html`): the report from `make eda`.
 
-## Comparing Tag Styles
+## Options
 
-This is for comparing LLM generated tag versions (different prompts vs constrained lists to draw tags from for certain things, etc.)
+- `make viewer TAGS=tags-v1` shows the first tag run on the Paintings page (default: the newest full run, tags-v2c).
+  `TAGS=eval/tags-v2c/run-1` shows one eval run.
+- Port 8765 busy? Set `VIEWER_PORT` in `.env`.
+- WikiArt images appear when `data/raw/wikiart/images/` holds them (`make pull-data`); otherwise a placeholder.
 
-First:
-```
-make tag-eval PROMPT=tags-v2d
-make viewer
-```
+## Files
 
-Then:
-
-Open http://localhost:8765/services/preprocess/viewer/versions.html, compare the v2c and v2d columns, and pick the better version.
-
-
-
-## Layout
-*Left:* the list of paintings, with search, filters and a “Tag index” view. The index counts how often each tag is used; clicking a tag lists every painting that has it.
-
-*Middle:* the selected painting with its image, details, description and tags. You can click any tag.
-
-*Right:* “Similar by tags”, ranked by percentage overlap (shared tags ÷ all distinct tags of the two paintings). You can compare on all tags or on one field (subjects, themes, context or mood). Clicking a match opens a side-by-side comparison with the shared tags highlighted and an overlap score for each field.
-
-*Data:* make viewer first rebuilds data/viewer/data-v1.json from your local catalog, images and tag files. That file sits under data/, so git ignores it. You will need to need `make pull-data` first.
-
-The page includes only the WikiArt paintings that have tags, so the file stays small. If you pull a full WikiArt tagging run it will be roughly 40 MB, which is slower to load, but should still be fine for a local tool.
-
-## EDA
-
+`build_data.py` writes `data/viewer/<DATA_VERSION>.json`, `versions-<DATA_VERSION>.json` and `latest.json`.
+The pages are plain HTML with React 18 and htm vendored in `vendor/` (no build step, works offline); `viewer.css`
+is shared.

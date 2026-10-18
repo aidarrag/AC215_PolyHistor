@@ -45,7 +45,7 @@ services:
 
   chromadb:
     image: chromadb/chroma:0.5.23
-    ports: ["8001:8000"]
+    ports: ["${CHROMA_HOST_PORT:-8001}:8000"]   # host port overridable in .env
     volumes:
       # Local dev only. Where the shared Chroma server runs and how versions map to it is Benedict's call (README: Open decisions)
       - ./data/chroma:/chroma/chroma
@@ -68,7 +68,7 @@ services:
       <<: *env
       CHROMA_HOST: chromadb
       CHROMA_PORT: "8000"
-    ports: ["8000:8000"]
+    ports: ["${API_HOST_PORT:-8000}:8000"]
     depends_on:
       index-images: { condition: service_completed_successfully }
       index-text: { condition: service_completed_successfully }
@@ -90,7 +90,7 @@ services:
       - ${HOME}/.config/gcloud:/gcloud:ro    # or your own `gcloud auth application-default login`
       # On the GCP VM neither is needed: the VM's service account is used (grant it access to the bucket)
 
-  # Tagging (Alex): Claude Haiku tags for AIC paintings and WikiArt metadata. On demand: make tag SOURCE=aic|wikiart
+  # Tagging (Alex only; costs API credits): Claude Haiku tags for AIC and WikiArt. Teammates get the tags with make pull-data
   tag:
     <<: *common
     build: { context: ., dockerfile: services/tag/Dockerfile }
@@ -103,3 +103,21 @@ services:
       # Optional: the Painter by Numbers image folder; set WIKIART_IMAGES in .env to tag from images
       - ${WIKIART_IMAGES:-./data/raw/wikiart/images}:/wikiart_images:ro
       - ./reports:/repo/reports            # make tag-eval writes reports/ms2/tagging-eval/
+
+  # EDA report and tag viewer (Alex): make eda, make viewer. Mounts only what the tools read and write
+  # (no .env file, no secrets), and the viewer is published on localhost only.
+  explore:
+    build: { context: ., dockerfile: services/preprocess/Dockerfile.explore }
+    profiles: ["tools"]
+    environment:
+      DATA_DIR: /repo/data
+      DATA_VERSION: ${DATA_VERSION:-data-v1}
+      GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    working_dir: /repo/services/preprocess
+    volumes:
+      - ./data:/repo/data
+      - ./reports:/repo/reports
+      - ./services/preprocess:/repo/services/preprocess
+      - ./services/tag/eval:/repo/services/tag/eval:ro
+      - ./packages:/repo/packages:ro
+    ports: ["127.0.0.1:${VIEWER_PORT:-8765}:8765"]
