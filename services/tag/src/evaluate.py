@@ -62,9 +62,9 @@ def load_cases() -> tuple[list[dict], dict]:
 
 def run_once(prompt: dict, model: str, items: list[dict], workers: int) -> tuple[list[dict], dict]:
     """Tag the eval set once, batched like a full run. Returns (records, meta)."""
-    aic = [i for i in items if i["id"].startswith("aic:")]
-    wiki = [i for i in items if i["id"].startswith("wikiart:")]
-    batches = [[i] for i in aic] + [wiki[k : k + 20] for k in range(0, len(wiki), 20)]
+    with_image = [i for i in items if i["image"] is not None]           # one per request, as in a full run
+    without = [i for i in items if i["image"] is None]
+    batches = [[i] for i in with_image] + [without[k : k + 20] for k in range(0, len(without), 20)]
     start, records, usage, failures = time.time(), [], Counter(), []
     with ThreadPoolExecutor(max_workers=workers) as pool:
         for batch, fut in zip(batches, [pool.submit(tagger.tag_batch, b, prompt, model) for b in batches]):
@@ -76,7 +76,7 @@ def run_once(prompt: dict, model: str, items: list[dict], workers: int) -> tuple
             records += recs
             usage.update(use)
     return records, {"seconds": round(time.time() - start, 1), "requests": len(batches), **usage,
-                     "failures": failures, "api_settings_kept": dict(tagger._opts)}
+                     "failures": failures}
 
 
 def run_variant(prompt_version: str, model: str, runs: int, workers: int) -> str:

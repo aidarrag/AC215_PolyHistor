@@ -1,9 +1,9 @@
 """Tagging through the Message Batches API: the same requests as a normal run, at half price. Owner: Alex.
 
 One command does the next step each time it runs (make tag-batch SOURCE=... PROMPT=...):
-  1. nothing submitted yet  -> send ONE request the normal way (it checks that the API accepts this prompt's
-                               settings and tags those paintings), then submit every remaining request as one
-                               or more batches and save their ids
+  1. nothing submitted yet  -> send ONE request the normal way (a check that the prompt works before paying for
+                               thousands), then submit every remaining request as one or more batches and save
+                               their ids
   2. batches in progress    -> print their progress (add ARGS=--wait to keep checking every minute)
   3. batches ended          -> download the results, append the tags to the usual output file, print the cost
   4. run again after that   -> submits whatever is still untagged (errored or expired requests), or says done
@@ -71,7 +71,7 @@ def collect(b: dict, items: dict, prompt: dict, model: str, out: Path) -> None:
         tok_in += message.usage.input_tokens
         tok_out += message.usage.output_tokens
         try:
-            result = tagger.parse_reply(message, b["structured"])
+            result = tagger.parse_reply(message)
         except Exception as err:                                  # cut off or unreadable: retried by the next run
             failed += len(ids)
             errors[type(err).__name__] = errors.get(type(err).__name__, 0) + 1
@@ -112,12 +112,11 @@ def check(state: dict, items: dict, prompt: dict, model: str, out: Path, wait: b
 def submit(batches: list[list[dict]], prompt: dict, model: str, source: str, out: Path, state: dict) -> None:
     """Probe with one normal request, then send the rest as batches of at most MAX_REQUESTS / MAX_BYTES."""
     probe, rest = batches[0], batches[1:]
-    records, usage = tagger.tag_batch(probe, prompt, model)        # settles thinking/effort/structured for this model
+    records, usage = tagger.tag_batch(probe, prompt, model)
     append(out, records)
-    log("tag-batch", message="probe request ok", tagged=len(records), settings=dict(tagger._opts), **usage)
+    log("tag-batch", message="probe request ok", tagged=len(records), **usage)
     if not rest:
         return
-    structured = tagger._opts["structured"]
     stamp = datetime.now(timezone.utc).strftime("%m%d%H%M")
     chunk, size, ids = [], 0, {}
 
@@ -127,14 +126,14 @@ def submit(batches: list[list[dict]], prompt: dict, model: str, source: str, out
             return
         created = tagger.client().messages.batches.create(requests=chunk)
         state["batches"].append({"id": created.id, "submitted": now(), "requests": len(chunk), "ids": ids,
-                                 "structured": structured, "status": created.processing_status, "model": model,
+                                 "status": created.processing_status, "model": model,
                                  "prompt_version": prompt["version"], "prompt_sha256": state["prompt_sha256"]})
         save_state(out, state)                                      # saved per batch, so ids survive a crash
         log("tag-batch", batch=created.id, status="submitted", requests=len(chunk), mb=round(size / 1e6, 1))
         chunk, size, ids = [], 0, {}
 
     for k, batch in enumerate(rest):
-        params = tagger.request_params(prompt, tagger.batch_content(batch), tagger.max_tokens_for(batch), model)
+        params = tagger.request_params(prompt, batch, model)
         nbytes = len(json.dumps(params))
         if chunk and (len(chunk) >= MAX_REQUESTS or size + nbytes > MAX_BYTES):
             send()

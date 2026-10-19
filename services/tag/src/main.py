@@ -1,33 +1,23 @@
-"""Tag paintings with a small LLM (Claude Haiku) for search and RAG. Owner: Alex.
+"""Tag paintings with Claude Haiku: object type, subjects, themes, mood, period, place, context. Owner: Alex.
 
-Pattern: the Cheese Quiz tutorial (L6 T1, "Step 7: Structured Output"): a system prompt, a strict JSON
-schema the model must fill, then json.loads on the reply. The tutorial passes
-response_format={"type": "json_schema", ...}; the Claude equivalent is output_config={"format": {"type":
-"json_schema", "schema": ...}}. If the API refuses structured output for the model, the run switches once to
-a forced tool call (tool_choice), which returns the same schema-shaped JSON. Unlike the tutorial there is no
-temperature: Claude Haiku 5.5 returns a 400 for temperature/top_p/top_k. The knobs it does have, effort and
-thinking, can be set per prompt file ("request": {"effort": "low", "thinking": "disabled"}).
-Client created once at the top, retries with backoff, results appended to JSONL: as in the llm-rag cli.py.
+Pattern: the Cheese Quiz tutorial (L6 T1, Step 7 "Structured Output"): a system prompt, a JSON schema the model
+must fill (output_config json_schema; the fixed vocabularies become enums), json.loads on the reply. The client is
+created once and results are appended to a JSONL file, as in the llm-rag cli.py. Thinking is off: tagging needs no
+reasoning, and thinking tokens would eat the output budget.
 
 Sources
-  aic       data/processed/<DATA_VERSION>/artworks.parquet. Default: paintings missing a description or
-            subjects (--all for every one). Sends the image (already on disk) plus the metadata.
-  wikiart   data/raw/wikiart/imagesinfo.csv (Painter by Numbers metadata, ~103k rows). Metadata only,
-            20 paintings per request; with WIKIART_IMAGES_DIR set, sends each image instead (1 per request).
+  aic       data/processed/<DATA_VERSION>/artworks.parquet, image + metadata (--all for every painting; the
+            default skips paintings AIC already describes well)
+  wikiart   data/raw/wikiart/imagesinfo.csv, image + metadata (20 paintings per request when an image is missing)
 
-Prompts are versioned data, not code: services/tag/prompts/<version>.json holds the system prompt and the
-fields, including the fixed vocabularies ("dictionaries") the JSON schema enforces as enums. tags-v1 is the
-baseline; test a new version on the eval set before a full run (src/evaluate.py, make tag-eval).
-
-Output, one line per painting: {"artwork_id", <the prompt's fields>, "basis", "model", "prompt_version"}
-  tags-v1:  data/tags/<source>-<DATA_VERSION or "wikiart">.jsonl          (the Oct 15 files)
-  others:   data/tags/<prompt version>/<source>-<DATA_VERSION or "wikiart">.jsonl
-  basis = "image+metadata" or "metadata": what the tags were inferred from.
+Prompts are versioned data: services/tag/prompts/<version>.json (system prompt + fields + vocabularies).
+Output: data/tags/<version>/<source>-<DATA_VERSION or wikiart>.jsonl, one line per painting:
+  {"artwork_id", <the prompt's fields>, "basis": "image+metadata" | "metadata", "model", "prompt_version"}
 Reruns skip paintings already in the output file, so an interrupted run resumes.
 
-Run:  make tag SOURCE=aic PROMPT=tags-v2a   (or: docker compose run --rm tag --source wikiart --limit 200)
-      make tag-batch SOURCE=wikiart PROMPT=tags-v2c ARGS="--sample 10000"   the same through the Message Batches API
-      (src/batch.py), here on a stratified random 10,000 of WikiArt (src/sample.py)
+Run:  make tag SOURCE=aic PROMPT=tags-v2c ARGS="--limit 20"      a few paintings, one request at a time
+      make tag-batch SOURCE=wikiart PROMPT=tags-v2c              the same through the Message Batches API (src/batch.py)
+      make tag-eval PROMPT=tags-v2c                              a prompt against the 40-painting eval set (src/evaluate.py)
 """
 
 import argparse
@@ -35,9 +25,7 @@ import base64
 import io
 import json
 import os
-import threading
 import time
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 import pandas as pd
@@ -49,7 +37,19 @@ MODEL = os.environ.get("TAG_MODEL", "claude-haiku-5-5")
 WIKIART_CSV = paths.data_dir() / "raw" / "wikiart" / "imagesinfo.csv"
 PROMPTS_DIR = Path(__file__).resolve().parents[1] / "prompts"
 
+_client = None
 
+
+def client():
+    """Created once, like llm_client in the llm-rag tutorial. Reads ANTHROPIC_API_KEY from the environment."""
+    global _client
+    if _client is None:
+        import anthropic
+        _client = anthropic.Anthropic(max_retries=5)  # the SDK retries 429/5xx with exponential backoff
+    return _client
+
+
+# ---------------------------------------------------------------------------- prompt and output
 def build_schema(fields: dict) -> dict:
     """JSON schema for one reply; the vocabularies become enums, so the API rejects anything off-list."""
     props = {"id": {"type": "string"}}
@@ -73,8 +73,6 @@ def load_prompt(version: str) -> dict:
     prompt = json.loads(path.read_text())
     prompt["system_text"] = "\n".join(prompt["system"])
     prompt["schema"] = build_schema(prompt["fields"])
-    prompt["tool"] = {"name": "record_tags", "description": "Record the tags for every painting.",
-                      "input_schema": prompt["schema"]}
     return prompt
 
 
@@ -108,21 +106,7 @@ def clean(fields: dict, tags: dict, meta: dict | None = None) -> dict:
 
 def tags_path(source: str, version: str) -> Path:
     name = f"{source}-{paths.data_version() if source == 'aic' else 'wikiart'}.jsonl"
-    return paths.data_dir() / "tags" / name if version == "tags-v1" else paths.data_dir() / "tags" / version / name
-
-
-_client = None
-_write_lock = threading.Lock()
-_opts = {"no_thinking": True, "structured": True, "effort": True}   # each switched off once if the API refuses it
-
-
-def client():
-    """Created once, like llm_client in the llm-rag tutorial. Reads ANTHROPIC_API_KEY from the environment."""
-    global _client
-    if _client is None:
-        import anthropic
-        _client = anthropic.Anthropic(max_retries=5)  # the SDK retries 429/5xx with exponential backoff
-    return _client
+    return paths.data_dir() / "tags" / version / name
 
 
 # ---------------------------------------------------------------------------- inputs
@@ -175,76 +159,11 @@ def image_block(path: Path, max_side: int = 512) -> dict:
 
 
 # ---------------------------------------------------------------------------- one request
-def request_params(prompt: dict, content: list, max_tokens: int, model: str = MODEL) -> dict:
-    """The messages.create arguments for one request, with the settings this model has accepted so far.
-
-    Thinking is off by default: tagging needs no reasoning, and thinking tokens eat the output budget (replies
-    cut off mid-JSON). A prompt file may set "request": {"effort": "low"|"medium"|"high", "thinking":
-    "disabled"|"adaptive"}. The batch mode (src/batch.py) sends exactly these arguments.
-    """
-    settings = prompt.get("request", {})
-    disable = _opts["no_thinking"] and settings.get("thinking", "disabled") == "disabled"
-    kw = dict(model=model, max_tokens=max_tokens if disable else max_tokens + 4000,   # room to think when thinking is on
-              system=prompt["system_text"], messages=[{"role": "user", "content": content}])
-    if disable:
-        kw["thinking"] = {"type": "disabled"}
-    output_config = {}
-    if _opts["effort"] and settings.get("effort"):
-        output_config["effort"] = settings["effort"]
-    if _opts["structured"]:
-        output_config["format"] = {"type": "json_schema", "schema": prompt["schema"]}
-    else:
-        kw.update(tools=[prompt["tool"]], tool_choice={"type": "tool", "name": "record_tags"})
-    if output_config:
-        kw["output_config"] = output_config
-    return kw
-
-
-def parse_reply(response, structured: bool) -> dict:
-    if response.stop_reason == "max_tokens":
-        raise RuntimeError("reply cut off at max_tokens; rerun with a smaller --batch-size")
-    if structured:
-        return json.loads("".join(b.text for b in response.content if b.type == "text"))   # as in the tutorial
-    return next(b.input for b in response.content if b.type == "tool_use")
-
-
-def ask(prompt: dict, content: list, max_tokens: int, model: str = MODEL) -> tuple[dict, dict]:
-    """One call that returns (JSON matching the prompt's schema, token usage).
-
-    If the API refuses a setting for this model (thinking off, effort, structured output), the run drops it
-    once, logs a warning and goes on; later requests (and batches) use what worked.
-    """
-    import anthropic
-
-    for _ in range(4):
-        kw = request_params(prompt, content, max_tokens, model)
-        try:
-            response = client().messages.create(**kw)
-        except anthropic.BadRequestError as err:
-            msg = str(err).lower()
-            if "effort" in kw.get("output_config", {}) and "effort" in msg:
-                _opts["effort"] = False
-                log("tag", level="warning", message="model refused the effort setting; using its default", detail=msg[:200])
-                continue
-            if "thinking" in kw and "thinking" in msg:
-                _opts["no_thinking"] = False
-                log("tag", level="warning", message="model refused thinking=disabled; using its default", detail=msg[:200])
-                continue
-            if _opts["structured"] and ("output" in msg or "format" in msg):
-                _opts["structured"] = False
-                log("tag", level="warning", message="structured output refused; using a forced tool call", detail=msg[:200])
-                continue
-            raise
-        usage = {"input_tokens": response.usage.input_tokens, "output_tokens": response.usage.output_tokens}
-        return parse_reply(response, "format" in kw.get("output_config", {})), usage
-    raise RuntimeError("the API refused every request format")
-
-
-def batch_content(batch: list[dict]) -> list:
-    """The user message for a batch of paintings: each image (if any) followed by its metadata as JSON.
-
-    An image that cannot be read (data-v1 has one truncated download, aic:27954) is left out, and the painting
-    is tagged from its metadata, so its basis says "metadata".
+def request_params(prompt: dict, batch: list[dict], model: str = MODEL) -> dict:
+    """The messages.create arguments for one batch of paintings: each image (if any) followed by its metadata as
+    JSON, the system prompt, the JSON schema, thinking off. The batch mode (src/batch.py) sends exactly these.
+    An image that cannot be read (data-v1 has one truncated download, aic:27954) is left out and the painting is
+    tagged from its metadata, so its basis says "metadata".
     """
     content = []
     for item in batch:
@@ -255,11 +174,15 @@ def batch_content(batch: list[dict]) -> list:
                 log("tag", level="warning", artwork_id=item["id"], message="unreadable image; metadata only", error=str(err)[:120])
                 item["image"] = None
         content.append({"type": "text", "text": json.dumps({"id": item["id"], **item["meta"]}, ensure_ascii=False)})
-    return content
+    return dict(model=model, max_tokens=400 * len(batch) + 600, system=prompt["system_text"],
+                messages=[{"role": "user", "content": content}], thinking={"type": "disabled"},
+                output_config={"format": {"type": "json_schema", "schema": prompt["schema"]}})
 
 
-def max_tokens_for(batch: list[dict]) -> int:
-    return 400 * len(batch) + 600
+def parse_reply(response) -> dict:
+    if response.stop_reason == "max_tokens":
+        raise RuntimeError("reply cut off at max_tokens; rerun with a smaller --batch-size")
+    return json.loads("".join(b.text for b in response.content if b.type == "text"))   # as in the tutorial
 
 
 def to_records(batch: list[dict], result: dict, prompt: dict, model: str = MODEL) -> list[dict]:
@@ -276,22 +199,22 @@ def to_records(batch: list[dict], result: dict, prompt: dict, model: str = MODEL
 
 def tag_batch(batch: list[dict], prompt: dict, model: str = MODEL) -> tuple[list[dict], dict]:
     """One API call for a batch of paintings; returns (one tag record per painting, token usage)."""
-    result, usage = ask(prompt, batch_content(batch), max_tokens=max_tokens_for(batch), model=model)
-    return to_records(batch, result, prompt, model), usage
+    response = client().messages.create(**request_params(prompt, batch, model))
+    usage = {"input_tokens": response.usage.input_tokens, "output_tokens": response.usage.output_tokens}
+    return to_records(batch, parse_reply(response), prompt, model), usage
 
 
 # ---------------------------------------------------------------------------- run
 def main() -> None:
     parser = argparse.ArgumentParser(description="Tag paintings with Claude Haiku (structured output)")
     parser.add_argument("--source", choices=["aic", "wikiart"], required=True)
-    parser.add_argument("--prompt", default="tags-v1", help="prompt version in services/tag/prompts/")
+    parser.add_argument("--prompt", default="tags-v2c", help="prompt version in services/tag/prompts/")
     parser.add_argument("--all", action="store_true", help="aic: tag every painting, not only the under-described")
     parser.add_argument("--limit", type=int, default=0, help="tag at most N new paintings (0 = no limit)")
     parser.add_argument("--sample", type=int, default=0,
                         help="wikiart: only a stratified random sample of N rows (style x genre x era; src/sample.py)")
     parser.add_argument("--seed", type=int, default=215, help="--sample: random seed (same seed, same rows)")
     parser.add_argument("--batch-size", type=int, default=0, help="paintings per request (default: 1 with images, 20 without)")
-    parser.add_argument("--workers", type=int, default=4, help="parallel requests")
     parser.add_argument("--batch", action="store_true",
                         help="use the Message Batches API (half price, results within 24 h); rerun to check and collect")
     parser.add_argument("--wait", action="store_true", help="--batch: keep checking every minute until the batch ends")
@@ -305,45 +228,40 @@ def main() -> None:
         from .sample import stratified_ids
         keep = stratified_ids(args.sample, args.seed)
         items = [i for i in items if i["id"] in keep]
+
     out = tags_path(args.source, prompt["version"])
     out.parent.mkdir(parents=True, exist_ok=True)
-    done = set()
-    if out.exists():
-        done = {json.loads(line)["artwork_id"] for line in out.open() if line.strip()}
+    done = {json.loads(line)["artwork_id"] for line in out.open() if line.strip()} if out.exists() else set()
     todo = [i for i in items if i["id"] not in done]
     if args.limit:
         todo = todo[: args.limit]
-
     with_images = sum(1 for i in todo if i["image"] is not None)
     size = args.batch_size or (1 if with_images else 20)
     batches = [todo[k : k + size] for k in range(0, len(todo), size)]
+
     if args.batch:
         from .batch import run_batches
         run_batches(prompt, MODEL, args.source, {i["id"]: i for i in items}, batches, out, wait=args.wait)
         return
+
     log("tag", source=args.source, model=MODEL, prompt_version=prompt["version"], candidates=len(items),
         already_tagged=len(done), to_tag=len(todo), with_images=with_images, requests=len(batches), out=str(out))
-
     tagged, failed, start = 0, 0, time.time()
-    with ThreadPoolExecutor(max_workers=args.workers) as pool, out.open("a") as f:
-        futures = {pool.submit(tag_batch, b, prompt): b for b in batches}
-        for n, fut in enumerate(as_completed(futures), 1):
+    with out.open("a") as f:
+        for n, batch in enumerate(batches, 1):
             try:
-                records, _ = fut.result()
+                records, _ = tag_batch(batch, prompt)
             except Exception as err:                      # one bad request must not stop a long run
-                failed += len(futures[fut])
-                log("tag", level="warning", error=f"{type(err).__name__}: {str(err)[:200]}",
-                    first_id=futures[fut][0]["id"])
+                failed += len(batch)
+                log("tag", level="warning", error=f"{type(err).__name__}: {str(err)[:200]}", first_id=batch[0]["id"])
                 continue
-            with _write_lock:
-                for r in records:
-                    f.write(json.dumps(r, ensure_ascii=False) + "\n")
-                f.flush()
+            for r in records:
+                f.write(json.dumps(r, ensure_ascii=False) + "\n")
+            f.flush()
             tagged += len(records)
             if n % 50 == 0 or n == len(batches):
                 log("tag", progress=f"{n}/{len(batches)} requests", tagged=tagged, failed=failed,
                     elapsed_s=round(time.time() - start))
-
     log("tag", status="done", source=args.source, tagged=tagged, failed_or_skipped=len(todo) - tagged, out=str(out))
 
 

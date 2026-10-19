@@ -94,10 +94,16 @@ Next, OUTSIDE the container (from the repo root), record this version in git:
   git commit -m "Version ${DATA_VERSION} with DVC"
   git push
 
+EOF
+  if git rev-parse -q --verify "refs/tags/${DATA_VERSION}" >/dev/null; then
+    echo "${DATA_VERSION} is already tagged: the catalog is unchanged; the new pointers (indexes, tags) travel with this commit."
+  else
+    cat <<EOF
 Tag ${DATA_VERSION} on main once the pull request is merged:
   git checkout main && git pull && git tag -a ${DATA_VERSION} -m "${DATA_VERSION}" && git push origin ${DATA_VERSION}
-
 EOF
+  fi
+  echo
 }
 
 cmd_pull() {

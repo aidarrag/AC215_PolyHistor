@@ -2,14 +2,13 @@
 
 Joins, for DATA_VERSION:
   data/processed/<v>/artworks.parquet      the AIC catalog (every painting, tagged or not)
-  data/tags/aic-<v>.jsonl                  LLM tags for AIC paintings (make tag SOURCE=aic)
+  data/tags/<prompt>/aic-<v>.jsonl         LLM tags for AIC paintings (make tag SOURCE=aic)
   data/raw/wikiart/imagesinfo.csv          WikiArt metadata, if present
-  data/tags/wikiart-wikiart.jsonl          LLM tags for WikiArt, if present (only tagged WikiArt rows are
+  data/tags/<prompt>/wikiart-wikiart.jsonl LLM tags for WikiArt, if present (only tagged WikiArt rows are
                                            included, so the file stays small enough for a browser)
 into data/viewer/<v>.json (git-ignored like all data; rebuild any time).
 
-TAGS picks which tags the Paintings page shows (default: the newest full run, e.g. tags-v2c; else tags-v1):
-  TAGS=tags-v1                the files above
+TAGS picks which tags the Paintings page shows (default: the newest full run in data/tags/, e.g. tags-v2c):
   TAGS=tags-v2a               data/tags/tags-v2a/<source>-....jsonl, a full run with that prompt
   TAGS=eval/tags-v2a/run-1    one eval run (make tag-eval): only the 40 eval paintings are tagged
 
@@ -34,7 +33,7 @@ from polyhistor_schema.logging import log
 
 DESCRIPTION_CHARS = 700  # enough to read in the viewer; the full text stays in the catalog
 def newest_full_run() -> str:
-    """The highest prompt version with a full run in data/tags/<prompt>/ (e.g. tags-v2c), else tags-v1."""
+    """The highest prompt version with a full run in data/tags/<prompt>/ (e.g. tags-v2c)."""
     tags_dir = paths.data_dir() / "tags"
     runs = [d.name for d in tags_dir.glob("tags-*") if d.is_dir() and any(d.glob("*.jsonl"))] if tags_dir.exists() else []
     return max(runs, default="tags-v1")
@@ -49,7 +48,7 @@ def tags_file(source: str):
     if TAGS.startswith("eval/"):                          # eval/<variant>/run-<k>: one file holds both sources
         return paths.data_dir() / "tag_eval" / f"{TAGS.removeprefix('eval/')}.jsonl"
     name = f"{source}-{paths.data_version() if source == 'aic' else 'wikiart'}.jsonl"
-    return tags_dir / name if TAGS == "tags-v1" else tags_dir / TAGS / name
+    return tags_dir / TAGS / name
 
 
 def load_tags(path) -> dict[str, dict]:
@@ -123,9 +122,6 @@ def tag_versions() -> list[dict]:
     """Every set of tags on disk: [{key, label, kind, rows: {artwork_id: tags}}], oldest kind first."""
     tags_dir = paths.data_dir() / "tags"
     out = []
-    v1 = {**load_tags(tags_dir / f"aic-{paths.data_version()}.jsonl"), **load_tags(tags_dir / "wikiart-wikiart.jsonl")}
-    if v1:
-        out.append({"key": "tags-v1", "label": "tags-v1 · full run", "kind": "full", "prompt": "tags-v1", "rows": v1})
     for d in sorted(p for p in tags_dir.glob("tags-*") if p.is_dir()) if tags_dir.exists() else []:
         rows = {}
         for f in sorted(d.glob("*.jsonl")):
