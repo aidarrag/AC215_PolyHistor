@@ -1,11 +1,11 @@
 {
   "description": "One end-to-end retrieval flow from a curator's brief to the retrieved context.",
-  "created_at": "2026-10-19T19:01:02+00:00",
+  "created_at": "2026-10-19T20:12:55+00:00",
   "versions": {
     "dataset_version": "data-v1",
     "clip_model": "ViT-B-32/laion2b_s34b_b79k",
     "text_embedding_model": "BAAI/bge-base-en-v1.5",
-    "git_commit": "f86b20e"
+    "git_commit": "b230439"
   },
   "input": {
     "brief": "Rainy city streets in 19th-century Paris: people with umbrellas, wet pavements, grey skies",
@@ -26,7 +26,7 @@
       "chunk_max_tokens": 350,
       "distance": "cosine"
     },
-    "seconds": 0.52,
+    "seconds": 0.59,
     "results": [
       {
         "rank": 1,
@@ -74,7 +74,7 @@
       "count": 1850,
       "metric": "inner product on L2-normalized vectors"
     },
-    "seconds": 2.28,
+    "seconds": 2.51,
     "results": [
       {
         "rank": 1,
@@ -110,7 +110,7 @@
   },
   "step_3_merge": {
     "how": "reciprocal rank fusion of both lists (score = sum of 1 / (60 + rank)); found_by lists both tools when both found the painting",
-    "seconds": 0.16
+    "seconds": 0.34
   },
   "output": {
     "retrieved_sources": [

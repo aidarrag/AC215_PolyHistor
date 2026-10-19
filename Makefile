@@ -63,7 +63,7 @@ RAG_ARGS ?= --top-k 5 --date-from 1800 --date-to 1899
 rag-example:
 	docker compose up -d chromadb
 	@docker compose build --quiet api
-	docker compose run --rm --no-deps -v $(CURDIR)/examples:/repo/examples api \
+	docker compose run --rm --no-deps -v ./examples:/repo/examples api \
 	  uv run --frozen --no-sync python -m polyhistor_search.rag_example --brief "$(BRIEF)" --out /repo/$(OUT) $(RAG_ARGS)
 
 ## make logs: save the last run's logs to reports/ms2/logs/, one section per container in pipeline order
