@@ -33,7 +33,9 @@ def versions() -> dict:
 
 
 def duration(seconds: float) -> str:
-    """6.2 -> "6.2 s", 399 -> "6m 39s"."""
+    """0.0042 -> "4 ms", 6.2 -> "6.2 s", 399 -> "6m 39s"."""
+    if seconds < 1:
+        return f"{seconds * 1000:.0f} ms"
     return f"{seconds:.1f} s" if seconds < 60 else f"{int(seconds // 60)}m {int(seconds % 60):02d}s"
 
 

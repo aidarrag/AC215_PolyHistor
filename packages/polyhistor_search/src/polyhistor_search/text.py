@@ -16,6 +16,7 @@ date_start are left out whenever a date filter is set.
 
 import json
 import os
+import time
 from functools import lru_cache
 
 import chromadb
@@ -24,7 +25,7 @@ from chromadb.config import Settings
 from sentence_transformers import SentenceTransformer
 
 from polyhistor_schema import Candidate, SearchFilters, paths
-from polyhistor_schema.logging import log
+from polyhistor_schema.logging import duration, log
 
 CHROMA_HOST = os.environ.get("CHROMA_HOST", "localhost")
 CHROMA_PORT = int(os.environ.get("CHROMA_PORT", "8001"))  # compose maps the chromadb service to localhost:8001
@@ -94,9 +95,13 @@ def _where(filters: SearchFilters | None) -> dict | None:
 
 def search_text(query: str, filters: SearchFilters | None = None, top_k: int = 10) -> list[Candidate]:
     meta = _index_meta()
+    started = time.time()
     # bge wants its instruction in front of queries !!!
     # (never in front of documents)
     vector = _model().encode(meta["query_instruction"] + query, normalize_embeddings=True)
+    log("search_text", "EMBED", f'query instruction + brief -> {meta["embedding_model"]} -> {len(vector)} numbers '
+        f"({duration(time.time() - started)})")
+    started = time.time()
     # OVERFETCH: ask Chroma for more than top_k*overfetch and keep each painting's best after
     hits = _collection().query(
         query_embeddings=[vector.tolist()],
@@ -116,4 +121,15 @@ def search_text(query: str, filters: SearchFilters | None = None, top_k: int = 1
                                      matched_text=text, source_url=chunk_meta.get("source_url"))
         if len(best) == top_k:
             break
+    where = _where(filters)
+    log("search_text", "CHROMA", f"{len(hits['ids'][0])} nearest chunks in {meta['collection']}"
+        + (f" with {_describe(filters)}" if where else "")
+        + f" -> best chunk of {len(best)} paintings ({duration(time.time() - started)})\n"
+        + "best: " + " · ".join(f"{c.matched_text.split('. ')[0]} {c.score:.2f}" for c in list(best.values())[:3]))
     return list(best.values())
+
+
+def _describe(filters: SearchFilters) -> str:
+    """The date filter in words, for logs: "start year 1800-1899"."""
+    return f"start year {filters.date_from if filters.date_from is not None else '…'}–" \
+           f"{filters.date_to if filters.date_to is not None else '…'}"
