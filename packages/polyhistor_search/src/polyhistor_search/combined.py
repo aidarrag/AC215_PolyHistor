@@ -1,6 +1,6 @@
 """Run several searches and merge them into one ranked list. Owner: Kyle.
 
-rrf_merge is done (it needs no tuning). search_combined works as soon as the two tools do.
+rrf_merge is done (relies on standard parameters (rank/60). search_combined works as soon as the two tools do.
 """
 
 from polyhistor_schema import Candidate, SearchFilters
@@ -13,6 +13,8 @@ def rrf_merge(result_lists: list[list[Candidate]], k: int = 60, top_k: int = 10)
 
     A painting found by several tools ranks higher, and its found_by lists all of them.
     """
+
+    # key'd by artwork_id
     merged: dict[str, Candidate] = {}
     scores: dict[str, float] = {}
     for results in result_lists:
