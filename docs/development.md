@@ -2,6 +2,23 @@
 
 Working on one component without running everything.
 
+## All commands
+
+| Command | When | What it does |
+| --- | --- | --- |
+| `make pull-data` | New machine | Downloads the data (and any index already pushed) that the committed `.dvc` files point to |
+| `make run` | First run, or to see the whole pipeline | Runs every container in order. Steps whose output already exists for `DATA_VERSION` skip themselves, so only what's missing is built |
+| `make api` | Every day after that | Starts ChromaDB, the API and the web page only |
+| `make fixture` | Quick test, or no bucket access | Everything on the 50-painting fixture, as `DATA_VERSION=fixture` |
+| `make rebuild` | After changing index code | Rebuilds both indexes for `DATA_VERSION` |
+| `make pipeline` | Building a new data version | Pipeline steps only, e.g. `DATA_VERSION=data-v2 INGEST_MODE=aic DOWNLOAD_IMAGES=1 make pipeline` |
+| `make push-data` | After building a new version or index | Versions it with DVC, uploads it, and prints the git commands to commit the `.dvc` files |
+| `make data-status` | Checking | Compares local data with the bucket |
+| `make rag-example` | MS2 evidence | One retrieval flow, brief → retrieved context, saved to `examples/rag_example_01.json` |
+| `make logs` | MS2 evidence | Saves every container's logs to `reports/ms2/logs/` |
+| `make test` | Before a pull request | Runs every service's tests inside its own container (about a minute; never touches `data/`) |
+| `make down` / `make clean` | Housekeeping | Stop the containers / also delete generated data (keeps the `.dvc` files) |
+
 ## Workflow
 
 1. Branch from `main`, open a pull request back into `main`. Keep pull requests small.

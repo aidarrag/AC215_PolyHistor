@@ -35,6 +35,14 @@ def force_rebuild() -> bool:
     return os.environ.get("FORCE_REBUILD", "0") == "1"
 
 
+def show(path: Path) -> str:
+    """A path as people see it in the repo (data/processed/data-v1/...), whatever DATA_DIR is in the container."""
+    try:
+        return str(Path("data") / Path(path).relative_to(data_dir()))
+    except ValueError:
+        return str(path)
+
+
 def raw_dir(source: str = "aic") -> Path:
     return data_dir() / "raw" / source
 

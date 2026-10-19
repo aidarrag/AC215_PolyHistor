@@ -39,7 +39,7 @@ from sentence_transformers import SentenceTransformer
 from tokenizers import Tokenizer
 
 from polyhistor_schema import Artwork, DocumentChunk, paths
-from polyhistor_schema.logging import log
+from polyhistor_schema.logging import duration, log
 
 # Keep in step with the model baked into the image (services/index_text/Dockerfile)
 DEFAULT_MODEL = "BAAI/bge-base-en-v1.5"
@@ -154,7 +154,7 @@ def connect(attempts: int = 30, wait: float = 2.0) -> chromadb.ClientAPI:
         except Exception as err:
             if attempt == attempts:
                 raise SystemExit(f"ChromaDB not reachable at {CHROMA_HOST}:{CHROMA_PORT}: {err}")
-            log("index_text", level="warning", status="waiting_for_chroma", attempt=attempt, error=str(err)[:200])
+            log("index_text", "WAITING", f"ChromaDB at {CHROMA_HOST}:{CHROMA_PORT} not answering yet (attempt {attempt})")
             time.sleep(wait)
 
 
@@ -234,8 +234,9 @@ def restore(meta: dict) -> None:
         raise SystemExit(f"Saved text vectors disagree: {len(rows)} chunks, {vectors.shape} vectors, "
                          f"index_meta.json {meta['chunks']} x {meta['embedding_dim']}; FORCE_REBUILD=1 to re-embed")
     store(rows["chunk_id"].tolist(), rows["text"].tolist(), [json.loads(m) for m in rows["metadata"]], vectors)
-    log("index_text", status="restored", collection=COLLECTION, chunks=len(rows),
-        seconds=round(time.time() - started, 1), source=str(folder))
+    log("index_text", "RESTORED", f"{len(rows):,} chunks loaded into ChromaDB collection {COLLECTION} in "
+        f"{duration(time.time() - started)} from the saved vectors in {paths.show(folder)} (no re-embedding)",
+        chunks=len(rows))
 
 
 def built_meta() -> dict | None:
@@ -252,26 +253,28 @@ def collection_complete(meta: dict) -> bool:
     try:
         stored = connect().get_collection(meta["collection"]).count()
     except (KeyError, ValueError, InvalidCollectionException) as err:
-        log("index_text", level="warning", status="collection_missing", reason=str(err)[:200])
+        log("index_text", "CHECK", f"ChromaDB has no collection {meta.get('collection')} yet")
         return False
     if stored != meta.get("chunks"):
-        log("index_text", level="warning", status="collection_incomplete",
-            reason=f"{meta['collection']} holds {stored} chunks, index_meta.json expects {meta.get('chunks')}")
+        log("index_text", "CHECK", f"ChromaDB collection {meta['collection']} holds {stored:,} of {meta.get('chunks'):,} chunks")
         return False
     return True
 
 
 def main() -> None:
+    started = time.time()
+    log("index_text", "START", f"collection {COLLECTION}, model {EMBEDDING_MODEL}, ChromaDB at {CHROMA_HOST}:{CHROMA_PORT}, "
+        f"writes {paths.show(paths.index_dir('text'))}")
     meta = None if paths.force_rebuild() else built_meta()
     if meta is not None:
         if collection_complete(meta):
-            log("index_text", status="skipped", reason=f"{paths.data_version()} already indexed; FORCE_REBUILD=1 to redo")
+            log("index_text", "SKIPPED", f"ChromaDB collection {COLLECTION} already holds all {meta['chunks']:,} chunks")
             return
         why_not = restorable(meta)
         if why_not is None:
             restore(meta)
             return
-        log("index_text", level="warning", status="rebuilding", reason=why_not)
+        log("index_text", "REBUILD", f"can't reuse the saved vectors: {why_not}")
     df = pd.read_parquet(paths.catalog_path())
     artworks = [Artwork.from_row(row) for row in df.to_dict(orient="records")]
 
@@ -285,8 +288,8 @@ def main() -> None:
     too_long = [c.chunk_id for c, n in zip(chunks, tokens) if n > limit]
     if too_long:
         raise SystemExit(f"{len(too_long)} chunks exceed {limit} tokens, e.g. {too_long[:5]}")
-    log("index_text", status="embedding", documents=len(artworks), chunks=len(chunks), largest_chunk_tokens=max(tokens),
-        embedding_model=EMBEDDING_MODEL, collection=COLLECTION)
+    log("index_text", "EMBEDDING", f"{len(artworks):,} paintings -> {len(chunks):,} chunks (largest {max(tokens)} tokens, "
+        f"limit {CHUNK_MAX_TOKENS}), embedding on CPU")
 
     vectors, stats = embed_and_store(chunks, model)
     save_vectors(chunks, vectors)
@@ -314,7 +317,10 @@ def main() -> None:
         "dataset_version": paths.data_version(),
     }
     (out / "index_meta.json").write_text(json.dumps(meta, indent=2))
-    log("index_text", **{k: v for k, v in meta.items() if k != "dataset_version"})
+    log("index_text", "BUILT", f"{len(chunks):,} chunks ({meta['embedding_dim']} numbers each) embedded in "
+        f"{duration(stats['embed_seconds'])} -> ChromaDB collection {COLLECTION}, saved to {paths.show(out)}: "
+        f"{CHUNKS_FILE}, {EMBEDDINGS_FILE}\ndetails: {paths.show(out / 'index_meta.json')} (model revision, chunking, "
+        f"catalog checksum); total {duration(time.time() - started)}", **meta)
 
 
 if __name__ == "__main__":

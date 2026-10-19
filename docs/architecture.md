@@ -24,6 +24,8 @@ browser ─► frontend (nginx :3000) ─/api/*─► api (FastAPI :8000) ─►
 
 ## The containers
 
+How they map to the course's [project template](https://github.com/dlops-io/project-setup-template/tree/milestone2): `ingest` is the data-collector; `preprocess`, `index-images` and `index-text` are the data-processor, split by step and by modality; `api` is the api-service; `frontend` is the frontend-app. The template's other services (MCP, model training and serving, workflows, deployment) belong to later milestones.
+
 ### ingest (`services/ingest`)
 Pulls the raw records. `INGEST_MODE=aic` queries the AIC search API for public-domain paintings with an image; `INGEST_MODE=fixture` copies the 50 committed records from `fixtures/artworks_sample.jsonl`.
 - AIC refuses anonymous paging past 1,000 results, so the pull never pages: every request asks for "ids after the last one saved" (keyset pagination).
