@@ -2,7 +2,7 @@
 
 The search tools the API calls: a brief in, the best-matching paintings out. Owner: Kyle.
 
-Text and image search work very similarily:
+Text and image search work very similarly:
 
 1. **Read the index's `index_meta.json`** to get the exact embedding model the index was built with, so the query lands in the same vector space as the paintings.
 2. **Embed the query** with that model.
