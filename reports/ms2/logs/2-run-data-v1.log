@@ -1,0 +1,49 @@
+PolyHistor run log · saved 2026-10-19 19:00 UTC · git f86b20e
+Columns: time (UTC) · container · data version · event · what happened
+
+=== ingest ================================================================
+18:59:49  ingest        data-v1   SKIPPED   data-v1 is already built (data/processed/data-v1/manifest.json exists)
+
+=== preprocess ============================================================
+18:59:51  preprocess    data-v1   SKIPPED   data-v1 is already built (data/processed/data-v1/manifest.json exists)
+
+=== index-images ==========================================================
+18:59:57  index-images  data-v1   START     1,874 paintings from data/processed/data-v1/artworks.parquet, CLIP ViT-B-32/laion2b_s34b_b79k, writes data/indexes/data-v1/images
+18:59:58  index-images  data-v1   SKIPPED   index already built for this data version, CLIP model and image files (1,850 vectors in data/indexes/data-v1/images/faiss.index)
+
+=== index-text ============================================================
+18:59:59  index-text    data-v1   START     collection artworks-data-v1, model BAAI/bge-base-en-v1.5, ChromaDB at chromadb:8000, writes data/indexes/data-v1/text
+18:59:59  index-text    data-v1   CHECK     ChromaDB has no collection artworks-data-v1 yet
+19:00:03  index-text    data-v1   RESTORED  1,954 chunks loaded into ChromaDB collection artworks-data-v1 in 4.0 s from the saved vectors in data/indexes/data-v1/text (no re-embedding)
+
+=== api ===================================================================
+19:00:12  api           data-v1   START     catalog: 1,874 paintings from data/processed/data-v1/artworks.parquet
+19:00:15  search-images data-v1   LOADED    image index: 1,850 vectors in data/indexes/data-v1/images/faiss.index, CLIP ViT-B-32 (laion2b_s34b_b79k)
+19:00:17  search-text   data-v1   LOADED    text index: ChromaDB collection artworks-data-v1 (1,954 chunks), BAAI/bge-base-en-v1.5 at revision a5beb1e
+19:00:17  api           data-v1   READY     started in 4.7 s; serving on port 8000 (git f86b20e)
+19:00:20  api           data-v1   SEARCH    "rainy Paris streets in the 19th century" (combined, years 1800–1899) -> 5 results in 0.5 s
+                                            1. Paris Street; Rainy Day (Gustave Caillebotte, 1877)  found by image + text
+                                            2. Notre Dame de Paris (Jean-François Rafaëlli, c. 1890)  found by image + text
+                                            3. Two Washerwomen Crossing a Small Park in Paris (Jean-François Rafaëlli, c. 1890)  found by image + text
+19:00:20  api           data-v1   SEARCH    "people relaxing by the water on a summer day" (combined) -> 5 results in 0.2 s
+                                            1. A Holiday (Edward Henry Potthast, c. 1915)  found by image + text
+                                            2. Mahana no atua (Day of the God) (Paul Gauguin, 1894)  found by image + text
+                                            3. Washerwomen at the Edge of the Pond (Eugène Louis Boudin, c. 1880)  found by image + text
+19:00:20  api           data-v1   SEARCH    "stormy sea with ships" (image) -> 5 results in 0.1 s
+                                            1. Shipwreck near a Rocky Coast (Thomas Birch, 1833)  found by image
+                                            2. Barks Fleeing Before the Storm (Jules Dupré, 1870–75)  found by image
+                                            3. Two Boats in a Storm (Jules Dupré, 1870–75)  found by image
+19:00:20  api           data-v1   SEARCH    "religious scenes with angels" (text) -> 5 results in 0.1 s
+                                            1. Tobias and the Angel (Pieter Mulier, II, After 1684)  found by text
+                                            2. Virgin and Child with Angels (Giulio Cesare Procaccini, c. 1610)  found by text
+                                            3. Virgin and Child with Two Angels (Sandro Botticelli, 1485–95)  found by text
+
+=== rag-example (make rag-example) ======================================
+19:00:59  search-text   data-v1   LOADED    text index: ChromaDB collection artworks-data-v1 (1,954 chunks), BAAI/bge-base-en-v1.5 at revision a5beb1e
+19:00:59  search-images data-v1   LOADED    image index: 1,850 vectors in data/indexes/data-v1/images/faiss.index, CLIP ViT-B-32 (laion2b_s34b_b79k)
+19:01:02  rag-example   data-v1   DONE      "Rainy city streets in 19th-century Paris: people with umbrellas, wet pavements, grey skies": 5 text and 5 image results merged into 5 sources -> examples/rag_example_01.json
+                                            1. Paris Street; Rainy Day (Gustave Caillebotte, 1877)  found by image + text
+                                            2. Notre Dame de Paris (Jean-François Rafaëlli, c. 1890)  found by image + text
+                                            3. The Cottage by the Roadside, Stormy Sky (Jules Dupré, c. 1860)  found by image + text
+                                            4. French Street Scene (Edouard Béliard, 1873–77)  found by image + text
+                                            5. Two Washerwomen Crossing a Small Park in Paris (Jean-François Rafaëlli, c. 1890)  found by image + text

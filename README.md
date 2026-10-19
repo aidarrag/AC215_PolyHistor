@@ -1,78 +1,60 @@
 # PolyHistor
 
-An AI assistant for curators: write a thematic brief, get matching paintings from the Art Institute of Chicago's public-domain collection, with the catalog text that explains each match. AC215, Fall 2026.
+An AI assistant for curators. Write a thematic brief, such as *rainy Paris streets in the 19th century*, and PolyHistor finds matching paintings in the Art Institute of Chicago's public-domain collection, with the catalog text that explains each match.
 
-```
-                         pipeline (batch, runs once per data version)                         app (always on)
-AIC API ─► ingest ─► preprocess ─┬─► index-images (CLIP ─► FAISS) ──────────┐
-                                 └─► index-text (bge ─► ChromaDB) ───────────┴─► api (:8000) ─► web page (:3000)
-                 data versioned with DVC in a GCS bucket (make pull-data / make push-data)
-```
+It searches two ways at once: **by meaning**, comparing the brief with each painting's catalog text, and **by look**, comparing it with the paintings themselves through CLIP, a model that puts text and images in the same space. Paintings both searches agree on rank first. AC215, Fall 2026.
+
+![The PolyHistor web page: a brief, and the matching paintings as cards](reports/ms2/screenshots/web-page.png)
+
+![Every container after `make run`: the pipeline steps finished with exit code 0, ChromaDB, the API and the web page running](reports/ms2/screenshots/containers.png)
 
 ## Quick start
 
-You need [Docker Desktop](https://www.docker.com/products/docker-desktop/) running, and for the real data the [gcloud CLI](https://cloud.google.com/sdk/docs/install) with read access to the bucket.
+You need [Docker Desktop](https://www.docker.com/products/docker-desktop/) running and, for the real data, the [gcloud CLI](https://cloud.google.com/sdk/docs/install) with read access to the bucket.
 
 ```bash
 cp .env.example .env                       # the defaults work
-gcloud auth application-default login      # once: lets the DVC container read the bucket
-make pull-data                             # the versioned dataset data-v1 (1,874 paintings) from the bucket
-make run                                   # builds what isn't downloaded, then starts the API and the web page
+gcloud auth application-default login      # once: lets the data-versioning container read the bucket
+make pull-data                             # data-v1 and its indexes from the bucket (about 35 s)
+make run                                   # every container in order, then the API and the web page
 ```
 
-Open **http://localhost:3000**, type a brief (e.g. *rainy Paris streets in the 19th century*), and the matching paintings appear as cards. The API is at http://localhost:8000/docs.
+Open **http://localhost:3000**, type a brief, and the matching paintings appear as cards. The API's interactive docs are at http://localhost:8000/docs.
 
-**No bucket access?** `make fixture` runs the same pipeline and app on 50 paintings committed in `fixtures/`, as a separate data version (`fixture`), with no credentials needed.
+**No bucket access?** `make fixture` runs the same pipeline on 50 paintings committed in the repo, with no credentials. Every other command is in [docs/development.md](docs/development.md#all-commands).
 
-## Commands
+## How it's built
 
-| Command | When | What it does |
+```
+                pipeline: runs once per data version                                  app: always on
+AIC API ─► ingest ─► preprocess ─┬─► index-images (CLIP ─► FAISS) ───────┐
+                                 └─► index-text (bge ─► ChromaDB) ────────┴─► api (:8000) ─► frontend (:3000)
+            data versioned with DVC in a GCS bucket: make pull-data / make push-data
+```
+
+Each step is its own container with a `Dockerfile` and a README; the Python ones also have a uv-managed `pyproject.toml` with a committed `uv.lock`, and tests (`make test`). `docker-compose.yml` runs them in order.
+
+| Container | Does | Details |
 | --- | --- | --- |
-| `make pull-data` | New machine | Downloads the data (and any index already pushed) that the committed `.dvc` files point to |
-| `make run` | First run, or to see the whole pipeline | Runs every container in order. Steps whose output already exists for `DATA_VERSION` skip themselves, so only what's missing is built |
-| `make api` | Every day after that | Starts ChromaDB, the API and the web page only |
-| `make fixture` | Quick test, or no bucket access | Everything on the 50-painting fixture, as `DATA_VERSION=fixture` |
-| `make rebuild` | After changing index code | Rebuilds both indexes for `DATA_VERSION` |
-| `make pipeline` | Building a new data version | Pipeline steps only, e.g. `DATA_VERSION=data-v2 INGEST_MODE=aic DOWNLOAD_IMAGES=1 make pipeline` |
-| `make push-data` | After building a new version or index | Versions it with DVC, uploads it, and prints the git commands to commit the `.dvc` files |
-| `make data-status` | Checking | Compares local data with the bucket |
-| `make rag-example` | MS2 evidence | One retrieval flow, brief → retrieved context, saved to `examples/rag_example_01.json` |
-| `make logs` | MS2 evidence | Saves every container's logs to `reports/ms2/logs/` |
-| `make test` | Before a pull request | Runs every service's tests inside its own container (about a minute; never touches `data/`) |
-| `make down` / `make clean` | Housekeeping | Stop the containers / also delete generated data (keeps the `.dvc` files) |
+| ingest | Pulls public-domain paintings from the AIC API | [services/ingest](services/ingest/README.md) |
+| preprocess | Builds the catalog (one record per painting) and downloads the images | [services/preprocess](services/preprocess/README.md) |
+| index-images | Embeds every image with CLIP into a FAISS index | [services/index_images](services/index_images/README.md) |
+| index-text | Chunks and embeds the catalog text into ChromaDB | [services/index_text](services/index_text/README.md) |
+| api | FastAPI: searches both indexes and merges the results | [services/api](services/api/README.md) |
+| frontend | The web page | [services/frontend](services/frontend/README.md) |
+| data-versioning | DVC: pushes and pulls versioned data to the bucket | [services/data_versioning](services/data_versioning/README.md) |
 
-## Containers
+Code shared between containers (data formats, file paths, logging, the search tools, the CLIP model) is in [packages/](packages/README.md). How everything connects: [docs/architecture.md](docs/architecture.md).
 
-Each container has its own `Dockerfile` and `README.md`; each Python service also has a `pyproject.toml` with a committed `uv.lock` and a `tests/` folder; `docker-compose.yml` wires them together and `make run` starts them in order.
+## Data
 
-| Container | Folder | Reads | Writes |
-| --- | --- | --- | --- |
-| `ingest` | `services/ingest` | AIC search API (or the fixture) | `data/raw/aic/<date>/records.jsonl` |
-| `preprocess` | `services/preprocess` | the raw snapshot | `data/processed/<v>/artworks.parquet` (the catalog), `images/`, `manifest.json` |
-| `index-images` | `services/index_images` | catalog + images | `data/indexes/<v>/images/`: `faiss.index`, `id_map.json`, `embeddings.npy` |
-| `index-text` | `services/index_text` | catalog | chunks + vectors in ChromaDB, saved as `data/indexes/<v>/text/chunks.parquet` + `embeddings.npy` |
-| `chromadb` | image `chromadb/chroma:0.5.23` | | the vector database the text index lives in |
-| `api` | `services/api` | catalog, both indexes | `GET /health`, `GET /artworks/{id}`, `POST /search`, `GET /images/...` |
-| `frontend` | `services/frontend` | the API | the web page on :3000 (nginx forwards `/api/*` to the API) |
-| `data-versioning` | `services/data_versioning` | `data/`, the bucket | DVC push/pull (`make pull-data` / `push-data`); not part of `make run` |
-
-How our folders map to the course's [project template](https://github.com/dlops-io/project-setup-template/tree/milestone2): `ingest` = data-collector; `preprocess`, `index-images`, `index-text` = data-processor (split by step and by modality); `api` = api-service; `frontend` = frontend-app. The template's other services (MCP, training, deployment) belong to later milestones.
-
-Shared code lives in `packages/`: `polyhistor_schema` (data formats, file paths, logging), `polyhistor_search` (the search tools the API calls) and `polyhistor_clip` (the pinned CLIP model, shared by indexing and search).
-
-## Data and versioning
-
-**data-v1** (pulled from AIC on Oct 14, 2026): all 1,874 public-domain AIC paintings with an image; 1,851 images (AIC refuses 23 files), 718 with a catalog description. It is frozen: new data is a new version (`data-v2`), never an overwrite.
-
-- **DVC** versions `data/` in the bucket `gs://polyhistor-215-project-data/dvc_store`. Git holds only small `.dvc` pointer files; the commit tagged `data-v1` points to exactly this dataset.
-- **Every container reads `DATA_VERSION`** from the environment and writes it into each log line, so the logs show which version each container used. `manifest.json` records the counts, a checksum and the git commit that built the catalog.
-- **Credentials never go in git.** The DVC container uses, in order: a service-account key mounted from `../secrets/`, your own `gcloud auth application-default login` (mounted read-only), or on a GCP VM the VM's service account.
+**data-v1**, pulled from AIC on Oct 14, 2026: all 1,874 public-domain AIC paintings with an image (1,851 image files; AIC refuses 23). It is frozen: new data becomes a new version, never an overwrite. DVC stores it in `gs://polyhistor-215-project-data/dvc_store`, and git holds small `.dvc` pointer files, so a commit always identifies exactly one dataset. Every container logs the data version it used.
 
 ## MS2 evidence
 
-- **Logs:** `reports/ms2/logs/` (`make logs`)
-- **Retrieval example:** `examples/rag_example_01.json`, one complete flow from a brief to the retrieved context (`make rag-example`)
-- **Data versions:** `data/*.dvc`, the `data-v1` git tag, `data/processed/<v>/manifest.json`
+- **Logs:** [reports/ms2/logs/](reports/ms2/logs/README.md), with a guide to reading them: pulling the data, the pipeline on `data-v1` and on sample data, and the tests
+- **Retrieval example:** [examples/rag_example_01.json](examples/rag_example_01.json), one complete flow from a brief to the retrieved context
+- **Screenshots:** [reports/ms2/screenshots/](reports/ms2/screenshots/)
 
 ## Team
 
@@ -84,8 +66,4 @@ Shared code lives in `packages/`: `polyhistor_schema` (data formats, file paths,
 | Search tools, retrieval example | Kyle |
 | API, web page, Docker and compose | Moksha |
 
-## More
-
-- [docs/architecture.md](docs/architecture.md): how the pieces connect, the formats passed between them, and how reruns skip finished work
-- [docs/development.md](docs/development.md): working on one component, testing it, adding dependencies
-- [docs/decisions.md](docs/decisions.md): design decisions and what's still open
+More: [docs/development.md](docs/development.md) (commands, working on one part, tests) · [docs/decisions.md](docs/decisions.md) (what we chose and why)

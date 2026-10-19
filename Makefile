@@ -79,14 +79,19 @@ logs:
 
 ## make test: every service's tests, each inside its own container. Tests are mounted at run time (not baked into the
 ## images) and pytest is added on the fly, so images and lockfiles stay as they are. They never touch data/.
-PYTEST = uv run --frozen --no-sync --with "pytest>=8,<9" python -m pytest -q
+PYTEST = uv run --frozen --no-sync --with "pytest>=8,<9" python -m pytest -v --no-header -p no:cacheprovider
 TEST_RUN = docker compose run --rm --build --no-deps
 test:
-	$(TEST_RUN) -v $(CURDIR)/services/ingest/tests:/repo/services/ingest/tests ingest $(PYTEST) tests
-	$(TEST_RUN) -v $(CURDIR)/services/preprocess/tests:/repo/services/preprocess/tests preprocess $(PYTEST) tests
-	$(TEST_RUN) -v $(CURDIR)/services/index_images/tests:/repo/services/index_images/tests index-images $(PYTEST) tests
-	$(TEST_RUN) -v $(CURDIR)/services/index_text/tests:/repo/services/index_text/tests index-text $(PYTEST) tests
-	$(TEST_RUN) -v $(CURDIR)/services/api/tests:/repo/services/api/tests \
+	@echo "=== ingest ==="
+	@$(TEST_RUN) -v $(CURDIR)/services/ingest/tests:/repo/services/ingest/tests ingest $(PYTEST) tests
+	@echo; echo "=== preprocess ==="
+	@$(TEST_RUN) -v $(CURDIR)/services/preprocess/tests:/repo/services/preprocess/tests preprocess $(PYTEST) tests
+	@echo; echo "=== index-images ==="
+	@$(TEST_RUN) -v $(CURDIR)/services/index_images/tests:/repo/services/index_images/tests index-images $(PYTEST) tests
+	@echo; echo "=== index-text ==="
+	@$(TEST_RUN) -v $(CURDIR)/services/index_text/tests:/repo/services/index_text/tests index-text $(PYTEST) tests
+	@echo; echo "=== api, and the shared packages (packages/polyhistor_schema, packages/polyhistor_search) ==="
+	@$(TEST_RUN) -v $(CURDIR)/services/api/tests:/repo/services/api/tests \
 	  -v $(CURDIR)/packages/polyhistor_schema/tests:/repo/packages/polyhistor_schema/tests \
 	  -v $(CURDIR)/packages/polyhistor_search/tests:/repo/packages/polyhistor_search/tests \
 	  api $(PYTEST) tests ../../packages/polyhistor_schema/tests ../../packages/polyhistor_search/tests
