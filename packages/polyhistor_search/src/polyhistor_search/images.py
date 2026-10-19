@@ -67,8 +67,8 @@ def _index() -> dict:
     dates = np.array([by_id.get(a, (None, None))[0] for a in ids], dtype=float)  # None -> NaN: no known date
     urls = [by_id.get(a, (None, None))[1] for a in ids]
 
-    log("search_images", status="loaded", vectors=index.ntotal, clip_model=meta["clip_model"],
-        pretrained=meta["pretrained"], weights_revision=meta["weights_revision"])
+    log("search_images", "LOADED", f"image index: {index.ntotal:,} vectors in {paths.show(folder / meta['files']['index'])}, "
+        f"CLIP {meta['clip_model']} ({meta['pretrained']})")
     return {"index": index, "ids": ids, "row_of": {a: i for i, a in enumerate(ids)}, "vectors": vectors,
             "dates": dates, "urls": urls}
 

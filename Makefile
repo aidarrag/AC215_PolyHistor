@@ -62,10 +62,18 @@ rag-example:
 	docker compose run --rm --build --no-deps -v $(CURDIR)/examples:/repo/examples api \
 	  uv run --frozen --no-sync python -m polyhistor_search.rag_example --brief "$(BRIEF)" --out /repo/$(OUT) $(RAG_ARGS)
 
-## make logs: save every container's logs from the last run to reports/ms2/logs/
+## make logs: save the last run's logs to reports/ms2/logs/, one section per container in pipeline order
+## (ChromaDB's and nginx's own output left out). Name the file: make logs LOG=2-run-data-v1.log
+LOG ?= run-$(shell date +%Y%m%d-%H%M).log
 logs:
-	mkdir -p reports/ms2/logs
-	docker compose logs --no-color > reports/ms2/logs/run-$$(date +%Y%m%d-%H%M).log
+	@mkdir -p reports/ms2/logs
+	@{ echo "PolyHistor run log · saved $$(date -u '+%Y-%m-%d %H:%M UTC') · git $(GIT_COMMIT)"; \
+	   echo "Columns: time (UTC) · container · data version · event · what happened"; \
+	   for s in ingest preprocess index-images index-text api; do \
+	     printf '\n=== %s %s\n' "$$s" "$$(printf '=%.0s' $$(seq 1 $$((70 - $${#s}))))"; \
+	     docker compose logs --no-color --no-log-prefix $$s 2>/dev/null || echo "(not run)"; \
+	   done; } > reports/ms2/logs/$(LOG)
+	@echo "saved reports/ms2/logs/$(LOG)"
 
 # ---- Tests ---------------------------------------------------------------------------------------------------
 

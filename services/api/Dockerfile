@@ -26,4 +26,6 @@ from polyhistor_clip import load_model; load_model()"
 ENV HF_HUB_OFFLINE=1
 
 COPY services/api/src ./src
-CMD ["uv", "run", "--frozen", "--no-sync", "uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# Uvicorn's own per-request lines are off: the API logs one readable SEARCH line per search instead
+CMD ["uv", "run", "--frozen", "--no-sync", "uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "8000", \
+     "--log-level", "warning", "--no-access-log"]

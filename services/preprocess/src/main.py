@@ -17,7 +17,7 @@ from datetime import datetime, timezone
 import pandas as pd
 
 from polyhistor_schema import Artwork, paths
-from polyhistor_schema.logging import log
+from polyhistor_schema.logging import duration, log
 
 IIIF = "https://www.artic.edu/iiif/2/{image_id}/full/400,/0/default.jpg"
 
@@ -80,7 +80,8 @@ def download_images(artworks: list[Artwork]) -> int:
                     done += 1
                     break
                 except httpx.HTTPError as err:
-                    log("preprocess", level="warning", artwork_id=art.artwork_id, attempt=attempt, error=str(err))
+                    log("preprocess", "RETRY", f"{art.artwork_id}: image download failed (attempt {attempt + 1}): {err}",
+                        level="warning")
                     time.sleep(2 * (attempt + 1))
             time.sleep(1.0)
     return done
@@ -91,11 +92,14 @@ def sha256(path) -> str:
 
 
 def main() -> None:
+    started = time.time()
     version = paths.data_version()
     # A version is frozen once its manifest exists: never overwrite it by accident
     if paths.manifest_path().exists() and not paths.force_rebuild():
-        log("preprocess", status="skipped", reason=f"{version} already built; FORCE_REBUILD=1 to redo")
+        log("preprocess", "SKIPPED", f"{version} is already built ({paths.show(paths.manifest_path())} exists)")
         return
+    log("preprocess", "START", f"reads the newest snapshot in {paths.show(paths.raw_dir(paths.raw_source()))}, "
+        f"DOWNLOAD_IMAGES={os.environ.get('DOWNLOAD_IMAGES', '0')}")
     paths.check_ingest_mode()
     raw_root = paths.raw_dir(paths.raw_source())  # data/raw/fixture for the fixture, data/raw/aic for real pulls
     snapshots = sorted(p for p in raw_root.iterdir() if p.is_dir()) if raw_root.is_dir() else []
@@ -109,6 +113,9 @@ def main() -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
     pd.DataFrame([a.model_dump() for a in artworks]).to_parquet(paths.catalog_path(), index=False)
 
+    log("preprocess", "CATALOG", f"{len(artworks):,} paintings from snapshot {snapshot.name} -> {paths.show(paths.catalog_path())}")
+    if os.environ.get("DOWNLOAD_IMAGES", "0") == "1":
+        log("preprocess", "IMAGES", f"downloading {sum(1 for a in artworks if a.image_url):,} images, about 1 per second")
     images = download_images(artworks) if os.environ.get("DOWNLOAD_IMAGES", "0") == "1" else 0
 
     manifest = {
@@ -124,7 +131,9 @@ def main() -> None:
         "git_commit": os.environ.get("GIT_COMMIT", "unknown"),
     }
     paths.manifest_path().write_text(json.dumps(manifest, indent=2))
-    log("preprocess", **{k: v for k, v in manifest.items() if k != "dataset_version"})
+    log("preprocess", "DONE", f"{len(artworks):,} paintings ({manifest['with_description']:,} with a description), "
+        f"{images:,} images in {paths.show(paths.images_dir())} in {duration(time.time() - started)}\n"
+        f"details: {paths.show(paths.manifest_path())} (counts, catalog checksum, git commit)", **manifest)
 
 
 if __name__ == "__main__":

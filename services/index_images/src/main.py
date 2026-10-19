@@ -33,7 +33,7 @@ from PIL import Image
 
 from polyhistor_clip import CLIP_MODEL, EMBEDDING_DIM, embed_images, load_model, model_info, use_one_openmp_on_macos
 from polyhistor_schema import Artwork, paths
-from polyhistor_schema.logging import log
+from polyhistor_schema.logging import duration, log
 
 BATCH_SIZE = 32
 MAX_SKIPPED_FRACTION = 0.05  # data-v1 is missing 23 of 1,874 images (1.2%): AIC refused those files
@@ -116,17 +116,17 @@ def already_built(fingerprint: str) -> bool:
     changed = [k for k in ("dataset_version", "clip_model", "pretrained", "weights_revision", "image_fingerprint")
                if meta.get(k) != expected[k]]
     if changed:
-        log("index_images", level="warning", status="rebuilding", reason=f"changed since the last build: {changed}")
+        log("index_images", "REBUILD", f"the existing index was built with a different {', '.join(changed)}")
         return False
     try:
         rows = (faiss.read_index(str(out / INDEX_FILE)).ntotal, len(json.loads((out / ID_MAP_FILE).read_text())),
                 np.load(out / EMBEDDINGS_FILE, mmap_mode="r").shape[0])
     except Exception as err:
-        log("index_images", level="warning", status="rebuilding", reason=f"index files unreadable: {err}"[:300])
+        log("index_images", "REBUILD", f"the existing index files can't be read: {err}"[:300], level="warning")
         return False
     if any(n != meta.get("count") for n in rows):
-        log("index_images", level="warning", status="rebuilding",
-            reason=f"faiss/id_map/embeddings hold {rows} rows, index_meta.json expects {meta.get('count')}")
+        log("index_images", "REBUILD", f"the index files hold {rows} rows, index_meta.json expects {meta.get('count')}",
+            level="warning")
         return False
     return True
 
@@ -136,23 +136,28 @@ def main() -> None:
     check_clip_model_env()
     df = pd.read_parquet(paths.catalog_path())
     artworks = [Artwork.from_row(row) for row in df.to_dict(orient="records")]
+    out = paths.index_dir("images")
+    log("index_images", "START", f"{len(artworks):,} paintings from {paths.show(paths.catalog_path())}, "
+        f"CLIP {CLIP_MODEL}, writes {paths.show(out)}")
     fingerprint = image_fingerprint(artworks)
     if not paths.force_rebuild() and already_built(fingerprint):
-        log("index_images", status="skipped", reason=f"{paths.data_version()} already indexed; FORCE_REBUILD=1 to redo")
+        count = json.loads((out / META_FILE).read_text())["count"]
+        log("index_images", "SKIPPED", f"index already built for this data version, CLIP model and image files "
+            f"({count:,} vectors in {paths.show(out / INDEX_FILE)})")
         return
 
-    out = paths.index_dir("images")
     out.mkdir(parents=True, exist_ok=True)
     (out / META_FILE).unlink(missing_ok=True)  # the "done" marker goes first, so a crash midway leaves no stale one
 
     load_model()
-    log("index_images", status="embedding", artworks=len(artworks), clip_model=CLIP_MODEL)
+    log("index_images", "EMBEDDING", f"{len(artworks):,} images with CLIP on CPU, {BATCH_SIZE} at a time")
     started = time.time()
     vectors, ids, skipped = embed_all(artworks)
     embed_seconds = round(time.time() - started, 1)
     check_vectors(vectors, ids, len(artworks), skipped)
-    for s in skipped:
-        log("index_images", level="warning", status="image_skipped", **s)
+    if skipped:
+        log("index_images", "NO IMAGE", f"{len(skipped)} paintings have no usable image and are left out: "
+            + ", ".join(s["artwork_id"] for s in skipped), level="warning", skipped=skipped)
 
     write_index(out, vectors, ids)
     meta = {
@@ -174,8 +179,9 @@ def main() -> None:
         "dataset_version": paths.data_version(),
     }
     (out / META_FILE).write_text(json.dumps(meta, indent=2))
-    log("index_images", status="built", vectors=len(ids), clip_model=CLIP_MODEL, skipped=len(skipped),
-        skipped_ids=meta["skipped_ids"], embedding_dim=EMBEDDING_DIM, embed_seconds=embed_seconds)
+    log("index_images", "BUILT", f"{len(ids):,} vectors ({EMBEDDING_DIM} numbers each) in {duration(embed_seconds)} -> "
+        f"{paths.show(out)}: {INDEX_FILE}, {ID_MAP_FILE}, {EMBEDDINGS_FILE}\n"
+        f"details: {paths.show(out / META_FILE)} (model, metric, skipped ids)", vectors=len(ids), skipped=len(skipped))
 
 
 if __name__ == "__main__":

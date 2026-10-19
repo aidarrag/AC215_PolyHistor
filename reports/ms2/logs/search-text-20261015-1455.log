@@ -1,3 +1,0 @@
-{"ts": "2026-10-15T14:54:56+00:00", "level": "info", "step": "api", "dataset_version": "data-v1", "status": "catalog_loaded", "artworks": 1874, "origin": "/Users/kylecalder/Documents/school/courses/AC215/proj/ac215_project/data/processed/data-v1/artworks.parquet", "mock_mode": "false"}
-{"ts": "2026-10-15T14:55:05+00:00", "level": "info", "step": "search_text", "dataset_version": "data-v1", "status": "loaded", "collection": "artworks-data-v1", "chunks": 1954, "embedding_model": "BAAI/bge-base-en-v1.5", "embedding_revision": "a5beb1e3e68b9ab74eb54cfd186867f64f240e1a"}
-{"ts": "2026-10-15T14:55:05+00:00", "level": "info", "step": "api", "dataset_version": "data-v1", "endpoint": "/search", "query": "rainy Paris street", "mode": "text", "search": "real", "returned": 3}

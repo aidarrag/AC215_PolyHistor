@@ -30,7 +30,7 @@ from datetime import date
 from pathlib import Path
 
 from polyhistor_schema import paths
-from polyhistor_schema.logging import log
+from polyhistor_schema.logging import duration, log
 
 AIC_SEARCH_URL = "https://api.artic.edu/api/v1/artworks/search"
 AIC_FIELDS = [
@@ -78,7 +78,7 @@ def post_with_retry(client, body: dict, max_retries: int = 5, retry_delay: float
         if not retryable or attempt == max_retries:
             raise SystemExit(f"AIC request failed ({reason}). Saved pages are kept; rerun to resume.")
         wait = retry_delay * 2**attempt
-        log("ingest", level="warning", retry_in_s=wait, attempt=attempt + 1, reason=reason)
+        log("ingest", "RETRY", f"AIC request failed ({reason}); retry {attempt + 1} in {wait:.0f} s", level="warning")
         time.sleep(wait)
     raise SystemExit("unreachable")
 
@@ -98,7 +98,7 @@ def fetch_pass(client, pages_dir: Path, name: str, want: int) -> int:
         if data:
             last_id = max(r["id"] for r in data)
     target = min(total, want)
-    log("ingest", pass_name=name, matching_records=total, target=target, already_saved=have)
+    log("ingest", "FETCH", f"{name} paintings: {total:,} match on AIC, fetching {target:,} ({have:,} already saved)")
 
     page_no = len(files)
     while have < target:
@@ -114,7 +114,7 @@ def fetch_pass(client, pages_dir: Path, name: str, want: int) -> int:
         tmp.rename(page_file)                   # never leave a half-written page behind
         have += len(data)
         last_id = max(r["id"] for r in data)
-        log("ingest", pass_name=name, page=page_no, records=len(data), saved=have, of=target)
+        log("ingest", "FETCH", f"{name} paintings: page {page_no}, {have:,} of {target:,} saved")
         time.sleep(REQUEST_DELAY)
     return have
 
@@ -148,10 +148,13 @@ def fetch_aic(snapshot_dir: Path, max_records: int) -> int:
 
 
 def main() -> None:
+    started = time.time()
     # Once a DATA_VERSION is frozen, its raw pull is no longer needed: don't hit AIC again
     if paths.manifest_path().exists() and not paths.force_rebuild():
-        log("ingest", status="skipped", reason=f"{paths.data_version()} already built; FORCE_REBUILD=1 to redo")
+        log("ingest", "SKIPPED", f"{paths.data_version()} is already built ({paths.show(paths.manifest_path())} exists)")
         return
+    log("ingest", "START", f"INGEST_MODE={paths.ingest_mode()}: "
+        + ("pull from the AIC search API" if paths.ingest_mode() == "aic" else "copy the 50 committed fixture paintings"))
 
     mode = paths.ingest_mode()
     paths.check_ingest_mode()
@@ -168,7 +171,8 @@ def main() -> None:
     else:
         raise SystemExit(f"Unknown INGEST_MODE={mode}")
 
-    log("ingest", mode=mode, snapshot=snapshot, fetched=count, out=str(out_path))
+    log("ingest", "DONE", f"{count:,} raw records -> {paths.show(out_path)} in {duration(time.time() - started)}",
+        records=count, snapshot=snapshot)
 
 
 if __name__ == "__main__":

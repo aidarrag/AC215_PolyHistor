@@ -64,8 +64,8 @@ def _collection() -> Collection:
     meta = _index_meta()
     client = chromadb.HttpClient(host=CHROMA_HOST, port=CHROMA_PORT, settings=Settings(anonymized_telemetry=False))
     collection = client.get_collection(meta["collection"])
-    log("search_text", status="loaded", collection=meta["collection"], chunks=collection.count(),
-        embedding_model=meta["embedding_model"], embedding_revision=meta.get("embedding_revision"))
+    log("search_text", "LOADED", f"text index: ChromaDB collection {meta['collection']} ({collection.count():,} chunks), "
+        f"{meta['embedding_model']} at revision {str(meta.get('embedding_revision'))[:7]}")
     return collection
 
 
