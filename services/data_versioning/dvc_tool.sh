@@ -106,7 +106,9 @@ cmd_pull() {
   done
   log "pointer files in git: ${pointers%, }"
   log "downloading what they point to from ${REMOTE_URL}"
-  dvc pull
+  # --force: files under data/ that were edited by hand are replaced with the versioned copy, without asking
+  # (data/ is a working copy of what the pointers say; changes belong in a new version, not in place)
+  dvc pull --force
   for f in $(find data -name '*.dvc' | sort); do
     local out="${f%.dvc}"
     log "on disk: ${out} ($(find "$out" -type f | wc -l | tr -d ' ') files, $(du -sh "$out" | cut -f1))"
