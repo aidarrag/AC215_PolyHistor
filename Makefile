@@ -4,19 +4,35 @@ export MSYS_NO_PATHCONV=1
 GIT_COMMIT := $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
 export GIT_COMMIT
 
-.PHONY: run api down pull-data push-data data-status pipeline rebuild fixture rag-example logs test clean lock \
+.PHONY: run api ensure-data down pull-data push-data data-status pipeline rebuild fixture rag-example logs test clean lock \
 	test-ingest test-preprocess test-index-images test-index-text test-api
 
-# ---- Run the app (on data already pulled or built) ------------------------------------------------------------
+# ---- Run the app ---------------------------------------------------------------------------------------------
 
-## make run: the whole pipeline in order, then the API (:8000) and the web page (:3000). Steps whose output already
-## exists for DATA_VERSION skip themselves, so after `make pull-data` only what isn't in DVC gets built.
-run:
+## make run: one command from a fresh clone. If DATA_VERSION is versioned in DVC but not on this machine yet, it is
+## downloaded first (make pull-data). Then the whole pipeline runs in order (steps whose output exists skip themselves)
+## and the API (:8000) and web page (:3000) start.
+run: ensure-data
 	docker compose up --build
 
-## make api: just ChromaDB, the API and the web page; no pipeline step runs
-api:
+## make api: just ChromaDB, the API and the web page (no pipeline step), downloading the data first if needed
+api: ensure-data
 	docker compose up --build --no-deps chromadb api frontend
+
+## ensure-data: download DATA_VERSION with DVC when its pointer files are committed but its data isn't on disk.
+## A version without pointers (the fixture, or one being built from AIC) is left to the pipeline.
+ensure-data:
+	@v="$${DATA_VERSION:-$$(sed -n 's/^DATA_VERSION=//p' .env 2>/dev/null | tail -1)}"; v="$${v:-data-v1}"; \
+	missing=""; \
+	[ -f data/processed/$$v.dvc ] && [ ! -f data/processed/$$v/manifest.json ] && missing="$$missing catalog"; \
+	[ -f data/indexes/$$v/images.dvc ] && [ ! -f data/indexes/$$v/images/index_meta.json ] && missing="$$missing image-index"; \
+	[ -f data/indexes/$$v/text.dvc ] && [ ! -f data/indexes/$$v/text/index_meta.json ] && missing="$$missing text-index"; \
+	if [ -n "$$missing" ]; then \
+	  echo "$$v is versioned in DVC but not on this machine (missing:$$missing): downloading it first"; \
+	  $(MAKE) --no-print-directory pull-data || { \
+	    echo "Could not download $$v from the bucket. Log in once with: gcloud auth application-default login"; \
+	    echo "(needs read access to the bucket), or run the 50-painting sample instead: make fixture"; exit 1; }; \
+	fi
 
 down:
 	docker compose down

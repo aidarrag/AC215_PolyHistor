@@ -6,8 +6,8 @@ Working on one component without running everything.
 
 | Command | When | What it does |
 | --- | --- | --- |
-| `make pull-data` | New machine | Downloads the data (and any index already pushed) that the committed `.dvc` files point to |
-| `make run` | First run, or to see the whole pipeline | Runs every container in order. Steps whose output already exists for `DATA_VERSION` skip themselves, so only what's missing is built |
+| `make pull-data` | After someone pushes updated data | Downloads the data (and any index already pushed) that the committed `.dvc` files point to. `make run` and `make api` do this by themselves when the version isn't on the machine yet |
+| `make run` | Any time, including a fresh clone | Downloads `DATA_VERSION` first if it's versioned in DVC but not on the machine, then runs every container in order. Steps whose output already exists for `DATA_VERSION` skip themselves, so only what's missing is built |
 | `make api` | Every day after that | Starts ChromaDB, the API and the web page only |
 | `make fixture` | Quick test, or no bucket access | Everything on the 50-painting fixture, as `DATA_VERSION=fixture` |
 | `make rebuild` | After changing index code | Rebuilds both indexes for `DATA_VERSION` |
