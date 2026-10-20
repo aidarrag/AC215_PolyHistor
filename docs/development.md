@@ -16,7 +16,7 @@ Working on one component without running everything.
 | `make data-status` | Checking | Compares local data with the bucket |
 | `make rag-example` | MS2 evidence | One retrieval flow, brief → retrieved context, saved to `examples/rag_example_01.json` |
 | `make logs` | MS2 evidence | Saves every container's logs to `reports/ms2/logs/` |
-| `make test` | Before a pull request | Runs every service's tests inside its own container (about a minute; never touches `data/`) |
+| `make test` | Before a pull request (`make test-<service>` for one service) | Runs every service's tests inside its own container (about a minute; never touches `data/`) |
 | `make down` / `make clean` | Housekeeping | Stop the containers / also delete generated data (keeps the `.dvc` files) |
 
 ## Workflow
@@ -84,7 +84,7 @@ Pushing needs write access to the bucket.
 
 ## Tests
 
-Each service has a `tests/` folder (shared packages too). `make test` runs them all, each inside its own container: the tests are mounted at run time rather than baked into the images, and pytest is added on the fly (`uv run --with pytest`), so images and lockfiles don't change. Tests work in temporary folders and never touch `data/`, the network, ChromaDB or the models.
+Each service has a `tests/` folder (shared packages too). `make test` runs them all, and `make test-<service>` one (`test-ingest`, `test-preprocess`, `test-index-images`, `test-index-text`, `test-api`), each inside its own container: the tests are mounted at run time rather than baked into the images, and pytest is added on the fly (`uv run --with pytest`), so images and lockfiles don't change. Tests work in temporary folders and never touch `data/`, the network, ChromaDB or the models.
 
 | Where | Covers |
 | --- | --- |

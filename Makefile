@@ -1,7 +1,8 @@
 GIT_COMMIT := $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
 export GIT_COMMIT
 
-.PHONY: run api down pull-data push-data data-status pipeline rebuild fixture rag-example logs test clean lock
+.PHONY: run api down pull-data push-data data-status pipeline rebuild fixture rag-example logs test clean lock \
+	test-ingest test-preprocess test-index-images test-index-text test-api
 
 # ---- Run the app (on data already pulled or built) ------------------------------------------------------------
 
@@ -82,24 +83,39 @@ logs:
 
 # ---- Tests ---------------------------------------------------------------------------------------------------
 
-## make test: every service's tests, each inside its own container. Tests are mounted at run time (not baked into the
-## images) and pytest is added on the fly, so images and lockfiles stay as they are. They never touch data/.
+## make test: every service's tests, each inside its own container. make test-<service> runs one (e.g. make test-api).
+## Tests are mounted at run time (not baked into the images) and pytest is added on the fly, so images and lockfiles
+## stay as they are. They never touch data/.
 PYTEST = uv run --frozen --no-sync --with "pytest>=8,<9" python -m pytest -v --no-header -p no:cacheprovider
 TEST_RUN = docker compose run --rm --no-deps
-test:
-	@docker compose build --quiet ingest preprocess index-images index-text api
+test: test-ingest test-preprocess test-index-images test-index-text test-api
+
+test-ingest:
+	@docker compose build --quiet ingest
 	@echo "=== ingest ==="
-	@$(TEST_RUN) -v $(CURDIR)/services/ingest/tests:/repo/services/ingest/tests ingest $(PYTEST) tests
+	@$(TEST_RUN) -v ./services/ingest/tests:/repo/services/ingest/tests ingest $(PYTEST) tests
+
+test-preprocess:
+	@docker compose build --quiet preprocess
 	@echo; echo "=== preprocess ==="
-	@$(TEST_RUN) -v $(CURDIR)/services/preprocess/tests:/repo/services/preprocess/tests preprocess $(PYTEST) tests
+	@$(TEST_RUN) -v ./services/preprocess/tests:/repo/services/preprocess/tests preprocess $(PYTEST) tests
+
+test-index-images:
+	@docker compose build --quiet index-images
 	@echo; echo "=== index-images ==="
-	@$(TEST_RUN) -v $(CURDIR)/services/index_images/tests:/repo/services/index_images/tests index-images $(PYTEST) tests
+	@$(TEST_RUN) -v ./services/index_images/tests:/repo/services/index_images/tests index-images $(PYTEST) tests
+
+test-index-text:
+	@docker compose build --quiet index-text
 	@echo; echo "=== index-text ==="
-	@$(TEST_RUN) -v $(CURDIR)/services/index_text/tests:/repo/services/index_text/tests index-text $(PYTEST) tests
+	@$(TEST_RUN) -v ./services/index_text/tests:/repo/services/index_text/tests index-text $(PYTEST) tests
+
+test-api:
+	@docker compose build --quiet api
 	@echo; echo "=== api, and the shared packages (packages/polyhistor_schema, packages/polyhistor_search) ==="
-	@$(TEST_RUN) -v $(CURDIR)/services/api/tests:/repo/services/api/tests \
-	  -v $(CURDIR)/packages/polyhistor_schema/tests:/repo/packages/polyhistor_schema/tests \
-	  -v $(CURDIR)/packages/polyhistor_search/tests:/repo/packages/polyhistor_search/tests \
+	@$(TEST_RUN) -v ./services/api/tests:/repo/services/api/tests \
+	  -v ./packages/polyhistor_schema/tests:/repo/packages/polyhistor_schema/tests \
+	  -v ./packages/polyhistor_search/tests:/repo/packages/polyhistor_search/tests \
 	  api $(PYTEST) tests ../../packages/polyhistor_schema/tests ../../packages/polyhistor_search/tests
 
 # ---- Housekeeping ------------------------------------------------------------------------------------------------
