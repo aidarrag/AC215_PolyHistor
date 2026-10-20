@@ -1,7 +1,11 @@
+# Git for Windows rewrites "/repo/..." in docker -v arguments; this turns that off (no effect on macOS/Linux)
+export MSYS_NO_PATHCONV=1
+
 GIT_COMMIT := $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
 export GIT_COMMIT
 
-.PHONY: run api down pull-data push-data data-status pipeline rebuild fixture rag-example logs test clean lock
+.PHONY: run api down pull-data push-data data-status pipeline rebuild fixture rag-example logs test clean lock \
+	test-ingest test-preprocess test-index-images test-index-text test-api
 
 # ---- Run the app (on data already pulled or built) ------------------------------------------------------------
 
@@ -21,16 +25,19 @@ down:
 
 ## make pull-data: download what the committed .dvc files point to (the data, plus any index already pushed)
 pull-data:
-	docker compose run --rm --build data-versioning pull
+	@docker compose --profile tools build --quiet data-versioning
+	docker compose run --rm data-versioning pull
 
 ## make push-data: version DATA_VERSION (raw snapshot, catalog + images, built indexes) and upload it.
 ## It prints the git commands to run next (commit the .dvc pointer files).
 push-data:
-	docker compose run --rm --build data-versioning push
+	@docker compose --profile tools build --quiet data-versioning
+	docker compose run --rm data-versioning push
 
 ## make data-status: compare local data with the bucket
 data-status:
-	docker compose run --rm --build data-versioning status
+	@docker compose --profile tools build --quiet data-versioning
+	docker compose run --rm data-versioning status
 
 # ---- Build data and indexes -------------------------------------------------------------------------------------
 
@@ -59,28 +66,59 @@ OUT ?= examples/rag_example_01.json
 RAG_ARGS ?= --top-k 5 --date-from 1800 --date-to 1899
 rag-example:
 	docker compose up -d chromadb
-	docker compose run --rm --build --no-deps -v $(CURDIR)/examples:/repo/examples api \
+	@docker compose build --quiet api
+	docker compose run --rm --no-deps -v ./examples:/repo/examples api \
 	  uv run --frozen --no-sync python -m polyhistor_search.rag_example --brief "$(BRIEF)" --out /repo/$(OUT) $(RAG_ARGS)
 
-## make logs: save every container's logs from the last run to reports/ms2/logs/
+## make logs: save the last run's logs to reports/ms2/logs/, one section per container in pipeline order
+## (ChromaDB's and nginx's own output left out). It only selects and orders: each line is exactly what the container
+## printed. Name the file: make logs LOG=2-run-data-v1.log
+LOG ?= run-$(shell date +%Y%m%d-%H%M).log
 logs:
-	mkdir -p reports/ms2/logs
-	docker compose logs --no-color > reports/ms2/logs/run-$$(date +%Y%m%d-%H%M).log
+	@mkdir -p reports/ms2/logs
+	@{ echo "PolyHistor run log · saved $$(date -u '+%Y-%m-%d %H:%M UTC') · git $(GIT_COMMIT)"; \
+	   echo "Columns: time (UTC) · container · data version · event · what happened"; \
+	   for s in ingest preprocess index-images index-text api; do \
+	     printf '\n=== %s %s\n' "$$s" "$$(printf '=%.0s' $$(seq 1 $$((70 - $${#s}))))"; \
+	     docker compose logs --no-color --no-log-prefix $$s 2>/dev/null || echo "(not run)"; \
+	   done; } > reports/ms2/logs/$(LOG)
+	@echo "saved reports/ms2/logs/$(LOG)"
 
 # ---- Tests ---------------------------------------------------------------------------------------------------
 
-## make test: every service's tests, each inside its own container. Tests are mounted at run time (not baked into the
-## images) and pytest is added on the fly, so images and lockfiles stay as they are. They never touch data/.
-PYTEST = uv run --frozen --no-sync --with "pytest>=8,<9" python -m pytest -q
-TEST_RUN = docker compose run --rm --build --no-deps
-test:
-	$(TEST_RUN) -v $(CURDIR)/services/ingest/tests:/repo/services/ingest/tests ingest $(PYTEST) tests
-	$(TEST_RUN) -v $(CURDIR)/services/preprocess/tests:/repo/services/preprocess/tests preprocess $(PYTEST) tests
-	$(TEST_RUN) -v $(CURDIR)/services/index_images/tests:/repo/services/index_images/tests index-images $(PYTEST) tests
-	$(TEST_RUN) -v $(CURDIR)/services/index_text/tests:/repo/services/index_text/tests index-text $(PYTEST) tests
-	$(TEST_RUN) -v $(CURDIR)/services/api/tests:/repo/services/api/tests \
-	  -v $(CURDIR)/packages/polyhistor_schema/tests:/repo/packages/polyhistor_schema/tests \
-	  -v $(CURDIR)/packages/polyhistor_search/tests:/repo/packages/polyhistor_search/tests \
+## make test: every service's tests, each inside its own container. make test-<service> runs one (e.g. make test-api).
+## Tests are mounted at run time (not baked into the images) and pytest is added on the fly, so images and lockfiles
+## stay as they are. They never touch data/.
+PYTEST = uv run --frozen --no-sync --with "pytest>=8,<9" python -m pytest -v --no-header -p no:cacheprovider
+TEST_RUN = docker compose run --rm --no-deps
+test: test-ingest test-preprocess test-index-images test-index-text test-api
+
+test-ingest:
+	@docker compose build --quiet ingest
+	@echo "=== ingest ==="
+	@$(TEST_RUN) -v ./services/ingest/tests:/repo/services/ingest/tests ingest $(PYTEST) tests
+
+test-preprocess:
+	@docker compose build --quiet preprocess
+	@echo; echo "=== preprocess ==="
+	@$(TEST_RUN) -v ./services/preprocess/tests:/repo/services/preprocess/tests preprocess $(PYTEST) tests
+
+test-index-images:
+	@docker compose build --quiet index-images
+	@echo; echo "=== index-images ==="
+	@$(TEST_RUN) -v ./services/index_images/tests:/repo/services/index_images/tests index-images $(PYTEST) tests
+
+test-index-text:
+	@docker compose build --quiet index-text
+	@echo; echo "=== index-text ==="
+	@$(TEST_RUN) -v ./services/index_text/tests:/repo/services/index_text/tests index-text $(PYTEST) tests
+
+test-api:
+	@docker compose build --quiet api
+	@echo; echo "=== api, and the shared packages (packages/polyhistor_schema, packages/polyhistor_search) ==="
+	@$(TEST_RUN) -v ./services/api/tests:/repo/services/api/tests \
+	  -v ./packages/polyhistor_schema/tests:/repo/packages/polyhistor_schema/tests \
+	  -v ./packages/polyhistor_search/tests:/repo/packages/polyhistor_search/tests \
 	  api $(PYTEST) tests ../../packages/polyhistor_schema/tests ../../packages/polyhistor_search/tests
 
 # ---- Housekeeping ------------------------------------------------------------------------------------------------

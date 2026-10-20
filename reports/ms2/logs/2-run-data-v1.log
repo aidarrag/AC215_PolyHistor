@@ -1,0 +1,67 @@
+PolyHistor run log · saved 2026-10-19 20:12 UTC · git b230439
+Columns: time (UTC) · container · data version · event · what happened
+
+=== ingest ================================================================
+20:11:41  ingest        data-v1   SKIPPED   data-v1 is already built (data/processed/data-v1/manifest.json exists)
+
+=== preprocess ============================================================
+20:11:43  preprocess    data-v1   SKIPPED   data-v1 is already built (data/processed/data-v1/manifest.json exists)
+
+=== index-images ==========================================================
+20:11:48  index-images  data-v1   START     1,874 paintings from data/processed/data-v1/artworks.parquet, CLIP ViT-B-32/laion2b_s34b_b79k, writes data/indexes/data-v1/images
+20:11:50  index-images  data-v1   SKIPPED   index already built for this data version, CLIP model and image files (1,850 vectors in data/indexes/data-v1/images/faiss.index)
+
+=== index-text ============================================================
+20:11:51  index-text    data-v1   START     collection artworks-data-v1, model BAAI/bge-base-en-v1.5, ChromaDB at chromadb:8000, writes data/indexes/data-v1/text
+20:11:51  index-text    data-v1   CHECK     ChromaDB has no collection artworks-data-v1 yet
+20:11:55  index-text    data-v1   RESTORED  1,954 chunks loaded into ChromaDB collection artworks-data-v1 in 3.8 s from the saved vectors in data/indexes/data-v1/text (no re-embedding)
+
+=== api ===================================================================
+20:12:04  api           data-v1   START     catalog: 1,874 paintings from data/processed/data-v1/artworks.parquet
+20:12:07  search-images data-v1   LOADED    image index: 1,850 vectors in data/indexes/data-v1/images/faiss.index, CLIP ViT-B-32 (laion2b_s34b_b79k)
+20:12:08  search-text   data-v1   LOADED    text index: ChromaDB collection artworks-data-v1 (1,954 chunks), BAAI/bge-base-en-v1.5 at revision a5beb1e
+20:12:08  api           data-v1   READY     started in 4.3 s; serving on port 8000 (git b230439)
+20:12:11  api           data-v1   REQUEST   POST /search from the web page, via nginx (request 3937b0)
+                                            brief "rainy Paris streets in the 19th century" · mode combined · top 5, years 1800–1899
+20:12:11  search-images data-v1   EMBED     brief -> CLIP text encoder -> 512 numbers (124 ms)
+20:12:11  search-images data-v1   FAISS     30 nearest images among 770 paintings with a known start year in range (1 ms)
+                                            best: Paris Street; Rainy Day 0.35 · Notre Dame de Paris 0.29 · View From an Attic Room 0.27
+20:12:11  search-text   data-v1   EMBED     query instruction + brief -> BAAI/bge-base-en-v1.5 -> 768 numbers (111 ms)
+20:12:11  search-text   data-v1   CHROMA    90 nearest chunks in artworks-data-v1 with start year 1800–1899 -> best chunk of 30 paintings (89 ms)
+                                            best: Paris Street; Rainy Day 0.69 · Two Boats in a Storm 0.59 · French Street Scene 0.58
+20:12:11  search        data-v1   MERGE     reciprocal rank fusion of 30 image + 30 text results -> 52 paintings, 8 found by both; top 5 kept
+20:12:11  api           data-v1   SEARCH    request 3937b0 -> 5 results in 330 ms
+                                            1. Paris Street; Rainy Day (Gustave Caillebotte, 1877)  found by image + text
+                                            2. Notre Dame de Paris (Jean-François Rafaëlli, c. 1890)  found by image + text
+                                            3. Two Washerwomen Crossing a Small Park in Paris (Jean-François Rafaëlli, c. 1890)  found by image + text
+20:12:11  api           data-v1   REQUEST   POST /search from the web page, via nginx (request 70c1e3)
+                                            brief "people relaxing by the water on a summer day" · mode combined · top 5
+20:12:11  search-images data-v1   EMBED     brief -> CLIP text encoder -> 512 numbers (60 ms)
+20:12:11  search-images data-v1   FAISS     30 nearest images among all 1,850 images (0 ms)
+                                            best: Final Study for "Bathers at Asnières" 0.31 · Washerwomen at the Edge of the Pond 0.29 · Spinning Cloth, Preparing Tea Leaves, Preparing Silk 0.29
+20:12:11  search-text   data-v1   EMBED     query instruction + brief -> BAAI/bge-base-en-v1.5 -> 768 numbers (89 ms)
+20:12:11  search-text   data-v1   CHROMA    90 nearest chunks in artworks-data-v1 -> best chunk of 30 paintings (23 ms)
+                                            best: A Holiday 0.56 · Mother and Child on a Seashore 0.56 · Near the Lake 0.54
+20:12:11  search        data-v1   MERGE     reciprocal rank fusion of 30 image + 30 text results -> 53 paintings, 7 found by both; top 5 kept
+20:12:11  api           data-v1   SEARCH    request 70c1e3 -> 5 results in 173 ms
+                                            1. A Holiday (Edward Henry Potthast, c. 1915)  found by image + text
+                                            2. Mahana no atua (Day of the God) (Paul Gauguin, 1894)  found by image + text
+                                            3. Washerwomen at the Edge of the Pond (Eugène Louis Boudin, c. 1880)  found by image + text
+20:12:11  api           data-v1   REQUEST   POST /search from the web page, via nginx (request ccf5e8)
+                                            brief "stormy sea with ships" · mode image · top 5
+20:12:12  search-images data-v1   EMBED     brief -> CLIP text encoder -> 512 numbers (108 ms)
+20:12:12  search-images data-v1   FAISS     5 nearest images among all 1,850 images (0 ms)
+                                            best: Shipwreck near a Rocky Coast 0.36 · Barks Fleeing Before the Storm 0.36 · Two Boats in a Storm 0.35
+20:12:12  api           data-v1   SEARCH    request ccf5e8 -> 5 results in 109 ms
+                                            1. Shipwreck near a Rocky Coast (Thomas Birch, 1833)  found by image
+                                            2. Barks Fleeing Before the Storm (Jules Dupré, 1870–75)  found by image
+                                            3. Two Boats in a Storm (Jules Dupré, 1870–75)  found by image
+20:12:12  api           data-v1   REQUEST   POST /search from the web page, via nginx (request 07bba6)
+                                            brief "religious scenes with angels" · mode text · top 5
+20:12:12  search-text   data-v1   EMBED     query instruction + brief -> BAAI/bge-base-en-v1.5 -> 768 numbers (57 ms)
+20:12:12  search-text   data-v1   CHROMA    15 nearest chunks in artworks-data-v1 -> best chunk of 5 paintings (7 ms)
+                                            best: Tobias and the Angel 0.67 · Virgin and Child with Angels 0.66 · Virgin and Child with Two Angels 0.65
+20:12:12  api           data-v1   SEARCH    request 07bba6 -> 5 results in 64 ms
+                                            1. Tobias and the Angel (Pieter Mulier, II, After 1684)  found by text
+                                            2. Virgin and Child with Angels (Giulio Cesare Procaccini, c. 1610)  found by text
+                                            3. Virgin and Child with Two Angels (Sandro Botticelli, 1485–95)  found by text

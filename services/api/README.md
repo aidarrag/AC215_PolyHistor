@@ -13,9 +13,15 @@ At startup it loads the catalog (`artworks.parquet`) into memory and both search
 
 Interactive docs with example requests: http://localhost:8000/docs.
 
+## Run it
+
+Needs the catalog and both indexes for `DATA_VERSION` (`make pull-data` then `make run`, or `make run` once) and ChromaDB running.
+
 ```bash
-make api      # ChromaDB + API + web page, on data already pulled or built
-make test     # tests/ plus the shared packages' tests, on a tiny catalog (never data/)
+docker compose up -d chromadb                          # start ChromaDB first
+docker compose up --build --no-deps api                # the API alone, on http://localhost:8000/docs
+make api                                               # or: ChromaDB, the API and the web page together
+make test-api                                          # this service's and the shared packages' tests (a tiny catalog, never data/)
 ```
 
 `make rag-example` also runs in this container: one retrieval flow saved to `examples/`.

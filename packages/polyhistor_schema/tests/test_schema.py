@@ -42,3 +42,23 @@ def test_fixture_and_real_versions_never_mix(monkeypatch, mode, version, allowed
     else:
         with pytest.raises(SystemExit):
             paths.check_ingest_mode()
+
+
+def test_log_prints_one_readable_line_with_the_data_version(monkeypatch, capsys):
+    from polyhistor_schema.logging import log
+    monkeypatch.setenv("DATA_VERSION", "data-v1")
+    monkeypatch.delenv("LOG_FORMAT", raising=False)
+    log("index_images", "BUILT", "1,850 vectors\ndetails: index_meta.json", vectors=1850)
+    first, second = capsys.readouterr().out.splitlines()
+    assert first.split()[1:5] == ["index-images", "data-v1", "BUILT", "1,850"]
+    assert second.strip() == "details: index_meta.json" and second.startswith(" " * 20)  # continuation lines align
+
+
+def test_log_as_json_keeps_every_field(monkeypatch, capsys):
+    import json
+    from polyhistor_schema.logging import log
+    monkeypatch.setenv("LOG_FORMAT", "json")
+    monkeypatch.setenv("DATA_VERSION", "data-v1")
+    log("api", "SEARCH", "rain", returned=10)
+    line = json.loads(capsys.readouterr().out)
+    assert (line["step"], line["dataset_version"], line["event"], line["returned"]) == ("api", "data-v1", "SEARCH", 10)

@@ -102,8 +102,10 @@ def main() -> None:
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(example, indent=2, ensure_ascii=False) + "\n")
-    log("rag_example", out=str(out), brief=args.brief, text_results=len(text_hits), image_results=len(image_hits),
-        sources=len(sources), seconds={"text": text_s, "image": image_s, "combined": combined_s})
+    log("rag_example", "DONE", f'"{args.brief}": {len(text_hits)} text and {len(image_hits)} image results merged into '
+        f"{len(sources)} sources -> examples/{out.name}\n"
+        + "\n".join(f"{s['source']}. {s['title']} ({s['artist'] or 'unknown'}, {s['date']})  found by {' + '.join(s['found_by'])}"
+                    for s in sources))
 
 
 if __name__ == "__main__":

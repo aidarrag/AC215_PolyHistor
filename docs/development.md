@@ -2,6 +2,23 @@
 
 Working on one component without running everything.
 
+## All commands
+
+| Command | When | What it does |
+| --- | --- | --- |
+| `make pull-data` | New machine | Downloads the data (and any index already pushed) that the committed `.dvc` files point to |
+| `make run` | First run, or to see the whole pipeline | Runs every container in order. Steps whose output already exists for `DATA_VERSION` skip themselves, so only what's missing is built |
+| `make api` | Every day after that | Starts ChromaDB, the API and the web page only |
+| `make fixture` | Quick test, or no bucket access | Everything on the 50-painting fixture, as `DATA_VERSION=fixture` |
+| `make rebuild` | After changing index code | Rebuilds both indexes for `DATA_VERSION` |
+| `make pipeline` | Building a new data version | Pipeline steps only, e.g. `DATA_VERSION=data-v2 INGEST_MODE=aic DOWNLOAD_IMAGES=1 make pipeline` |
+| `make push-data` | After building a new version or index | Versions it with DVC, uploads it, and prints the git commands to commit the `.dvc` files |
+| `make data-status` | Checking | Compares local data with the bucket |
+| `make rag-example` | MS2 evidence | One retrieval flow, brief → retrieved context, saved to `examples/rag_example_01.json` |
+| `make logs` | MS2 evidence | Saves every container's logs to `reports/ms2/logs/` |
+| `make test` | Before a pull request (`make test-<service>` for one service) | Runs every service's tests inside its own container (about a minute; never touches `data/`) |
+| `make down` / `make clean` | Housekeeping | Stop the containers / also delete generated data (keeps the `.dvc` files) |
+
 ## Workflow
 
 1. Branch from `main`, open a pull request back into `main`. Keep pull requests small.
@@ -67,7 +84,7 @@ Pushing needs write access to the bucket.
 
 ## Tests
 
-Each service has a `tests/` folder (shared packages too). `make test` runs them all, each inside its own container: the tests are mounted at run time rather than baked into the images, and pytest is added on the fly (`uv run --with pytest`), so images and lockfiles don't change. Tests work in temporary folders and never touch `data/`, the network, ChromaDB or the models.
+Each service has a `tests/` folder (shared packages too). `make test` runs them all, and `make test-<service>` one (`test-ingest`, `test-preprocess`, `test-index-images`, `test-index-text`, `test-api`), each inside its own container: the tests are mounted at run time rather than baked into the images, and pytest is added on the fly (`uv run --with pytest`), so images and lockfiles don't change. Tests work in temporary folders and never touch `data/`, the network, ChromaDB or the models.
 
 | Where | Covers |
 | --- | --- |

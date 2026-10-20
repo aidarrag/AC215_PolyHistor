@@ -12,9 +12,14 @@ Pulls the raw records a data version is built from. Owner: Alex.
 | Skips when | `data/processed/<DATA_VERSION>/manifest.json` exists (the version is already built) |
 | Settings | `DATA_VERSION`, `INGEST_MODE`, `MAX_RECORDS`, `SNAPSHOT_DATE`, `AIC_USER_AGENT` |
 
+## Run it
+
+Needs nothing: it reads the AIC API or the committed fixture. It skips if `data/processed/<DATA_VERSION>/manifest.json` already exists.
+
 ```bash
-DATA_VERSION=data-v2 INGEST_MODE=aic docker compose up --build --no-deps ingest   # this step alone
-make test                                                                          # tests/ (no network)
+DATA_VERSION=fixture INGEST_MODE=fixture docker compose up --build --no-deps ingest   # the 50-painting fixture
+DATA_VERSION=data-v2 INGEST_MODE=aic docker compose up --build --no-deps ingest       # a new pull from AIC
+make test-ingest                                                                      # this service's tests
 ```
 
 Code: `src/main.py`. Dependencies: `pyproject.toml` + `uv.lock`.

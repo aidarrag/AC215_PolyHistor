@@ -1,9 +1,10 @@
 """Run several searches and merge them into one ranked list. Owner: Kyle.
 
-rrf_merge is done (it needs no tuning). search_combined works as soon as the two tools do.
+rrf_merge is done (standard RRF, 1 / (60 + rank), no tuning needed). search_combined works as soon as the two tools do.
 """
 
 from polyhistor_schema import Candidate, SearchFilters
+from polyhistor_schema.logging import log
 from polyhistor_search.images import search_images
 from polyhistor_search.text import search_text
 
@@ -13,6 +14,8 @@ def rrf_merge(result_lists: list[list[Candidate]], k: int = 60, top_k: int = 10)
 
     A painting found by several tools ranks higher, and its found_by lists all of them.
     """
+
+    # keyed by artwork_id
     merged: dict[str, Candidate] = {}
     scores: dict[str, float] = {}
     for results in result_lists:
@@ -34,7 +37,9 @@ def rrf_merge(result_lists: list[list[Candidate]], k: int = 60, top_k: int = 10)
 
 def search_combined(query: str, filters: SearchFilters | None = None, top_k: int = 10) -> list[Candidate]:
     pool = max(30, top_k * 3)
-    return rrf_merge(
-        [search_images(text=query, filters=filters, top_k=pool), search_text(query, filters=filters, top_k=pool)],
-        top_k=top_k,
-    )
+    images, texts = search_images(text=query, filters=filters, top_k=pool), search_text(query, filters=filters, top_k=pool)
+    merged = rrf_merge([images, texts], top_k=top_k)
+    image_ids, text_ids = {c.artwork_id for c in images}, {c.artwork_id for c in texts}
+    log("search", "MERGE", f"reciprocal rank fusion of {len(images)} image + {len(texts)} text results -> "
+        f"{len(image_ids | text_ids)} paintings, {len(image_ids & text_ids)} found by both; top {len(merged)} kept")
+    return merged

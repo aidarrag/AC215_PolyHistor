@@ -11,9 +11,14 @@ Turns raw records into the catalog: one `Artwork` per painting. Owner: Alex.
 | Skips when | `manifest.json` exists |
 | Settings | `DATA_VERSION`, `INGEST_MODE`, `DOWNLOAD_IMAGES` |
 
+## Run it
+
+Needs a raw snapshot from ingest (`data/raw/aic/` or `data/raw/fixture/`). It skips if the version's `manifest.json` already exists.
+
 ```bash
-docker compose up --build --no-deps preprocess
-make test
+DATA_VERSION=fixture INGEST_MODE=fixture DOWNLOAD_IMAGES=1 docker compose up --build --no-deps preprocess
+DATA_VERSION=data-v2 INGEST_MODE=aic DOWNLOAD_IMAGES=1 docker compose up --build --no-deps preprocess
+make test-preprocess                                                   # this service's tests
 ```
 
 `src/build_fixture.py` regenerates `fixtures/artworks_sample.jsonl` from AIC through the same mapping:

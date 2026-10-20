@@ -22,9 +22,9 @@ DATA_VERSION="${DATA_VERSION:-data-v1}"
 REMOTE_NAME="gcs"
 REMOTE_URL="${DVC_REMOTE_URL:-gs://${GCS_BUCKET:-polyhistor-215-project-data}/dvc_store}"
 
-log() {  # one-line JSON, like polyhistor_schema.logging.log
-  printf '{"ts": "%s", "level": "%s", "step": "data_versioning", "dataset_version": "%s", "message": "%s"}\n' \
-    "$(date -u +%Y-%m-%dT%H:%M:%S+00:00)" "${2:-info}" "$DATA_VERSION" "$1"
+log() {  # one readable line, in the same columns as polyhistor_schema.logging.log: time, step, data version, event
+  local event="DVC"; [ "${2:-info}" != info ] && event=$(printf '%s' "$2" | tr a-z A-Z)
+  printf '%s  %-13s %-9s %-9s %s\n' "$(date -u +%H:%M:%S)" "dvc" "$DATA_VERSION" "$event" "$1"
 }
 die() { log "$1" error; exit 1; }
 
@@ -100,8 +100,17 @@ EOF
 
 cmd_pull() {
   ls data/raw/*.dvc data/processed/*.dvc >/dev/null 2>&1 || die "no .dvc files in data/: nothing has been versioned yet (or git pull first)"
+  local f pointers=""
+  for f in $(find data -name '*.dvc' | sort); do
+    pointers="${pointers}${f} ($(sed -n 's/^ *nfiles: //p' "$f") files), "
+  done
+  log "pointer files in git: ${pointers%, }"
+  log "downloading what they point to from ${REMOTE_URL}"
   dvc pull
-  log "pulled: $(cd data/processed && ls -d */ 2>/dev/null | tr -d / | tr "\n" " ")"
+  for f in $(find data -name '*.dvc' | sort); do
+    local out="${f%.dvc}"
+    log "on disk: ${out} ($(find "$out" -type f | wc -l | tr -d ' ') files, $(du -sh "$out" | cut -f1))"
+  done
 }
 
 cmd_status() {

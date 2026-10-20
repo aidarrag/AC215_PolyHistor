@@ -22,6 +22,12 @@ x-common: &common
     DOWNLOAD_IMAGES: ${DOWNLOAD_IMAGES:-0}
     SNAPSHOT_DATE: ${SNAPSHOT_DATE:-}
     FIXTURES_PATH: /repo/fixtures/artworks_sample.jsonl
+    # Logs: readable lines (LOG_FORMAT=json for a log system), without library noise (warnings, progress bars)
+    LOG_FORMAT: ${LOG_FORMAT:-text}
+    PYTHONWARNINGS: ignore
+    HF_HUB_DISABLE_PROGRESS_BARS: "1"
+    TRANSFORMERS_VERBOSITY: error
+    TQDM_DISABLE: "1"
   volumes:
     - ./data:/data
     - ./fixtures:/repo/fixtures:ro
@@ -92,6 +98,7 @@ services:
     environment:
       DATA_VERSION: ${DATA_VERSION:-data-v1}
       GCS_BUCKET: ${GCS_BUCKET:-polyhistor-215-project-data}
+      PYTHONWARNINGS: ignore
     volumes:
       - .:/repo                              # DVC works on the repo itself: .dvc/, data/, the *.dvc pointer files
       - ../secrets:/secrets:ro               # laptop: service-account key at ../secrets/gcp-key.json

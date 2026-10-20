@@ -21,6 +21,7 @@ thing, before serving anything (the API does it at the top of services/api/src/m
 """
 
 import json
+import time
 from functools import lru_cache
 
 import faiss
@@ -29,7 +30,7 @@ import pyarrow.parquet as pq
 from polyhistor_clip import embed_text, load_model, model_info
 
 from polyhistor_schema import Candidate, SearchFilters, paths
-from polyhistor_schema.logging import log
+from polyhistor_schema.logging import duration, log
 
 
 @lru_cache(maxsize=1)
@@ -62,14 +63,15 @@ def _index() -> dict:
                            f"embeddings {len(vectors)}, index_meta.json {meta['count']} rows")
 
     # FAISS holds no metadata: dates (for filters) and links come from the catalog, aligned with the FAISS rows
-    catalog = pq.read_table(paths.catalog_path(), columns=["artwork_id", "date_start", "source_url"]).to_pydict()
+    catalog = pq.read_table(paths.catalog_path(), columns=["artwork_id", "date_start", "source_url", "title"]).to_pydict()
+    titles = dict(zip(catalog["artwork_id"], catalog["title"]))  # for logs only
     by_id = dict(zip(catalog["artwork_id"], zip(catalog["date_start"], catalog["source_url"])))
     dates = np.array([by_id.get(a, (None, None))[0] for a in ids], dtype=float)  # None -> NaN: no known date
     urls = [by_id.get(a, (None, None))[1] for a in ids]
 
-    log("search_images", status="loaded", vectors=index.ntotal, clip_model=meta["clip_model"],
-        pretrained=meta["pretrained"], weights_revision=meta["weights_revision"])
-    return {"index": index, "ids": ids, "row_of": {a: i for i, a in enumerate(ids)}, "vectors": vectors,
+    log("search_images", "LOADED", f"image index: {index.ntotal:,} vectors in {paths.show(folder / meta['files']['index'])}, "
+        f"CLIP {meta['clip_model']} ({meta['pretrained']})")
+    return {"index": index, "ids": ids, "row_of": {a: i for i, a in enumerate(ids)}, "vectors": vectors, "titles": titles,
             "dates": dates, "urls": urls}
 
 
@@ -101,17 +103,21 @@ def search_images(
         raise ValueError("search_images takes either text or artwork_id, not both or neither")
     idx = _index()
 
+    started = time.time()
     if text is not None:
         query, skip = embed_text(text), None
+        log("search_images", "EMBED", f"brief -> CLIP text encoder -> {len(query)} numbers ({duration(time.time() - started)})")
     else:
         if artwork_id not in idx["row_of"]:
             raise ValueError(f"{artwork_id} has no image vector (not in the catalog, or its image was skipped: "
                              "see skipped_ids in index_meta.json)")
         query, skip = idx["vectors"][idx["row_of"][artwork_id]], artwork_id
+        log("search_images", "EMBED", f"more like this: {artwork_id}'s own image vector")
     k = top_k + (skip is not None)  # more like this: one extra, since the painting finds itself first
 
     rows = _allowed_rows(idx["dates"], filters)
     params = None if rows is None else faiss.SearchParameters(sel=faiss.IDSelectorBatch(rows))
+    started = time.time()
     scores, found = idx["index"].search(query.reshape(1, -1).astype("float32"), k, params=params)
 
     results = []
@@ -122,4 +128,8 @@ def search_images(
             continue
         results.append(Candidate(artwork_id=idx["ids"][row], score=round(float(score), 4), found_by=["image"],
                                  source_url=idx["urls"][row]))
-    return results[:top_k]
+    results = results[:top_k]
+    searched = f"{len(rows):,} paintings with a known start year in range" if rows is not None else f"all {idx['index'].ntotal:,} images"
+    log("search_images", "FAISS", f"{len(results)} nearest images among {searched} ({duration(time.time() - started)})\n"
+        "best: " + " · ".join(f"{idx['titles'].get(c.artwork_id, c.artwork_id)} {c.score:.2f}" for c in results[:3]))
+    return results
