@@ -13,8 +13,12 @@ Embeds every painting's image with CLIP and stores the vectors in a FAISS index.
 | Skips when | `index_meta.json` says `built` for the same data version, CLIP model and image files (a fingerprint of every image) |
 | Settings | `DATA_VERSION`, `FORCE_REBUILD` |
 
+## Run it
+
+Needs the catalog and images in `data/processed/<DATA_VERSION>/` (`make pull-data`, or preprocess).
+
 ```bash
-docker compose up --build --no-deps index-images                 # build or skip
-FORCE_REBUILD=1 docker compose up --build --no-deps index-images  # rebuild
-make test
+docker compose up --build --no-deps index-images                  # build, or skip if already built
+FORCE_REBUILD=1 docker compose up --build --no-deps index-images  # rebuild even if built
+make test-index-images                                            # this service's tests
 ```

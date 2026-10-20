@@ -52,7 +52,7 @@ Code shared between containers (data formats, file paths, logging, the search to
 
 ## MS2 evidence
 
-- **Logs:** [reports/ms2/logs/](reports/ms2/logs/README.md), with a guide to reading them: pulling the data, the pipeline on `data-v1` and on sample data, and the tests
+- **Logs:** [reports/ms2/logs/](reports/ms2/logs/README.md), with a guide to reading them: pulling the data, the pipeline on `data-v1` (with traced searches) and on sample data, the tests, and the retrieval example
 - **Retrieval example:** [examples/rag_example_01.json](examples/rag_example_01.json), one complete flow from a brief to the retrieved context
 - **Screenshots:** [reports/ms2/screenshots/](reports/ms2/screenshots/)
 

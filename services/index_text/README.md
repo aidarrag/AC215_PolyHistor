@@ -15,8 +15,13 @@ Chunks each painting's catalog text, embeds the chunks and stores them in Chroma
 | Skips when | the collection holds every chunk; **restores** from the saved files if they match the model, revision and catalog; otherwise re-embeds |
 | Settings | `DATA_VERSION`, `FORCE_REBUILD`, `CHROMA_HOST`, `CHROMA_PORT` |
 
+## Run it
+
+Needs the catalog in `data/processed/<DATA_VERSION>/` (`make pull-data`, or preprocess) and the ChromaDB container running.
+
 ```bash
-docker compose up -d chromadb
-docker compose up --build --no-deps index-text
-make test
+docker compose up -d chromadb                                   # start ChromaDB first
+docker compose up --build --no-deps index-text                  # skip, restore from saved vectors, or build
+FORCE_REBUILD=1 docker compose up --build --no-deps index-text  # re-embed even if built
+make test-index-text                                            # this service's tests
 ```
