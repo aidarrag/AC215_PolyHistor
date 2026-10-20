@@ -19,6 +19,17 @@ Working on one component without running everything.
 | `make test` | Before a pull request (`make test-<service>` for one service) | Runs every service's tests inside its own container (about a minute; never touches `data/`) |
 | `make down` / `make clean` | Housekeeping | Stop the containers / also delete generated data (keeps the `.dvc` files) |
 
+## After a change
+
+Nothing rebuilds data on its own: steps skip when their output exists for `DATA_VERSION`, and they check the data, models and images, not the code. So after changing code, run what applies:
+
+| You changed | Run |
+| --- | --- |
+| API, search or page code | `make api` (rebuilds those images) |
+| Index code (chunking, embedding, how images are prepared) | `make rebuild`, then `make push-data` so others get the new indexes |
+| Ingest or preprocess code | a new data version: `DATA_VERSION=data-v2 INGEST_MODE=aic DOWNLOAD_IMAGES=1 make pipeline`, then `make push-data` |
+| Nothing; someone pushed new data | `make pull-data`, then `make run` |
+
 ## Workflow
 
 1. Branch from `main`, open a pull request back into `main`. Keep pull requests small.
