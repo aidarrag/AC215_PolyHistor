@@ -66,6 +66,22 @@ Every log line carries the data version in its third column: `data-v1` in files 
 - **Inputs:** the briefs in the `REQUEST` lines of files 1 and 2, and the brief in file 4.
 - **Outputs:** the top paintings under each `SEARCH` line, and the full retrieval flow (the query as embedded, the top text chunks and image matches with scores, the merged ranking, and the context assembled for an LLM) in [`examples/rag_example_01.json`](../../../examples/rag_example_01.json).
 
+## The same logs as JSON
+
+Every Python container can print one JSON object per line instead (for a log system such as Cloud Logging): put `LOG_FORMAT=json` in front of the command, or set it in `.env`.
+
+```bash
+LOG_FORMAT=json make run          # or make fixture, make logs, ...
+```
+
+Each line then looks like:
+
+```json
+{"ts": "2026-10-20T19:36:25+00:00", "level": "info", "step": "ingest", "dataset_version": "data-v1", "event": "SKIPPED", "message": "data-v1 is already built (data/processed/data-v1/manifest.json exists)"}
+```
+
+Lines also carry any extra fields the step records (for a search: `request_id`, `query`, `mode`, `returned`). The data-versioning tool's `DVC` lines stay readable text.
+
 ## Making these logs again
 
 ```bash
