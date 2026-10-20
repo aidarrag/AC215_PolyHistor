@@ -2,7 +2,27 @@
 
 FastAPI service that answers searches. Owner: Moksha.
 
-At startup it loads the catalog (`artworks.parquet`) into memory and both search models (baked into the image), so the first search is fast. Each search calls `packages/polyhistor_search` and attaches the full catalog record to every result; results not in the catalog are dropped.
+## How it works
+
+**At startup** (`src/main.py`, before it accepts requests):
+1. Loads the catalog for `DATA_VERSION` into memory: one `Artwork` per painting. If the catalog is missing, it stops with a hint to run `make pull-data`.
+2. Loads both search models and indexes (`warm_up()`): the CLIP model and the FAISS image index from `data/indexes/<v>/images/`, and the bge model plus a connection to the ChromaDB collection. The model weights are baked into the image, so nothing is downloaded. If an index isn't available yet, it logs a warning and carries on; the first search tries again.
+3. Serves the dataset's image folder at `/images/`.
+
+**For each search** (`POST /search`):
+1. FastAPI checks the body against `SearchRequest`; anything invalid gets a 422 before any search runs.
+2. It calls the search tool for the mode: `search_text`, `search_images`, or `search_combined` (both, merged) from `packages/polyhistor_search`.
+3. It keeps only results that are in the catalog and attaches each painting's full record, so the page has titles, dates and image paths.
+4. It logs a `REQUEST` line (where the request came from, with nginx's request id) and a `SEARCH` line (result count, time, top three). The search tools log their own steps in between.
+
+| | |
+| --- | --- |
+| Reads | the catalog and images in `data/processed/<v>/`, the image index in `data/indexes/<v>/images/`, the ChromaDB collection `artworks-<v>` |
+| Serves | port 8000 (`localhost:8000`); the web page reaches it through nginx at `/api/*` |
+| Settings | `DATA_VERSION`, `CHROMA_HOST`, `CHROMA_PORT`, `LOG_FORMAT` |
+| Errors | 422 invalid request · 404 unknown painting or image · 503 an index isn't built for `DATA_VERSION` |
+
+## Endpoints
 
 | Endpoint | |
 | --- | --- |
