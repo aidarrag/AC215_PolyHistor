@@ -89,3 +89,4 @@ Shared code lives in `packages/`: `polyhistor_schema` (data formats, file paths,
 - [docs/architecture.md](docs/architecture.md): how the pieces connect, the formats passed between them, and how reruns skip finished work
 - [docs/development.md](docs/development.md): working on one component, testing it, adding dependencies
 - [docs/decisions.md](docs/decisions.md): design decisions and what's still open
+- [docs/mockup.md](docs/mockup.md): the MS1 wireframes and what the MS2 web page keeps and defers from them
