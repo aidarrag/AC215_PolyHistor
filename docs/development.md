@@ -6,9 +6,9 @@ Working on one component without running everything.
 
 | Command | When | What it does |
 | --- | --- | --- |
-| `make pull-data` | After someone pushes updated data | Downloads the data (and any index already pushed) that the committed `.dvc` files point to. `make run` and `make api` do this by themselves when the version isn't on the machine yet |
-| `make run` | Any time, including a fresh clone | Downloads `DATA_VERSION` first if it's versioned in DVC but not on the machine, then runs every container in order. Steps whose output already exists for `DATA_VERSION` skip themselves, so only what's missing is built |
-| `make api` | Every day after that | Starts ChromaDB, the API and the web page only |
+| `make pull-data` | On its own, rarely | Makes `data/` match the committed `.dvc` pointers: downloads what's missing, restores anything edited, does nothing if it already matches. `make run` does this first every time |
+| `make run` | Any time, including a fresh clone | Pulls first (`data/` then matches `data-v1` exactly), then runs every container in order. Steps whose output already exists skip themselves. Needs the gcloud login |
+| `make api` | Quick restarts, or offline | Starts ChromaDB, the API and the web page on the data already on this machine; no pull, no pipeline |
 | `make fixture` | Quick test, or no bucket access | Everything on the 50-painting fixture, as `DATA_VERSION=fixture` |
 | `make rebuild` | After changing index code | Rebuilds both indexes for `DATA_VERSION` |
 | `make pipeline` | Building a new data version | Pipeline steps only, e.g. `DATA_VERSION=data-v2 INGEST_MODE=aic DOWNLOAD_IMAGES=1 make pipeline` |
@@ -28,7 +28,7 @@ Nothing rebuilds data on its own: steps skip when their output exists for `DATA_
 | API, search or page code | `make api` (rebuilds those images) |
 | Index code (chunking, embedding, how images are prepared) | `make rebuild`, then `make push-data` so others get the new indexes |
 | Ingest or preprocess code | a new data version: `DATA_VERSION=data-v2 INGEST_MODE=aic DOWNLOAD_IMAGES=1 make pipeline`, then `make push-data` |
-| Nothing; someone pushed new data | `make pull-data`, then `make run` |
+| Nothing; someone pushed new data | `make run` (it pulls first) |
 
 ## Workflow
 

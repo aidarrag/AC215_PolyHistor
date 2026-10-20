@@ -75,7 +75,7 @@ rag-example:
 
 ## make logs: save the last run's logs to reports/ms2/logs/, one section per container in pipeline order
 ## (ChromaDB's and nginx's own output left out). It only selects and orders: each line is exactly what the container
-## printed. Name the file: make logs LOG=2-run-data-v1.log
+## printed. Name the file: make logs LOG=2-run-fixture.log
 LOG ?= run-$(shell date +%Y%m%d-%H%M).log
 logs:
 	@mkdir -p reports/ms2/logs

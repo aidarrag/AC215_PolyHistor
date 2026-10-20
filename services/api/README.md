@@ -35,7 +35,7 @@ Interactive docs with example requests: http://localhost:8000/docs.
 
 ## Run it
 
-Needs the catalog and both indexes for `DATA_VERSION` (`make run` or `make api` downloads them first if they're missing) and ChromaDB running.
+Needs the catalog and both indexes for `DATA_VERSION` (`make run` pulls them first; `make api` uses what's already on this machine) and ChromaDB running.
 
 ```bash
 docker compose up -d chromadb                          # start ChromaDB first

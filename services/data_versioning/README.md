@@ -4,7 +4,7 @@ DVC with Google Cloud Storage, in a container. Owner: Alex. Not part of `make ru
 
 | Command | Runs | Does |
 | --- | --- | --- |
-| `make pull-data` | `dvc_tool pull` | downloads what the committed `.dvc` files point to |
+| `make pull-data` | `dvc_tool pull` | makes `data/` match the committed `.dvc` pointers: downloads what's missing, replaces anything edited by hand (`--force`); `make run` runs it first every time |
 | `make push-data` | `dvc_tool push` | `dvc add` the raw snapshot, `processed/<v>/` and any built index; `dvc push`; prints the git commands |
 | `make data-status` | `dvc_tool status` | compares local data with the bucket |
 
