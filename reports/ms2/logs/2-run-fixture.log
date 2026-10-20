@@ -1,0 +1,62 @@
+PolyHistor run log · saved 2026-10-20 15:31 UTC · git 7c5c410
+Columns: time (UTC) · container · data version · event · what happened
+
+=== ingest ================================================================
+15:27:31  ingest        fixture   START     INGEST_MODE=fixture: copy the 50 committed fixture paintings
+15:27:31  ingest        fixture   DONE      50 raw records -> data/raw/fixture/2026-10-20/records.jsonl in 34 ms
+
+=== preprocess ============================================================
+15:27:38  preprocess    fixture   START     reads the newest snapshot in data/raw/fixture, DOWNLOAD_IMAGES=1
+15:27:38  preprocess    fixture   CATALOG   50 paintings from snapshot 2026-10-20 -> data/processed/fixture/artworks.parquet
+15:27:38  preprocess    fixture   IMAGES    downloading 50 images, about 1 per second
+15:28:32  preprocess    fixture   DONE      50 paintings (50 with a description), 50 images in data/processed/fixture/images in 54.8 s
+                                            details: data/processed/fixture/manifest.json (counts, catalog checksum, git commit)
+
+=== index-images ==========================================================
+15:28:54  index-images  fixture   START     50 paintings from data/processed/fixture/artworks.parquet, CLIP ViT-B-32/laion2b_s34b_b79k, writes data/indexes/fixture/images
+15:29:05  index-images  fixture   EMBEDDING 50 images with CLIP on CPU, 32 at a time
+15:29:20  index-images  fixture   BUILT     50 vectors (512 numbers each) in 15.4 s -> data/indexes/fixture/images: faiss.index, id_map.json, embeddings.npy
+                                            details: data/indexes/fixture/images/index_meta.json (model, metric, skipped ids)
+
+=== index-text ============================================================
+15:29:18  index-text    fixture   START     collection artworks-fixture, model BAAI/bge-base-en-v1.5, ChromaDB at chromadb:8000, writes data/indexes/fixture/text
+15:29:22  index-text    fixture   EMBEDDING 50 paintings -> 69 chunks (largest 350 tokens, limit 350), embedding on CPU
+15:31:13  index-text    fixture   BUILT     69 chunks (768 numbers each) embedded in 1m 48s -> ChromaDB collection artworks-fixture, saved to data/indexes/fixture/text: chunks.parquet, embeddings.npy
+                                            details: data/indexes/fixture/text/index_meta.json (model revision, chunking, catalog checksum); total 1m 55s
+
+=== api ===================================================================
+15:31:36  api           fixture   START     catalog: 50 paintings from data/processed/fixture/artworks.parquet
+15:31:46  search-images fixture   LOADED    image index: 50 vectors in data/indexes/fixture/images/faiss.index, CLIP ViT-B-32 (laion2b_s34b_b79k)
+15:31:49  search-text   fixture   LOADED    text index: ChromaDB collection artworks-fixture (69 chunks), BAAI/bge-base-en-v1.5 at revision a5beb1e
+15:31:49  api           fixture   READY     started in 13.4 s; serving on port 8000 (git 7c5c410)
+15:31:50  api           fixture   REQUEST   POST /search from the web page, via nginx (request 37d624)
+                                            brief "rainy Paris street" · mode combined · top 3
+15:31:51  search-images fixture   EMBED     brief -> CLIP text encoder -> 512 numbers (714 ms)
+15:31:51  search-images fixture   FAISS     30 nearest images among all 50 images (2 ms)
+                                            best: Paris Street; Rainy Day 0.31 · Arrival of the Normandy Train, Gare Saint-Lazare 0.22 · The Bedroom 0.15
+15:31:52  search-text   fixture   EMBED     query instruction + brief -> BAAI/bge-base-en-v1.5 -> 768 numbers (1.0 s)
+15:31:52  search-text   fixture   CHROMA    69 nearest chunks in artworks-fixture -> best chunk of 30 paintings (214 ms)
+                                            best: Paris Street; Rainy Day 0.71 · A Sunday on La Grande Jatte — 1884 0.48 · Water Lilies 0.47
+15:31:52  search        fixture   MERGE     reciprocal rank fusion of 30 image + 30 text results -> 38 paintings, 22 found by both; top 3 kept
+15:31:52  api           fixture   SEARCH    request 37d624 -> 3 results in 1.9 s
+                                            1. Paris Street; Rainy Day (Gustave Caillebotte, 1877)  found by image + text
+                                            2. Arrival of the Normandy Train, Gare Saint-Lazare (Claude Monet, 1877)  found by image + text
+                                            3. The Beach at Sainte-Adresse (Claude Monet, 1867)  found by image + text
+15:31:52  api           fixture   REQUEST   POST /search from the web page, via nginx (request 53c4c1)
+                                            brief "ancient Egyptian funerary art" · mode text · top 3
+15:31:53  search-text   fixture   EMBED     query instruction + brief -> BAAI/bge-base-en-v1.5 -> 768 numbers (298 ms)
+15:31:53  search-text   fixture   CHROMA    9 nearest chunks in artworks-fixture -> best chunk of 3 paintings (32 ms)
+                                            best: Funerary Papyrus of Tayuhenutmut 0.70 · Mural Fragment Depicting a Maguey Bloodletting Ritual 0.55 · Judith 0.52
+15:31:53  api           fixture   SEARCH    request 53c4c1 -> 3 results in 330 ms
+                                            1. Funerary Papyrus of Tayuhenutmut (Ancient Egyptian, Third Intermediate Period, probably Dynasty 21 (about 1069-945 BCE))  found by text
+                                            2. Mural Fragment Depicting a Maguey Bloodletting Ritual (Teotihuacan, 500–600 CE)  found by text
+                                            3. Judith (Jan Sanders van Hemessen, c. 1540)  found by text
+15:31:53  api           fixture   REQUEST   POST /search from the web page, via nginx (request 71a614)
+                                            brief "mountains and water in an East Asian landscape" · mode image · top 3
+15:31:54  search-images fixture   EMBED     brief -> CLIP text encoder -> 512 numbers (1.6 s)
+15:31:54  search-images fixture   FAISS     3 nearest images among all 50 images (1 ms)
+                                            best: Legends of the Yūzū Nembutsu Sect 0.29 · Yang Pu Moving His Family 0.28 · Nocturne: Blue and Gold—Southampton Water 0.23
+15:31:54  api           fixture   SEARCH    request 71a614 -> 3 results in 1.6 s
+                                            1. Legends of the Yūzū Nembutsu Sect (unknown, Kamakura period (1185–1333), 14th century)  found by image
+                                            2. Yang Pu Moving His Family (unknown, Yuan dynasty (1279–1368) 元朝)  found by image
+                                            3. Nocturne: Blue and Gold—Southampton Water (James McNeill Whistler, 1872)  found by image

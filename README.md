@@ -15,7 +15,7 @@ You need [Docker Desktop](https://www.docker.com/products/docker-desktop/) runni
 ```bash
 cp .env.example .env                       # the defaults work
 gcloud auth application-default login      # once: lets the data-versioning container read the bucket
-make run                                   # downloads data-v1 from the bucket if needed, runs every container, starts the app
+make run                                   # makes data/ match data-v1 (pulls from the bucket), runs every container, starts the app
 ```
 
 Open **http://localhost:3000**, type a brief, and the matching paintings appear as cards. The API's interactive docs are at http://localhost:8000/docs.
