@@ -55,6 +55,7 @@ Code shared between containers (data formats, file paths, logging, the search to
 - **Logs:** [reports/ms2/logs/](reports/ms2/logs/README.md), with a guide to reading them: pulling the data, the pipeline on `data-v1` (with traced searches) and on sample data, the tests, and the retrieval example
 - **Retrieval example:** [examples/rag_example_01.json](examples/rag_example_01.json), one complete flow from a brief to the retrieved context
 - **Screenshots:** [reports/ms2/screenshots/](reports/ms2/screenshots/)
+- **Mock-up:** [docs/mockup.md](docs/mockup.md), the MS1 wireframes and what the MS2 web page keeps and defers from them
 
 ## Team
 
@@ -71,4 +72,3 @@ Code shared between containers (data formats, file paths, logging, the search to
 - [docs/architecture.md](docs/architecture.md): how the pieces connect, the formats passed between them, and how reruns skip finished work
 - [docs/development.md](docs/development.md): working on one component, testing it, adding dependencies
 - [docs/decisions.md](docs/decisions.md): design decisions and what's still open
-- [docs/mockup.md](docs/mockup.md): the MS1 wireframes and what the MS2 web page keeps and defers from them
