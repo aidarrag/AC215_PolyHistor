@@ -81,7 +81,7 @@ These are agreed contracts: change one only after telling whoever reads it.
 | search → api | `list[Candidate]`: `artwork_id`, `score`, `found_by`, `matched_text`, `source_url`; one per painting, best first |
 | api → web page | `list[SearchResult]`: a `Candidate` plus the full `Artwork` |
 
-`packages/polyhistor_schema` holds these formats (`models.py`), every file location (`paths.py`: never hard-code a path) and the shared logger (`logging.py`: one JSON line per event, stamped with `DATA_VERSION`). `packages/polyhistor_clip` is the only place CLIP is loaded, so indexing and search embed identically.
+`packages/polyhistor_schema` holds these formats (`models.py`), every file location (`paths.py`: never hard-code a path) and the shared logger (`logging.py`: one readable line per event, stamped with `DATA_VERSION`; `LOG_FORMAT=json` for JSON). `packages/polyhistor_clip` is the only place CLIP is loaded, so indexing and search embed identically.
 
 ## Data versioning
 
@@ -91,7 +91,7 @@ data/                                      (gitignored; DVC versions it)
   processed/data-v1/artworks.parquet       the catalog                      │ in DVC
   processed/data-v1/images/<id>.jpg                                         │ (data/raw/aic.dvc,
   processed/data-v1/manifest.json                                           │  data/processed/data-v1.dvc,
-  indexes/data-v1/images/                  image index                      │  indexes once pushed)
+  indexes/data-v1/images/                  image index                      │  data/indexes/data-v1/*.dvc)
   indexes/data-v1/text/                    saved text vectors               ┘
   chroma/                                  ChromaDB's storage (rebuilt from indexes/<v>/text/)
   raw/fixture/, processed/fixture/, indexes/fixture/   `make fixture` (never versioned)

@@ -7,7 +7,7 @@ What we chose and why, and what's still open. Settle an open item, then update t
 | Area | Decision | Why |
 | --- | --- | --- |
 | Data source | All public-domain AIC paintings with an image (1,874), pulled once and frozen as `data-v1` | Public domain images and CC-BY catalog text can be stored and shown; a frozen version makes results reproducible |
-| Data versioning | DVC in a container, remote `gs://polyhistor-215-project-data/dvc_store`, private bucket, access by IAM grant | Git tracks code and small pointer files; DVC tracks the data; no shared keys |
+| Data versioning | DVC in a container, remote `gs://polyhistor-215-project-data/dvc_store`, private bucket, access by IAM grant. Versions the raw pull, the catalog and images, and both indexes | Git tracks code and small pointer files; DVC tracks the data; no shared keys; a new machine downloads everything instead of rebuilding |
 | Default setup | `make pull-data`, then `make run`; the 50-painting fixture is a separate version (`fixture`) for quick tests and anyone without bucket access | Everyone works on the same data; the fixture can never be mistaken for `data-v1` |
 | Image model | OpenCLIP ViT-B-32, `laion2b_s34b_b79k`, weights pinned to a Hugging Face commit, baked into the image | Text and images in one vector space; pinning keeps index and queries identical |
 | Image index | FAISS `IndexFlatIP` on normalized vectors (exact cosine search) | 1,850 vectors: exact search takes milliseconds, no tuning needed |
@@ -18,14 +18,14 @@ What we chose and why, and what's still open. Settle an open item, then update t
 | API | FastAPI; catalog in memory; real search only (503 when an index isn't built) | Small catalog; no mock results to confuse a demo |
 | Images on the page | Served by the API from the dataset | AIC's image server refuses images embedded in other sites |
 | Web page | One static page behind nginx, which forwards `/api/*` to the API | No build step; works unchanged on a laptop or a VM |
+| Logs | One readable line per event (time, container, data version, event, message), each search traced step by step with a request id; `LOG_FORMAT=json` for a log system | People read the MS2 logs; a log system would read JSON |
 | Model weights | Baked into every image that uses them (index-text, index-images, api) at build time; containers run offline and load models at startup | Small pinned models (about 1 GB) that don't change: no download at runtime, no dependency on Hugging Face, fast first search |
 
 ## Open
 
 | Owner | Item |
 | --- | --- |
-| Andrew + Benedict (or Alex) | Push both indexes to DVC (`make rebuild`, then `make push-data`, then commit the `.dvc` files), so new machines download them instead of building |
-| Moksha | Deploy on the GCP VM (`make pull-data`, `make run`); grant the VM's service account read access to the bucket |
+| Moksha | Deployment (later milestone): run on a GCP VM with a dedicated service account attached for bucket access |
 | Benedict | A shared ChromaDB beyond each machine's own (e.g. one on the VM), and backups |
 | Team | Serving images from cloud storage instead of the API, at deployment |
 | Team | The agent layer for later milestones: an LLM that plans several searches and writes grounded explanations, using the search tools |

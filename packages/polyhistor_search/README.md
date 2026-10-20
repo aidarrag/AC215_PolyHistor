@@ -25,5 +25,5 @@ Text and image search work very similarly:
 
 ```bash
 make api      # the API on :8000 calls these tools
-make test     # tests/ (rrf_merge), inside the api container
+make test-api # tests/ (rrf_merge), inside the api container
 ```
