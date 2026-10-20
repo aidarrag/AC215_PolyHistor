@@ -1,3 +1,6 @@
+# Git for Windows rewrites "/repo/..." in docker -v arguments; this turns that off (no effect on macOS/Linux)
+export MSYS_NO_PATHCONV=1
+
 GIT_COMMIT := $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
 export GIT_COMMIT
 
