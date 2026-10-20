@@ -14,7 +14,8 @@ export GIT_COMMIT
 ## pipeline in order (steps whose output exists skip themselves) and starts the API (:8000) and web page (:3000).
 ## Needs the gcloud login once; without bucket access use make fixture.
 run: pull-data
-	docker compose up --build
+	@docker compose build --quiet
+	docker compose --ansi never up
 
 ## make api: just ChromaDB, the API and the web page, on the data already on this machine (no pull, no pipeline)
 api:
