@@ -40,6 +40,8 @@ Each step is its own container with a `Dockerfile` and a README; the Python ones
 | index-images | Embeds every image with CLIP into a FAISS index | [services/index_images](services/index_images/README.md) |
 | index-text | Chunks and embeds the catalog text into ChromaDB | [services/index_text](services/index_text/README.md) |
 | api | FastAPI: searches both indexes and merges the results | [services/api](services/api/README.md) |
+| mcp | The agents' tools over MCP: search, exact lookups, a painting in full (record, tags, image) | [services/mcp](services/mcp/README.md) |
+| agent | The lens sub-agents and the orchestrator: a brief in, a concept graph and an exhibit out | [services/agent](services/agent/README.md) |
 | frontend | The web page | [services/frontend](services/frontend/README.md) |
 | data-versioning | DVC: pushes and pulls versioned data to the bucket | [services/data_versioning](services/data_versioning/README.md) |
 | tag | LLM tags for every painting (Claude Haiku): object type, subjects, themes, mood, period, place, context. Run by Alex only (API credits); everyone else gets the tags with the data | [services/tag](services/tag/src/main.py) |
@@ -47,12 +49,12 @@ Each step is its own container with a `Dockerfile` and a README; the Python ones
 
 Code shared between containers (data formats, file paths, logging, the search tools, the CLIP model) is in [packages/](packages/README.md). How everything connects: [docs/architecture.md](docs/architecture.md).
 
-## Next: the agent layer
+## The agent layer
 
 MS2 built one search. The next step is the concept graph of [wireframe 1](docs/mockup.md): a brief explored through several lenses at once, with the reasons each painting belongs.
 
 ```
-brief ─► lens sub-agents, in parallel (social · political · historical · visual · …)
+brief ─► lens sub-agents, in parallel (visual · artist · historical · literary · …)
            each: brief → its own themes → several searches per theme → judges the results, re-queries if weak
            returns: themes, candidate paintings, and an explanation for each, with the evidence behind it
       ─► orchestrator: merges the candidate pools, builds the graph (themes ↔ paintings), picks the final 10
@@ -60,6 +62,7 @@ brief ─► lens sub-agents, in parallel (social · political · historical · 
 
 - **Sub-agents** take the brief, come up with themes in their lens (e.g. "Haussmann's boulevards", "Gaslight"), and search for each theme several times. Their tools: the existing text and image search, each painting's catalog description and LLM tags (themes, subjects, context, period, place), and a web-search tool for more context on a painting (Kyle). Every sub-agent returns the same format, so the orchestrator treats them alike and new lenses can be added.
 - **The orchestrator** takes their explanations and candidate pools, builds the graph and chooses the exhibit. How it does that is still open ([decisions](docs/decisions.md#open)).
+- **Built so far** (the skeleton): four lenses (visual, artist and artist relations, historical context, subjects and literary references), each a prompt file; the tools in an MCP server; the shared format in `polyhistor_schema`; a placeholder orchestrator. Try it with `make exhibit BRIEF="..."` (needs `ANTHROPIC_API_KEY`). Details: [services/agent](services/agent/README.md).
 - **Evidence:** each link between a painting and a theme records where its support comes from: the catalog text or tags (grounded), a web source, or only the image or the model's own knowledge (inferred). These become the solid and dashed lines in the wireframe.
 
 ## Data

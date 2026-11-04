@@ -1,0 +1,47 @@
+# agent
+
+The lens sub-agents and the orchestrator: a brief in, a concept graph and an exhibit out. Owner: Moksha (each lens prompt and the orchestrator have their own owners).
+
+## How it works
+
+```
+POST /exhibits {"brief": "The modern city, 1860-1930"}
+  └─ orchestrator: every lens at once
+       ├─ visual       ┐  each lens is Claude in a loop: think of themes → call tools (search, exact lookups,
+       ├─ artist       │  read paintings and look at their images) → judge → call submit_result
+       ├─ historical   │  tools come from the mcp service; answers are checked against the shared format
+       └─ literary     ┘
+  └─ merge all themes and links into one concept graph → pick the exhibit (PLACEHOLDER) → ExhibitResponse
+```
+
+- **The instructions are prompt files.** Each lens gets [`src/prompts/common.md`](src/prompts/common.md) (rules every lens follows: how to work, the evidence kinds, the output) followed by its own file: [`visual.md`](src/prompts/visual.md), [`artist.md`](src/prompts/artist.md), [`historical.md`](src/prompts/historical.md), [`literary.md`](src/prompts/literary.md). **A new lens is a new `.md` file**: no code changes.
+- **The loop** ([`src/lens.py`](src/lens.py)) uses the Anthropic Python SDK directly: Claude asks for tools, we run them (several at once if it asks for several) and send back the results, until it calls `submit_result`. A submission that doesn't match the format goes back to Claude with the errors. Links to a painting no tool ever returned (an invented `artwork_id`) are dropped. After 12 turns it must submit.
+- **The tools** ([`src/tools.py`](src/tools.py)) come from the [mcp service](../mcp/README.md); images reach Claude as images, so it can look at the paintings.
+- **The output** is the shared format in [`polyhistor_schema`](../../packages/polyhistor_schema/src/polyhistor_schema/models.py): `LensResult` per lens (themes, and `PaintingLink`s with an explanation and evidence of a kind: catalog, tags, web, image, knowledge), merged into a `ConceptGraph`, returned as an `ExhibitResponse`.
+- **The orchestrator** ([`src/orchestrator.py`](src/orchestrator.py)) runs the lenses in parallel (a failed lens is reported, not fatal) and merges them. **How it picks the exhibit is an open decision**: today it's a placeholder score (link strengths plus a bonus for paintings several lenses found).
+
+| | |
+| --- | --- |
+| Reads | the mcp service (`MCP_URL`), Claude (`ANTHROPIC_API_KEY`) |
+| Serves | port 8000: `localhost:8002`, or `localhost:3000/agent/...` through nginx |
+| Settings | `ANTHROPIC_API_KEY`, `AGENT_MODEL` (default `claude-sonnet-5-5`), `AGENT_WEB_SEARCH` (Anthropic's web search, off by default), `MCP_URL` |
+| Errors | 422 unknown lens · 503 no API key · 502 every lens failed |
+
+| Endpoint | |
+| --- | --- |
+| `POST /exhibits` | `{"brief", "lenses": [...] (all by default), "exhibit_size": 10, "filters": {"date_from", "date_to"}}` → `ExhibitResponse` |
+| `GET /lenses` | the lenses available |
+| `GET /health` | model, lenses, tools address |
+
+## Run it
+
+Needs `ANTHROPIC_API_KEY` in `.env`. Each brief costs real API credits (roughly a few cents to $0.50 with Sonnet).
+
+```bash
+make exhibit BRIEF="The modern city, 1860-1930"                 # every lens; saves examples/exhibits/<date>-<brief>.json
+make exhibit BRIEF="Rain in the city" LENSES=visual SIZE=5      # one lens: cheaper while working on its prompt
+make api                                                        # or the whole app: http://localhost:8002/docs
+make test-agent                                                 # tests, with a fake Claude and fake tools: no cost
+```
+
+**Working on a lens:** edit its prompt file, then `make exhibit LENSES=<lens>` and read the result's themes, links and evidence. The log shows every tool call the lens made, turn by turn.

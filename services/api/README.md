@@ -17,9 +17,9 @@ FastAPI service that answers searches. Owner: Moksha.
 
 | | |
 | --- | --- |
-| Reads | the catalog and images in `data/processed/<v>/`, the image index in `data/indexes/<v>/images/`, the ChromaDB collection `artworks-<v>` |
+| Reads | the catalog and images in `data/processed/<v>/`, the LLM tags in `data/tags/<TAGS_VERSION>/`, the image index in `data/indexes/<v>/images/`, the ChromaDB collection `artworks-<v>` |
 | Serves | port 8000 (`localhost:8000`); the web page reaches it through nginx at `/api/*` |
-| Settings | `DATA_VERSION`, `CHROMA_HOST`, `CHROMA_PORT`, `LOG_FORMAT` |
+| Settings | `DATA_VERSION`, `TAGS_VERSION`, `CHROMA_HOST`, `CHROMA_PORT`, `LOG_FORMAT` |
 | Errors | 422 invalid request · 404 unknown painting or image · 503 an index isn't built for `DATA_VERSION` |
 
 ## Endpoints
@@ -27,7 +27,10 @@ FastAPI service that answers searches. Owner: Moksha.
 | Endpoint | |
 | --- | --- |
 | `POST /search` | `{"query", "mode": "text" \| "image" \| "combined", "top_k": 1-50, "filters": {"date_from", "date_to"}}` → list of `SearchResult` (503 if an index isn't built) |
+| `GET /artworks?artist=&title=&style=&tag=&date_from=&date_to=&limit=` | exact lookups (case-insensitive, part of a word is enough; `tag` matches the LLM tags and AIC subject terms) → list of `ArtworkWithTags`. Used by the agents' `find_paintings` tool |
 | `GET /artworks/{id}` | one `Artwork` (404 if unknown) |
+| `GET /artworks/{id}/tags` | its LLM tags (404 if it has none) |
+| `GET /artworks/{id}/similar?top_k=` | paintings that look like it (CLIP image vectors) → list of `SearchResult` |
 | `GET /images/<id>.jpg` | the dataset's image files |
 | `GET /health` | data version, models, git commit, catalog size |
 

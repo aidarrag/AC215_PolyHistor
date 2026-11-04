@@ -34,12 +34,14 @@ Each container's own README has the details: what it reads and writes, when it s
 | index-text | Chunks → bge vectors → ChromaDB, also saved as files | [services/index_text](../services/index_text/README.md) |
 | chromadb | The vector database server (`chromadb/chroma:0.5.23`); index-text and the API talk to it over HTTP | — |
 | api | FastAPI: search, catalog records, images, health | [services/api](../services/api/README.md) |
-| frontend | The web page; nginx forwards `/api/*` to the API | [services/frontend](../services/frontend/README.md) |
+| mcp | The agents' tools over MCP (streamable HTTP, `/mcp`); each tool calls the API | [services/mcp](../services/mcp/README.md) |
+| agent | The lens sub-agents and the orchestrator (`POST /exhibits`); calls Claude and the mcp tools | [services/agent](../services/agent/README.md) |
+| frontend | The web page; nginx forwards `/api/*` to the API and `/agent/*` to the agents | [services/frontend](../services/frontend/README.md) |
 | data-versioning | DVC push and pull to the bucket; not part of `make run` | [services/data_versioning](../services/data_versioning/README.md) |
 
 How they map to the course's [project template](https://github.com/dlops-io/project-setup-template/tree/milestone2): `ingest` is the data-collector; `preprocess`, `index-images` and `index-text` are the data-processor, split by step and by modality; `api` is the api-service; `frontend` is the frontend-app. The template's other services (MCP, model training and serving, workflows, deployment) belong to later milestones.
 
-**Next: the agent layer.** Lens sub-agents (social, political, historical, visual, …) each turn a brief into themes and search several times per theme with `polyhistor_search`; an orchestrator merges their candidate pools and explanations into the concept graph and picks the final 10. The plan is in the [README](../README.md#next-the-agent-layer); the orchestrator's workflow is an [open decision](decisions.md#open).
+**The agent layer.** `agent ─► mcp ─► api`: lens sub-agents (visual, artist, historical, literary) each turn a brief into themes and search several times per theme through the mcp tools, which call the API; an orchestrator merges their candidate pools and explanations into the concept graph and picks the final 10. The plan is in the [README](../README.md#the-agent-layer); the orchestrator's workflow is an [open decision](decisions.md#open).
 
 ## How search works
 

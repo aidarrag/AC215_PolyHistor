@@ -103,3 +103,108 @@ class Versions(BaseModel):
     clip_model: str
     text_embedding_model: str
     git_commit: str
+
+
+# ---------------------------------------------------------------------------- tags (Alex's tag service)
+class PaintingTags(BaseModel):
+    """One painting's LLM tags, one line of data/tags/<prompt version>/<source>-<version>.jsonl (services/tag)."""
+
+    model_config = {"extra": "ignore"}
+
+    artwork_id: str
+    object_type: str | None = None
+    subjects: list[str] = Field(default_factory=list)
+    themes: list[str] = Field(default_factory=list)
+    mood: str | None = None
+    period: str | None = None
+    place: str | None = None
+    context: list[str] = Field(default_factory=list)
+    basis: str = Field(default="metadata", description='"image+metadata" if the tagger saw the image')
+    model: str | None = None
+    prompt_version: str | None = None
+
+
+class ArtworkWithTags(Artwork):
+    """An Artwork plus its tags, if it has any: what the exact-lookup endpoint returns."""
+
+    tags: PaintingTags | None = None
+
+
+# ---------------------------------------------------------------------------- the agent layer
+# Lens sub-agents each return a LensResult; the orchestrator merges them into a ConceptGraph and an exhibit.
+# Lenses are named by their prompt files (services/agent/src/prompts/<lens>.md), so a new lens is a new file.
+
+EvidenceKind = Literal["catalog", "tags", "web", "image", "knowledge"]
+
+
+class Evidence(BaseModel):
+    """Why a painting belongs to a theme, and where that comes from."""
+
+    kind: EvidenceKind = Field(description="catalog: the catalog description · tags: the painting's LLM tags · "
+                                           "web: a web source · image: what the agent saw in the image · "
+                                           "knowledge: the model's own art-historical knowledge")
+    detail: str = Field(description="The quote, the tags, or the observation")
+    source_url: str | None = None
+
+
+class Theme(BaseModel):
+    """A node on the concept graph's ring: one idea a lens found in the brief."""
+
+    theme_id: str = Field(description='"<lens>:<slug>", e.g. "historical:haussmanns-boulevards"')
+    lens: str
+    name: str
+    description: str
+    queries: list[str] = Field(default_factory=list, description="The searches the agent ran for it")
+
+
+class PaintingLink(BaseModel):
+    """An edge of the concept graph: a painting and a theme, with the reason and its evidence."""
+
+    artwork_id: str
+    theme_id: str
+    strength: float = Field(ge=0, le=1, description="How strongly the painting expresses the theme")
+    explanation: str
+    evidence: list[Evidence] = Field(min_length=1)
+
+    @property
+    def support(self) -> Literal["grounded", "web", "inferred"]:
+        """grounded: the catalog text or tags say so · web: a web source does · inferred: only the image or the
+        model's knowledge (the dashed lines in the wireframe)."""
+        kinds = {e.kind for e in self.evidence}
+        return "grounded" if kinds & {"catalog", "tags"} else "web" if "web" in kinds else "inferred"
+
+
+class LensResult(BaseModel):
+    """What every lens sub-agent returns: its themes, the paintings it links to them, and a short summary."""
+
+    lens: str
+    summary: str
+    themes: list[Theme]
+    links: list[PaintingLink]
+
+
+class ExhibitRequest(BaseModel):
+    """Body of POST /exhibits (the agent service)."""
+
+    brief: str = Field(min_length=1)
+    lenses: list[str] | None = Field(default=None, description="Which lenses to run; all of them by default")
+    exhibit_size: int = Field(default=10, ge=1, le=30)
+    filters: SearchFilters = Field(default_factory=SearchFilters)
+
+
+class ConceptGraph(BaseModel):
+    """Themes, the candidate pool, and every link between them: what the concept graph draws."""
+
+    themes: list[Theme]
+    artwork_ids: list[str] = Field(description="The candidate pool")
+    links: list[PaintingLink]
+
+
+class ExhibitResponse(BaseModel):
+    """What POST /exhibits returns."""
+
+    brief: str
+    exhibit: list[str] = Field(description="The chosen paintings, in order")
+    graph: ConceptGraph
+    lens_summaries: dict[str, str]
+    failed_lenses: dict[str, str] = Field(default_factory=dict, description="Lenses that failed, with the reason")

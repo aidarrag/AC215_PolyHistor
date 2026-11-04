@@ -1,13 +1,16 @@
 """PolyHistor API: Kyle's search tools over HTTP. Owner: Moksha.
 
 Endpoints
-  GET  /health              status, data and model versions, catalog size
-  GET  /artworks/{id}       one full Artwork record
-  POST /search              SearchRequest -> list[SearchResult]
-  GET  /images/<id>.jpg     the painting images from the dataset (an Artwork's image_local_path, under /)
+  GET  /health                  status, data and model versions, catalog size
+  GET  /artworks?artist=&...    exact lookups by artist, title, style, tag and years -> list[ArtworkWithTags]
+  GET  /artworks/{id}           one full Artwork record
+  GET  /artworks/{id}/tags      its LLM tags (404 if it has none)
+  GET  /artworks/{id}/similar   paintings that look like it (CLIP) -> list[SearchResult]
+  POST /search                  SearchRequest -> list[SearchResult]
+  GET  /images/<id>.jpg         the painting images from the dataset (an Artwork's image_local_path, under /)
 
-Reads DATA_VERSION's catalog at startup and searches its two indexes, so both must be built (make run) or pulled
-(make pull-data) first. Interactive docs: http://localhost:8000/docs
+Reads DATA_VERSION's catalog and its tags (data/tags/<TAGS_VERSION>/) at startup and searches its two indexes, so
+both must be built (make run) or pulled (make pull-data) first. Interactive docs: http://localhost:8000/docs
 """
 
 # macOS: CLIP (torch) and FAISS each bundle an OpenMP runtime, and two in one process crash. This restarts the process
@@ -16,14 +19,16 @@ from polyhistor_clip import use_one_openmp_on_macos
 
 use_one_openmp_on_macos()
 
+import json
 import time
 import uuid
 
 import pandas as pd
-from fastapi import Body, FastAPI, HTTPException, Request
+from fastapi import Body, FastAPI, HTTPException, Query, Request
 from fastapi.staticfiles import StaticFiles
 
-from polyhistor_schema import Artwork, Candidate, SearchRequest, SearchResult, Versions, paths
+from polyhistor_schema import (Artwork, ArtworkWithTags, Candidate, PaintingTags, SearchFilters, SearchRequest,
+                               SearchResult, Versions, paths)
 from polyhistor_schema.logging import duration, log, versions
 from polyhistor_search import search_combined, search_images, search_text
 from polyhistor_search.images import warm_up as warm_up_images
@@ -40,9 +45,23 @@ def load_catalog() -> dict[str, Artwork]:
     return {a.artwork_id: a for a in (Artwork.from_row(r) for r in df.to_dict(orient="records"))}
 
 
+def load_tags() -> dict[str, PaintingTags]:
+    """Every catalog painting's tags from data/tags/<TAGS_VERSION>/*.jsonl; empty (not an error) if there are none."""
+    tags = {}
+    for path in sorted(paths.tags_dir().glob("*.jsonl")):
+        for line in path.read_text().splitlines():
+            row = json.loads(line)
+            if row.get("artwork_id") in CATALOG:
+                tags[row["artwork_id"]] = PaintingTags(**row)
+    return tags
+
+
 _started = time.time()
 CATALOG = load_catalog()
 log("api", "START", f"catalog: {len(CATALOG):,} paintings from {paths.show(paths.catalog_path())}")
+TAGS = load_tags()
+log("api", "START", f"tags: {len(TAGS):,} of {len(CATALOG):,} paintings from {paths.show(paths.tags_dir())}",
+    level="info" if TAGS else "warning")
 
 # Load both models and indexes now (weights are baked into the image), so the first search doesn't wait. If an index
 # isn't built or ChromaDB isn't answering yet, log it and carry on: the first search retries, and answers 503 if the
@@ -70,11 +89,73 @@ def health() -> dict:
     }
 
 
+def _tag_terms(a: Artwork) -> list[str]:
+    """Everything a tag lookup matches: the painting's tags plus the catalog's own subject terms and style."""
+    t = TAGS.get(a.artwork_id)
+    terms = [*a.subjects, a.style or ""]
+    if t:
+        terms += [*t.subjects, *t.themes, *t.context, t.place or "", t.period or "", t.mood or "", t.object_type or ""]
+    return [s.lower() for s in terms if s]
+
+
+@app.get("/artworks", response_model=list[ArtworkWithTags])
+def find_artworks(artist: str | None = None, title: str | None = None, style: str | None = None,
+                  tag: str | None = None, date_from: int | None = None, date_to: int | None = None,
+                  limit: int = Query(default=20, ge=1, le=100)) -> list[ArtworkWithTags]:
+    """Exact lookups, for when you know what you want: every filter given must match (case-insensitive, part of the
+    word is enough). `tag` matches the painting's LLM tags (subjects, themes, context, place, period, mood) and the
+    catalog's subject terms. Years filter on the start year, like search."""
+    if not any([artist, title, style, tag, date_from is not None, date_to is not None]):
+        raise HTTPException(status_code=422, detail="give at least one of artist, title, style, tag, date_from, date_to")
+    filters = SearchFilters(date_from=date_from, date_to=date_to)
+    out = []
+    for a in CATALOG.values():
+        if artist and artist.lower() not in (a.artist or "").lower():
+            continue
+        if title and title.lower() not in a.title.lower():
+            continue
+        if style and style.lower() not in (a.style or "").lower():
+            continue
+        if tag and not any(tag.lower() in term for term in _tag_terms(a)):
+            continue
+        if (filters.date_from is not None or filters.date_to is not None) and (
+                a.date_start is None or (filters.date_from is not None and a.date_start < filters.date_from)
+                or (filters.date_to is not None and a.date_start > filters.date_to)):
+            continue
+        out.append(ArtworkWithTags(**a.model_dump(), tags=TAGS.get(a.artwork_id)))
+        if len(out) == limit:
+            break
+    log("api", "FIND", f"artist={artist} title={title} style={style} tag={tag} years={date_from}–{date_to} "
+        f"-> {len(out)} paintings")
+    return out
+
+
 @app.get("/artworks/{artwork_id}", response_model=Artwork)
 def get_artwork(artwork_id: str) -> Artwork:
     if artwork_id not in CATALOG:
         raise HTTPException(status_code=404, detail=f"{artwork_id} is not in the catalog")
     return CATALOG[artwork_id]
+
+
+@app.get("/artworks/{artwork_id}/tags", response_model=PaintingTags)
+def get_tags(artwork_id: str) -> PaintingTags:
+    if artwork_id not in TAGS:
+        raise HTTPException(status_code=404, detail=f"{artwork_id} has no tags in {paths.show(paths.tags_dir())}")
+    return TAGS[artwork_id]
+
+
+@app.get("/artworks/{artwork_id}/similar", response_model=list[SearchResult])
+def similar_artworks(artwork_id: str, top_k: int = Query(default=10, ge=1, le=50)) -> list[SearchResult]:
+    """Paintings that look like this one: its CLIP image vector against every other painting's."""
+    if artwork_id not in CATALOG:
+        raise HTTPException(status_code=404, detail=f"{artwork_id} is not in the catalog")
+    try:
+        results = search_images(artwork_id=artwork_id, top_k=top_k)
+    except RuntimeError as err:  # no image index built for DATA_VERSION
+        raise HTTPException(status_code=503, detail=str(err))
+    except ValueError as err:  # the painting has no image vector
+        raise HTTPException(status_code=404, detail=str(err))
+    return [SearchResult(**c.model_dump(), artwork=CATALOG[c.artwork_id]) for c in results if c.artwork_id in CATALOG]
 
 
 # What /docs pre-fills under "Try it out". Without these, Swagger invents "date_from": 0, "date_to": 0 (only paintings

@@ -1,0 +1,172 @@
+"""Agent: the lens loop, the shared format, and the orchestrator, with a fake Claude and fake tools.
+Run with `make test-agent` (inside the agent container). No API key, no MCP server, no cost."""
+
+import asyncio
+import json
+from contextlib import asynccontextmanager
+from types import SimpleNamespace
+
+import pytest
+
+from polyhistor_schema import ExhibitRequest
+from src import lens as lens_module
+from src.lens import available_lenses, run_lens, system_prompt
+from src.orchestrator import build_exhibit
+
+REQ = ExhibitRequest(brief="The modern city, 1860-1930", exhibit_size=2)
+
+
+def tool_use(name, args, id="t1"):
+    return SimpleNamespace(type="tool_use", name=name, input=args, id=id)
+
+
+def reply(*blocks, stop="tool_use"):
+    return SimpleNamespace(content=list(blocks), stop_reason=stop,
+                           usage=SimpleNamespace(input_tokens=100, output_tokens=20))
+
+
+def submission(links, themes=("Haussmann's boulevards",)):
+    return {"summary": "Paris rebuilt.",
+            "themes": [{"name": t, "description": "The new streets."} for t in themes],
+            "links": [{"artwork_id": a, "theme": themes[0], "strength": s, "explanation": "A boulevard.",
+                       "evidence": [{"kind": "image", "detail": "a wide wet street"}]} for a, s in links]}
+
+
+class FakeClaude:
+    """Replies with the scripted responses in order, and records every request."""
+
+    def __init__(self, *replies):
+        self.replies = list(replies)
+        self.requests = []
+        self.messages = SimpleNamespace(create=self.create)
+
+    async def create(self, **request):
+        self.requests.append({**request, "messages": list(request["messages"])})   # as it was when sent
+        return self.replies.pop(0)
+
+
+class FakeTools:
+    def __init__(self, found=("aic:1", "aic:2")):
+        self.found = found
+        self.calls = []
+
+    def definitions(self):
+        return [{"name": "search_paintings", "description": "search", "input_schema": {"type": "object"}}]
+
+    async def call(self, name, args):
+        self.calls.append((name, args))
+        return [{"type": "text", "text": json.dumps([{"artwork_id": a, "title": "x"} for a in self.found])}], False
+
+
+def run(coro):
+    return asyncio.run(coro)
+
+
+def test_every_prompt_file_is_a_lens_and_placeholders_are_filled():
+    assert available_lenses() == ["artist", "historical", "literary", "visual"]
+    for lens in available_lenses():
+        text = system_prompt(lens, REQ)
+        assert "{{" not in text and f"**{lens}**" in text
+
+
+def test_lens_searches_then_submits_and_invented_paintings_are_dropped():
+    claude = FakeClaude(
+        reply(tool_use("search_paintings", {"query": "wide boulevards"})),
+        reply(tool_use("submit_result", submission([("aic:1", 0.9), ("aic:999", 0.8)]), id="t2")),
+    )
+    tools = FakeTools()
+    result = run(run_lens("historical", REQ, tools, client=claude, model="fake"))
+    assert tools.calls == [("search_paintings", {"query": "wide boulevards"})]
+    assert [t.theme_id for t in result.themes] == ["historical:haussmann-s-boulevards"]
+    assert [l.artwork_id for l in result.links] == ["aic:1"]          # aic:999 was never returned by a tool
+    tool_names = [t["name"] for t in claude.requests[0]["tools"]]
+    assert tool_names == ["search_paintings", "submit_result"]
+
+
+def test_an_invalid_submission_goes_back_with_the_errors():
+    bad = submission([("aic:1", 1.7)])                                    # strength must be 0 to 1
+    claude = FakeClaude(
+        reply(tool_use("search_paintings", {"query": "q"})),
+        reply(tool_use("submit_result", bad, id="t2")),
+        reply(tool_use("submit_result", submission([("aic:1", 0.7)]), id="t3")),
+    )
+    result = run(run_lens("visual", REQ, FakeTools(), client=claude, model="fake"))
+    feedback = claude.requests[2]["messages"][-1]["content"][0]
+    assert feedback["is_error"] and "strength" in feedback["content"]
+    assert result.links[0].strength == 0.7
+
+
+def test_the_last_turns_force_a_submission():
+    claude = FakeClaude(*[reply(tool_use("search_paintings", {"query": "q"}, id=f"t{i}")) for i in range(2)],
+                        reply(tool_use("submit_result", submission([("aic:1", 0.5)]), id="s")))
+    run(run_lens("visual", REQ, FakeTools(), client=claude, model="fake", max_turns=3))
+    assert "tool_choice" not in claude.requests[0]
+    assert claude.requests[1]["tool_choice"] == claude.requests[2]["tool_choice"] == {"type": "tool", "name": "submit_result"}
+
+
+def test_orchestrator_runs_lenses_reports_failures_and_prefers_agreement():
+    scripts = {   # each lens's fake Claude: one search, then a submission
+        "artist": [reply(tool_use("search_paintings", {"query": "a"})),
+                   reply(tool_use("submit_result", submission([("aic:1", 0.6), ("aic:2", 0.9)], ("Caillebotte",)), id="s"))],
+        "historical": [reply(tool_use("search_paintings", {"query": "h"})),
+                       reply(tool_use("submit_result", submission([("aic:1", 0.6)]), id="s"))],
+    }
+
+    class PerLensClaude:   # routes each request to its lens's script by the lens name in the system prompt
+        def __init__(self):
+            self.messages = SimpleNamespace(create=self.create)
+
+        async def create(self, **request):
+            lens = next(l for l in scripts if f"**{l}**" in request["system"])
+            return scripts[lens].pop(0)
+
+    @asynccontextmanager
+    async def connect():
+        yield FakeTools()
+
+    req = ExhibitRequest(brief="The modern city", lenses=["artist", "historical", "visual"], exhibit_size=1)
+    out = run(build_exhibit(req, connect=connect, client=PerLensClaude()))
+    assert set(out.lens_summaries) == {"artist", "historical"}
+    assert "visual" in out.failed_lenses                       # its fake Claude had no script: the lens failed alone
+    assert out.exhibit == ["aic:1"]                            # 0.6 + 0.6 + bonus for two lenses beats 0.9
+    assert {t.lens for t in out.graph.themes} == {"artist", "historical"}
+
+
+def test_mcp_tools_become_claude_tools_and_images_stay_images():
+    from mcp.server.fastmcp import FastMCP, Image
+    from mcp.shared.memory import create_connected_server_and_client_session
+
+    from src.tools import McpTools
+
+    server = FastMCP("test")
+
+    @server.tool(structured_output=False)
+    def get_painting(artwork_id: str) -> list:
+        """Read one painting."""
+        return [json.dumps({"artwork_id": artwork_id}), Image(data=b"\xff\xd8jpeg", format="jpeg")]
+
+    async def go():
+        async with create_connected_server_and_client_session(server._mcp_server) as session:
+            tools = McpTools(session, (await session.list_tools()).tools)
+            return tools.definitions(), await tools.call("get_painting", {"artwork_id": "aic:1"})
+    definitions, (content, failed) = run(go())
+    assert definitions[0]["name"] == "get_painting" and "artwork_id" in definitions[0]["input_schema"]["properties"]
+    assert not failed and content[0] == {"type": "text", "text": '{"artwork_id": "aic:1"}'}
+    assert content[1]["type"] == "image" and content[1]["source"]["media_type"] == "image/jpeg"
+
+
+def test_unknown_lens_is_refused():
+    with pytest.raises(ValueError, match="unknown lens"):
+        run(build_exhibit(ExhibitRequest(brief="x", lenses=["astrology"]), connect=None, client=None))
+
+
+def test_exhibits_endpoint_without_api_key_answers_503(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setattr(lens_module.llm, "_client", None)
+    from src.main import app
+    c = TestClient(app)
+    assert c.get("/lenses").json() == available_lenses()
+    response = c.post("/exhibits", json={"brief": "The modern city"})
+    assert response.status_code == 503 and "ANTHROPIC_API_KEY" in response.json()["detail"]

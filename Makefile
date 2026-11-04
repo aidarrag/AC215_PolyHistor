@@ -5,21 +5,24 @@ GIT_COMMIT := $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
 export GIT_COMMIT
 
 .PHONY: run api down pull-data push-data data-status pipeline rebuild fixture rag-example logs test clean lock \
-	test-ingest test-preprocess test-index-images test-index-text test-api tag tag-batch tag-eval eda viewer
+	test-ingest test-preprocess test-index-images test-index-text test-api test-mcp test-agent tag tag-batch tag-eval eda viewer \
+	exhibit
 
 # ---- Run the app ---------------------------------------------------------------------------------------------
 
 ## make run: one command from a fresh clone. First makes data/ match the DVC pointers committed in git (make pull-data:
 ## downloads what's missing, restores anything edited, does nothing if it already matches), then runs the whole
-## pipeline in order (steps whose output exists skip themselves) and starts the API (:8000) and web page (:3000).
+## pipeline in order (steps whose output exists skip themselves) and starts the API (:8000), the agents' tools
+## (mcp, :8003), the agents (:8002) and the web page (:3000).
 ## Needs the gcloud login once; without bucket access use make fixture.
 run: pull-data
 	@docker compose build --quiet
 	docker compose --ansi never up
 
-## make api: just ChromaDB, the API and the web page, on the data already on this machine (no pull, no pipeline)
+## make api: just ChromaDB, the API, the agents' tools, the agents and the web page, on the data already on this
+## machine (no pull, no pipeline)
 api:
-	docker compose up --build --no-deps chromadb api frontend
+	docker compose up --build --no-deps chromadb api mcp agent frontend
 
 down:
 	docker compose down
@@ -124,6 +127,21 @@ logs:
 	   done; } > reports/ms2/logs/$(LOG)
 	@echo "saved reports/ms2/logs/$(LOG)"
 
+# ---- The agents ------------------------------------------------------------------------------------------------
+
+## make exhibit BRIEF="The modern city, 1860-1930" [LENSES=visual,artist] [SIZE=10]: run every lens on one brief and
+## save the whole result (themes, candidates, links with evidence, the exhibit) to examples/exhibits/. Starts ChromaDB,
+## the API and the tools if they aren't running (on the data already on this machine). Needs ANTHROPIC_API_KEY in .env;
+## costs real API credits (roughly a few cents to $0.50 per brief).
+LENSES ?=
+SIZE ?= 10
+exhibit:
+	@docker compose build --quiet api mcp agent
+	@docker compose up -d --no-deps chromadb api mcp
+	@echo "waiting for the API to load its models and indexes..."; \
+	  until docker compose exec -T api python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')" 2>/dev/null; do sleep 2; done
+	docker compose run --rm --no-deps agent uv run --frozen --no-sync python -m src.cli "$(BRIEF)" --lenses "$(LENSES)" --size $(SIZE)
+
 # ---- Tests ---------------------------------------------------------------------------------------------------
 
 ## make test: every service's tests, each inside its own container. make test-<service> runs one (e.g. make test-api).
@@ -131,7 +149,7 @@ logs:
 ## stay as they are. They never touch data/.
 PYTEST = uv run --frozen --no-sync --with "pytest>=8,<9" python -m pytest -v --no-header -p no:cacheprovider
 TEST_RUN = docker compose run --rm --no-deps
-test: test-ingest test-preprocess test-index-images test-index-text test-api
+test: test-ingest test-preprocess test-index-images test-index-text test-api test-mcp test-agent
 
 test-ingest:
 	@docker compose build --quiet ingest
@@ -161,6 +179,16 @@ test-api:
 	  -v ./packages/polyhistor_search/tests:/repo/packages/polyhistor_search/tests \
 	  api $(PYTEST) tests ../../packages/polyhistor_schema/tests ../../packages/polyhistor_search/tests
 
+test-mcp:
+	@docker compose build --quiet mcp
+	@echo; echo "=== mcp ==="
+	@$(TEST_RUN) -v ./services/mcp/tests:/repo/services/mcp/tests mcp $(PYTEST) tests
+
+test-agent:
+	@docker compose build --quiet agent
+	@echo; echo "=== agent ==="
+	@$(TEST_RUN) -e ANTHROPIC_API_KEY= -v ./services/agent/tests:/repo/services/agent/tests agent $(PYTEST) tests
+
 # ---- Housekeeping ------------------------------------------------------------------------------------------------
 
 ## make clean: stop everything and delete generated data (keeps the git-tracked .dvc pointer files)
@@ -170,4 +198,4 @@ clean:
 
 ## make lock: refresh every service's uv.lock after editing its pyproject.toml
 lock:
-	@for s in ingest preprocess index_images index_text api data_versioning; do echo "== $$s"; (cd services/$$s && uv lock); done
+	@for s in ingest preprocess index_images index_text api mcp agent data_versioning tag; do echo "== $$s"; (cd services/$$s && uv lock); done
