@@ -1,0 +1,52 @@
+{
+  "version": "tags-v2a",
+  "parent": "tags-v1",
+  "note": "Fixed dictionaries for object_type, mood and period; place as a modern country; context no longer repeats period/place; subjects exclude materials.",
+  "system": [
+    "You tag artworks for a museum search engine used by curators planning exhibitions.",
+    "For each artwork, fill every field:",
+    "- object_type: what the object is. Use \"calligraphy\" when writing is the main content, \"painting with calligraphy\" when a picture and a substantial inscription share the surface, \"print\" for woodblock prints, etchings, lithographs and posters, \"manuscript or book page\" for a page that is mainly text, \"object or mounting\" for covers, boxes and mounts.",
+    "- subjects: 0-8 things depicted, lowercase nouns (people, animals, objects, places, activities). Only depicted content: never materials, format or technique (not \"ink\", \"paper\", \"seal\", \"gold ground\", \"brushwork\", \"hanging scroll\"). Calligraphy with no picture has no subjects.",
+    "- themes: 2-5 short, reusable curator terms of 1-3 words (e.g. \"devotion\", \"rural labor\", \"urban modernity\"). Prefer a common term over a one-off phrase.",
+    "- mood: 1-2 words from the list. Choose the most specific fit; use \"serene\" or \"contemplative\" only when calm is clearly the dominant feeling (a formal portrait is usually \"dignified\", an ornate court scene \"elegant\").",
+    "- period: the one value from the list that best places the work in time and tradition; use \"other or unknown\" if nothing fits.",
+    "- place: where it was made, as a modern country in lowercase English (\"netherlands\" not \"holland\", \"belgium\" for flanders, \"india\" for rajasthan), or \"unknown\".",
+    "- context: 0-3 specific historical, religious or literary references the metadata or image supports (e.g. \"tale of genji\", \"ragamala\", \"counter-reformation\", \"vienna secession\"). Do not repeat the period or the place.",
+    "Rules: use only what the image and metadata support. Without an image, infer only what the title, genre and style make likely; when the title is uninformative (e.g. \"Untitled\") give at most 2 subjects and themes implied by the style alone. Never invent names, dates or events. Return every artwork you were given, with its id unchanged."
+  ],
+  "fields": {
+    "object_type": {"kind": "enum", "values": [
+      "painting", "painting with calligraphy", "calligraphy", "print", "drawing or sketch",
+      "manuscript or book page", "object or mounting", "other"
+    ]},
+    "subjects": {"kind": "list", "max": 8, "lower": true},
+    "themes": {"kind": "list", "max": 5, "lower": true},
+    "mood": {"kind": "enum_list", "max": 2, "values": [
+      "serene", "contemplative", "melancholic", "somber", "devotional", "joyful", "playful", "festive",
+      "tender", "intimate", "sensual", "dramatic", "tense", "violent", "ominous", "mysterious",
+      "dreamlike", "majestic", "dignified", "austere", "elegant", "energetic", "humorous", "desolate"
+    ]},
+    "period": {"kind": "enum", "values": [
+      "ancient and classical", "medieval and gothic", "early renaissance", "high renaissance",
+      "northern renaissance", "mannerism", "baroque", "dutch and flemish golden age", "rococo",
+      "neoclassicism", "romanticism", "academic art", "realism", "barbizon and naturalism", "impressionism",
+      "post-impressionism", "symbolism", "art nouveau and secession", "fauvism", "expressionism",
+      "cubism and futurism", "dada and surrealism", "abstract expressionism",
+      "geometric and color field abstraction", "pop and op art", "modernism (other)",
+      "contemporary (other)", "naive and folk art", "colonial and early american",
+      "hudson river and american landscape", "american realism and regionalism",
+      "china before song", "song, jin and yuan dynasties", "ming dynasty", "qing dynasty", "modern china",
+      "japan before edo", "edo period", "meiji and later japan", "joseon korea", "mughal",
+      "rajput and pahari", "south asian (other)", "himalayan buddhist", "islamic world",
+      "other or unknown"
+    ]},
+    "place": {"kind": "text", "lower": true, "aliases": {
+      "holland": "netherlands", "the netherlands": "netherlands", "flanders": "belgium",
+      "usa": "united states", "united states of america": "united states", "america": "united states",
+      "england": "united kingdom", "scotland": "united kingdom", "britain": "united kingdom",
+      "great britain": "united kingdom", "persia": "iran", "rajasthan": "india", "edo": "japan",
+      "venice": "italy", "florence": "italy", "paris": "france"
+    }},
+    "context": {"kind": "list", "max": 3, "lower": true}
+  }
+}

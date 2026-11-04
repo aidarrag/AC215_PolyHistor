@@ -5,7 +5,7 @@ GIT_COMMIT := $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
 export GIT_COMMIT
 
 .PHONY: run api down pull-data push-data data-status pipeline rebuild fixture rag-example logs test clean lock \
-	test-ingest test-preprocess test-index-images test-index-text test-api
+	test-ingest test-preprocess test-index-images test-index-text test-api tag tag-batch tag-eval eda viewer
 
 # ---- Run the app ---------------------------------------------------------------------------------------------
 
@@ -59,6 +59,43 @@ rebuild:
 ## For quick tests, or without bucket access. Downloads its 50 images on the first run.
 fixture:
 	DATA_VERSION=fixture INGEST_MODE=fixture DOWNLOAD_IMAGES=1 docker compose up --build
+
+# ---- LLM tags, EDA and the viewer (Alex) -----------------------------------------------------------------------
+
+## Tagging costs API credits and is run by Alex only; teammates get the tags with make pull-data.
+## make tag SOURCE=aic|wikiart [PROMPT=tags-v2c] [ARGS="--limit 200"]: Claude Haiku tags into data/tags/<prompt>/.
+## Needs ANTHROPIC_API_KEY in .env. PROMPT is a file in services/tag/prompts/
+SOURCE ?= aic
+PROMPT ?= tags-v2c
+tag:
+	docker compose run --rm --build tag --source $(SOURCE) --prompt $(PROMPT) $(ARGS)
+
+## make tag-batch SOURCE=aic|wikiart PROMPT=tags-v2c: the same through the Message Batches API (half price, results
+## within 24 h). Run it again to check on the batches and collect the results; once collected, again resubmits
+## anything still untagged. ARGS=--wait keeps checking every minute instead.
+tag-batch:
+	docker compose run --rm --build tag --source $(SOURCE) --prompt $(PROMPT) --batch $(ARGS)
+
+## make tag-eval PROMPT=tags-v2c [RUNS=2]: score a prompt on the 40-painting eval set (a few cents per run) against
+## tags-v1, into reports/ms3/tagging-eval/summary.md (runs saved under data/tag_eval/). ARGS="--report-only" rebuilds
+## the reports from saved runs
+RUNS ?= 2
+tag-eval:
+	docker compose run --rm --build --entrypoint "uv run --frozen --no-sync python -m src.evaluate" tag --prompt $(PROMPT) --runs $(RUNS) $(ARGS)
+
+## make eda: profile the raw AIC records and the WikiArt CSV (columns, empty values, frequencies, text, images,
+## overlap, raw -> catalog audit) into reports/ms3/eda/eda-<DATA_VERSION>.html, in the explore container
+eda:
+	docker compose run --rm --build explore python -m eda.eda
+
+## make viewer [TAGS=tags-v1 | TAGS=eval/tags-v2c/run-1]: paintings with their LLM tags, tag versions side by side
+## and the EDA report at http://localhost:8765/services/preprocess/viewer/ (VIEWER_PORT in .env changes 8765).
+## Reads data/ on this machine: make pull-data first. TAGS empty = the newest full run in data/tags/
+TAGS ?=
+viewer:
+	docker compose run --rm --build --service-ports -e TAGS=$(TAGS) explore sh -c \
+	  "python viewer/build_data.py && echo 'Open http://localhost:8765/services/preprocess/viewer/ (or your VIEWER_PORT); Ctrl-C to stop' \
+	  && exec python -m http.server 8765 --directory /repo"
 
 # ---- MS2 evidence ------------------------------------------------------------------------------------------------
 

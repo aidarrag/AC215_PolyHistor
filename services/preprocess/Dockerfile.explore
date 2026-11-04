@@ -1,0 +1,16 @@
+# EDA report and tag viewer (make eda, make viewer): read-only exploration tools, not pipeline steps.
+# Own image, same locked dependencies as preprocess (pandas, pyarrow, polyhistor-schema). The code is not
+# copied in: compose mounts only what the tools read and write (see the explore service), so code edits need
+# no rebuild. The virtualenv lives in /opt/venv so those mounts cannot hide it.
+FROM python:3.11-slim
+
+RUN pip install --no-cache-dir uv==0.11.32
+ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy PYTHONUNBUFFERED=1 \
+    UV_PROJECT_ENVIRONMENT=/opt/venv PATH=/opt/venv/bin:$PATH
+
+WORKDIR /repo
+COPY packages/polyhistor_schema packages/polyhistor_schema
+COPY services/preprocess/pyproject.toml services/preprocess/uv.lock services/preprocess/
+WORKDIR /repo/services/preprocess
+RUN uv sync --frozen --no-dev
+EXPOSE 8765

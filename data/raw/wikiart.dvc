@@ -1,0 +1,6 @@
+outs:
+- md5: 86aefe46176e3512adcdde009ca13ad6.dir
+  size: 2418686633
+  nfiles: 103251
+  hash: md5
+  path: wikiart

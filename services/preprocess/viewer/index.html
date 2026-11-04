@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PolyHistor Tag Viewer</title>
+<!--
+  Local metadata viewer for PolyHistor (owner: Alex). Run from the repo root:  make viewer
+  Reads data/viewer/<DATA_VERSION>.json, built by build_data.py from the catalog, images and LLM tags.
+  React + htm (JSX-like templates, no build step) are vendored in ./vendor so this works offline.
+-->
+<link rel="stylesheet" href="viewer.css">
+</head>
+<body>
+<div id="root"><p class="status">Loading the catalog…</p></div>
+<script src="vendor/react.production.min.js"></script>
+<script src="vendor/react-dom.production.min.js"></script>
+<script src="vendor/htm.umd.js"></script>
+<script>
+const { useState, useEffect, useMemo } = React;
+const html = htm.bind(React.createElement);
+// tags-v1 has the first four; tags-v2 adds object_type, period and place. Only fields present in the data show.
+const ALL_FIELDS = ["object_type", "subjects", "themes", "context", "mood", "period", "place"];
+const NOT_SIMILARITY = new Set(["object_type", "place"]);   // shown and filterable, but not counted as shared tags
+let FIELDS = ALL_FIELDS.slice(1, 5);
+const PAGE = 200;
+
+// ---------- tags: normalise, then compare as sets ----------
+const norm = s => String(s).toLowerCase().replace(/\s+/g, " ").trim();
+function fieldTags(t, f) {
+  if (!t) return [];
+  const v = t[f];
+  if (v == null) return [];
+  if (Array.isArray(v)) return v.map(norm).filter(Boolean);
+  if (f === "mood") return String(v).split(/,|\band\b/).map(norm).filter(Boolean);   // tags-v1: free text
+  return [norm(v)].filter(Boolean);
+}
+function prepare(items) {
+  FIELDS = ALL_FIELDS.filter(f => items.some(it => it.tags && it.tags[f] != null));
+  for (const it of items) {
+    it._f = {};
+    for (const f of FIELDS) it._f[f] = new Set(fieldTags(it.tags, f));
+    it._all = new Set(FIELDS.flatMap(f => [...it._f[f]]));
+    it._sim = new Set(FIELDS.filter(f => !NOT_SIMILARITY.has(f)).flatMap(f => [...it._f[f]]));
+    it._text = norm([it.title, it.artist, it.date, it.style, it.place, it.genre, ...it._all].filter(Boolean).join(" | "));
+  }
+  return items;
+}
+// Jaccard overlap: shared tags / all distinct tags of the two paintings
+function overlap(a, b) {
+  if (!a.size || !b.size) return { pct: 0, shared: [] };
+  const shared = [...a].filter(x => b.has(x));
+  return { pct: shared.length / (a.size + b.size - shared.length), shared };
+}
+const pctText = p => `${Math.round(p * 100)}%`;
+const imgSrc = it => it.image ? "/" + it.image : null;
+
+function Thumb({ it, cls = "thumb" }) {
+  const src = imgSrc(it);
+  return src ? html`<img class=${cls} src=${src} alt="" loading="lazy" />`
+             : html`<div class="${cls} none">${it.source === "wikiart" ? "WikiArt" : "no image"}</div>`;
+}
+
+function Chips({ tags, shared, onTag, activeTag }) {
+  if (!tags.length) return html`<span class="note">none</span>`;
+  return html`<div class="chips">${tags.map(t => html`
+    <button key=${t} class=${"chip" + (shared && shared.has(t) ? " shared" : "") + (activeTag === t ? " active" : "")}
+      onClick=${() => onTag && onTag(t)} title="Show every painting with this tag">${t}</button>`)}</div>`;
+}
+
+function TagBox({ it, shared, onTag, activeTag }) {
+  if (!it.tags) return html`<div class="tagbox note">No LLM tags yet (AIC already describes this painting, or it has not been tagged). Run <code>make tag</code>.</div>`;
+  return html`<div class="tagbox">
+    ${FIELDS.map(f => html`<div class="field" key=${f}><div class="eyebrow">${f}</div>
+      <${Chips} tags=${[...it._f[f]]} shared=${shared} onTag=${onTag} activeTag=${activeTag} /></div>`)}
+    <div class="field"><div class="eyebrow">from</div><div class="note">
+      ${it.tags.basis === "image+metadata" ? "image + metadata" : "metadata only"} · ${it.tags.model} · ${it.tags.prompt_version}</div></div>
+  </div>`;
+}
+
+function Facts({ it }) {
+  const rows = [["Artist", it.artist], ["Date", it.date], ["Medium", it.medium], ["Style", it.style],
+                ["Genre", it.genre], ["Place", it.place], ["AIC subjects", (it.aic_subjects || []).join(", ")], ["ID", it.id]];
+  return html`<dl class="facts">${rows.filter(r => r[1]).map(([k, v]) => html`<dt key=${k + "t"}>${k}</dt><dd key=${k}>${v}</dd>`)}</dl>`;
+}
+
+function Compare({ a, b, onClose, onTag }) {
+  const all = overlap(a._sim, b._sim);
+  const sharedSet = new Set(all.shared);
+  useEffect(() => {
+    const esc = e => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", esc); return () => window.removeEventListener("keydown", esc);
+  }, [onClose]);
+  return html`<div class="sheet-wrap" onClick=${e => e.target === e.currentTarget && onClose()}>
+    <div class="sheet" role="dialog" aria-label="Compare two paintings">
+      <div class="sheet-head"><div><span class="eyebrow">Tag overlap</span> <b style=${{ font: "600 20px var(--mono)" }}>${pctText(all.pct)}</b>
+        <span class="note"> · ${all.shared.length} shared of ${a._sim.size + b._sim.size - all.shared.length} distinct tags</span></div>
+        <button class="x" onClick=${onClose}>Close</button></div>
+      <div class="breakdown">${FIELDS.map(f => { const o = overlap(a._f[f], b._f[f]); return html`
+        <div key=${f}><span class="eyebrow">${f}</span><b>${pctText(o.pct)}</b><span class="note">${o.shared.join(", ") || "nothing shared"}</span></div>`; })}</div>
+      <div class="pair">${[a, b].map(it => html`<div key=${it.id}>
+        <div class="hero">${imgSrc(it) ? html`<img src=${imgSrc(it)} alt=${it.title} />` : html`<div class="none">No image on disk</div>`}</div>
+        <h3>${it.title}</h3><${Facts} it=${it} />
+        <${TagBox} it=${it} shared=${sharedSet} onTag=${t => { onClose(); onTag(t); }} />
+      </div>`)}</div>
+    </div></div>`;
+}
+
+function TagIndex({ items, field, setField, onTag, activeTag }) {
+  const counts = useMemo(() => {
+    const c = new Map();
+    for (const it of items) for (const t of it._f[field]) c.set(t, (c.get(t) || 0) + 1);
+    return [...c.entries()].sort((x, y) => y[1] - x[1]);
+  }, [items, field]);
+  const max = counts.length ? counts[0][1] : 1;
+  const repeated = counts.filter(([, n]) => n > 1).length;
+  return html`<div>
+    <div class="colhead"><select value=${field} onChange=${e => setField(e.target.value)} aria-label="Tag field">
+        ${FIELDS.map(f => html`<option key=${f} value=${f}>${f}</option>`)}</select>
+      <span>${counts.length} distinct · ${repeated} repeated</span></div>
+    ${counts.slice(0, 400).map(([t, n]) => html`<button key=${t} class="index-row" onClick=${() => onTag(t)} aria-pressed=${activeTag === t}>
+      <div><div class=${activeTag === t ? "t1" : ""}>${t}</div><div class="bar"><i style=${{ width: (100 * n / max) + "%" }}></i></div></div>
+      <div class="n">${n}</div></button>`)}
+  </div>`;
+}
+
+function App({ data }) {
+  const items = data.items;
+  const [source, setSource] = useState("aic");
+  const [q, setQ] = useState("");
+  const [tag, setTag] = useState(null);
+  const [taggedOnly, setTaggedOnly] = useState(true);
+  const [basis, setBasis] = useState("any");
+  const [limit, setLimit] = useState(PAGE);
+  const [view, setView] = useState("list");
+  const [indexField, setIndexField] = useState("mood");
+  const [simField, setSimField] = useState("all");
+  const [crossSource, setCrossSource] = useState(false);
+  const [selId, setSelId] = useState(() => decodeURIComponent(location.hash.slice(1)) || null);
+  const [compareId, setCompareId] = useState(null);
+
+  const byId = useMemo(() => new Map(items.map(it => [it.id, it])), [items]);
+  const counts = useMemo(() => {
+    const c = { aic: 0, wikiart: 0, aicTagged: 0, wikiartTagged: 0 };
+    for (const it of items) { c[it.source]++; if (it.tags) c[it.source + "Tagged"]++; }
+    return c;
+  }, [items]);
+  const pool = useMemo(() => items.filter(it => it.source === source && (!taggedOnly || it.tags)
+      && (basis === "any" || (it.tags && it.tags.basis === basis))), [items, source, taggedOnly, basis]);
+  const shown = useMemo(() => {
+    const nq = norm(q);
+    return pool.filter(it => (!nq || it._text.includes(nq)) && (!tag || it._all.has(tag)));
+  }, [pool, q, tag]);
+
+  const sel = (selId && byId.get(selId)) || shown[0] || null;
+  useEffect(() => { if (sel) history.replaceState(null, "", "#" + encodeURIComponent(sel.id)); }, [sel && sel.id]);
+  useEffect(() => setLimit(PAGE), [source, q, tag, taggedOnly, basis]);
+
+  const similar = useMemo(() => {
+    if (!sel || !sel.tags) return [];
+    const mine = simField === "all" ? sel._sim : sel._f[simField];
+    const out = [];
+    for (const it of items) {
+      if (it === sel || !it.tags || (!crossSource && it.source !== sel.source)) continue;
+      const o = overlap(mine, simField === "all" ? it._sim : it._f[simField]);
+      if (o.pct > 0) out.push({ it, ...o });
+    }
+    return out.sort((x, y) => y.pct - x.pct).slice(0, 40);
+  }, [sel, simField, crossSource, items]);
+
+  const pickTag = t => { setTag(t === tag ? null : t); setView("list"); };
+  const compare = compareId && byId.get(compareId);
+
+  return html`<div class="app">
+    <header>
+      <h1>PolyHistor Tag Viewer</h1>
+      <nav class="pages" aria-label="Pages"><a aria-current="page">Paintings</a><a href=${"versions.html" + (sel ? "#" + sel.id : "")}>Tag versions</a><a href="eda.html">EDA</a></nav>
+      <span class="meta">${data.dataset_version} · ${data.tags_version || "tags-v1"} · AIC ${counts.aic.toLocaleString()} (${counts.aicTagged.toLocaleString()} tagged) · WikiArt ${counts.wikiart.toLocaleString()} (${counts.wikiartTagged.toLocaleString()} tagged)</span>
+      <div class="seg" role="group" aria-label="Source">
+        <button aria-pressed=${source === "aic"} onClick=${() => setSource("aic")}>AIC</button>
+        <button aria-pressed=${source === "wikiart"} onClick=${() => setSource("wikiart")} disabled=${!counts.wikiart}>WikiArt</button></div>
+      <input class="search" id="q" type="search" placeholder="Search title, artist, style or tag…" value=${q} onInput=${e => setQ(e.target.value)} />
+      <label class="chk"><input id="tagged" type="checkbox" checked=${taggedOnly} onChange=${e => setTaggedOnly(e.target.checked)} />tagged only</label>
+      <select id="basis" value=${basis} onChange=${e => setBasis(e.target.value)} aria-label="Tagged from">
+        <option value="any">tagged from: any</option><option value="image+metadata">image + metadata</option><option value="metadata">metadata only</option></select>
+    </header>
+    <div class="cols">
+      <section class="col" aria-label="Paintings">
+        <div class="colhead"><div class="seg">
+          <button aria-pressed=${view === "list"} onClick=${() => setView("list")}>Paintings</button>
+          <button aria-pressed=${view === "index"} onClick=${() => setView("index")}>Tag index</button></div>
+          ${view === "list" && html`<span>${shown.length.toLocaleString()} shown</span>`}</div>
+        ${tag && html`<div class="colhead" style=${{ top: "37px" }}><span>Tag: <span class="chip active">${tag}</span></span>
+          <button class="x" onClick=${() => setTag(null)}>Clear</button></div>`}
+        ${view === "index" ? html`<${TagIndex} items=${pool} field=${indexField} setField=${setIndexField} onTag=${pickTag} activeTag=${tag} />`
+          : shown.length === 0 ? html`<div class="empty">No paintings match. Clear the search or the tag filter.</div>`
+          : html`${shown.slice(0, limit).map(it => html`<button key=${it.id} class="row" aria-current=${sel && sel.id === it.id} onClick=${() => setSelId(it.id)}>
+              <${Thumb} it=${it} /><div style=${{ minWidth: 0 }}><div class="t1">${it.title}</div><div class="t2">${[it.artist, it.date].filter(Boolean).join(" · ")}</div></div>
+              ${it.tags ? html`<span class=${"badge" + (it.tags.basis === "image+metadata" ? " img" : "")}>${it.tags.basis === "image+metadata" ? "image" : "meta"}</span>` : html`<span class="badge">untagged</span>`}
+            </button>`)}
+            ${shown.length > limit && html`<button class="more" onClick=${() => setLimit(limit + PAGE)}>Show ${Math.min(PAGE, shown.length - limit)} more of ${(shown.length - limit).toLocaleString()}</button>`}`}
+      </section>
+
+      <main class="col" aria-label="Selected painting">
+        ${!sel ? html`<div class="empty">Select a painting.</div>` : html`<article class="record">
+          <div class="hero">${imgSrc(sel) ? html`<img src=${imgSrc(sel)} alt=${sel.title} />` : html`<div class="none">${sel.source === "wikiart" ? "WikiArt image not on disk (metadata only)" : "No image on disk for this painting"}</div>`}</div>
+          <div><div class="eyebrow">${sel.source === "aic" ? "Art Institute of Chicago" : "WikiArt"}</div><h2>${sel.title}</h2></div>
+          <${Facts} it=${sel} />
+          ${sel.description && html`<p class="desc">${sel.description}</p>`}
+          ${sel.source_url && html`<a class="note" href=${sel.source_url} target="_blank" rel="noopener">Open on artic.edu ↗</a>`}
+          <div><div class="eyebrow" style=${{ marginBottom: "6px" }}>LLM tags</div><${TagBox} it=${sel} onTag=${pickTag} activeTag=${tag} /></div>
+        </article>`}
+      </main>
+
+      <aside class="col" aria-label="Similar paintings">
+        <div class="colhead"><span class="eyebrow">Similar by tags</span>
+          <select id="simfield" value=${simField} onChange=${e => setSimField(e.target.value)} aria-label="Compare on">
+            <option value="all">all tags</option>${FIELDS.map(f => html`<option key=${f} value=${f}>${f}</option>`)}</select></div>
+        <div class="colhead" style=${{ top: "37px" }}><label class="chk"><input id="cross" type="checkbox" checked=${crossSource} onChange=${e => setCrossSource(e.target.checked)} />include ${sel && sel.source === "aic" ? "WikiArt" : "AIC"}</label>
+          <span>overlap = shared ÷ all distinct tags</span></div>
+        ${!sel || !sel.tags ? html`<div class="empty">Select a tagged painting to see its neighbours.</div>`
+          : similar.length === 0 ? html`<div class="empty">No other painting shares a tag in this field.</div>`
+          : similar.map(({ it, pct, shared }) => html`<button key=${it.id} class="sim" onClick=${() => setCompareId(it.id)} title="Compare side by side">
+              <${Thumb} it=${it} /><div style=${{ minWidth: 0 }}><div class="t1">${it.title}</div>
+                <div class="t2">${[it.artist, it.date].filter(Boolean).join(" · ")}</div>
+                <div class="shared-line">${shared.join(" · ")}</div>
+                <div class="bar"><i style=${{ width: (pct * 100) + "%" }}></i></div></div>
+              <div class="pct">${pctText(pct)}</div></button>`)}
+      </aside>
+    </div>
+    ${compare && sel && html`<${Compare} a=${sel} b=${compare} onClose=${() => setCompareId(null)} onTag=${pickTag} />`}
+  </div>`;
+}
+
+function Status({ title, children }) { return html`<div class="status"><h1 style=${{ font: "600 22px var(--display)" }}>${title}</h1>${children}</div>`; }
+const root = ReactDOM.createRoot(document.getElementById("root"));
+(async () => {
+  try {
+    const latest = await (await fetch("/data/viewer/latest.json", { cache: "no-store" })).json();
+    const data = await (await fetch("/data/viewer/" + latest.file, { cache: "no-store" })).json();
+    prepare(data.items);
+    root.render(html`<${App} data=${data} />`);
+  } catch (err) {
+    root.render(html`<${Status} title="No viewer data found">
+      <p>Run <code>make viewer</code> from the repo root. It builds <code>data/viewer/</code> and serves this page at
+      <code>http://localhost:8765/services/preprocess/viewer/</code>.</p>
+      <p>No catalog yet? Run <code>make pull-data</code> first (or <code>make pipeline</code>), then <code>make tag SOURCE=aic</code> for tags.</p>
+      <p class="note">${String(err)}</p></${Status}>`);
+  }
+})();
+</script>
+</body>
+</html>

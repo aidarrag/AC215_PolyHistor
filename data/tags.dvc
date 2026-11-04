@@ -1,0 +1,6 @@
+outs:
+- md5: ed07b07665d8b1d6a71f139914b0828b.dir
+  size: 51564555
+  nfiles: 7
+  hash: md5
+  path: tags
