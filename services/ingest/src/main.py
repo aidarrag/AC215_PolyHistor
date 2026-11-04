@@ -1,25 +1,14 @@
 """Ingest: pull public-domain AIC paintings into an untouched raw snapshot. Owner: Alex.
 
-INGEST_MODE=fixture (default): copy fixtures/artworks_sample.jsonl (50 real paintings, see
-    services/preprocess/src/build_fixture.py).
-INGEST_MODE=aic: fetch from the AIC search API, up to MAX_RECORDS (default 2000).
+INGEST_MODE=fixture (default): copy fixtures/artworks_sample.jsonl (50 real paintings) into DATA_VERSION=fixture.
+INGEST_MODE=aic: fetch from the AIC search API, up to MAX_RECORDS (default 2000; 1,874 match as of Oct 2026).
+Output: data/raw/<aic|fixture>/<snapshot-date>/records.jsonl, one JSON record per line, as received.
 
-Output: data/raw/aic/<snapshot-date>/records.jsonl  (one JSON record per line, as received)
-        The fixture goes to data/raw/fixture/<snapshot-date>/ instead, and only into DATA_VERSION=fixture
-        (paths.check_ingest_mode), so it never mixes with the DVC-versioned real snapshots.
-
-How the real pull pages through AIC
-  AIC refuses (403) anonymous searches that page past the first 1,000 results, so the pull never pages:
-  every request is "page 1, sorted by id, id greater than the last id already saved" (keyset pagination).
-  As of Oct 2026 the filter below matches 1,874 paintings, so data-v1 is the whole set.
-
-  Two passes keep the most useful records first if MAX_RECORDS is smaller than the match count:
-  paintings WITH a catalog description (the RAG side needs text), then those without.
-
-Resuming, as in the mega-pipeline tutorial's steps: each response is saved to
-  raw/aic/<snapshot>/pages/<pass>-NNN.json as it arrives. A rerun with the same SNAPSHOT_DATE continues
-  after the last saved id, then rebuilds records.jsonl from the saved pages. Failed requests retry with
-  exponential backoff (the llm-rag tutorial's pattern).
+AIC refuses (403) anonymous searches that page past the first 1,000 results, so the pull never asks for page 2:
+every request is "page 1, sorted by id, id greater than the last id saved" (keyset pagination). Paintings WITH a
+catalog description come first, so a capped pull keeps the text RAG needs. Each page is saved as it arrives and a
+rerun with the same SNAPSHOT_DATE continues after the last saved id (the mega-pipeline tutorial's resumable steps);
+failed requests retry with exponential backoff (the llm-rag tutorial's pattern).
 """
 
 import json

@@ -1,0 +1,926 @@
+{
+ "generated": "2026-10-15 21:06 UTC",
+ "dataset_version": "data-v1",
+ "aic": {
+  "records": 1874,
+  "columns": 17,
+  "snapshot": "2026-10-14",
+  "profile": [
+   {
+    "column": "_score",
+    "types": "null",
+    "filled": 0,
+    "filled_share": 0.0,
+    "empty_but_present": 0,
+    "distinct": 0,
+    "top": []
+   },
+   {
+    "column": "id",
+    "types": "integer",
+    "filled": 1874,
+    "filled_share": 1.0,
+    "empty_but_present": 0,
+    "distinct": 1874,
+    "top": [
+     [
+      "138",
+      1
+     ],
+     [
+      "495",
+      1
+     ],
+     [
+      "497",
+      1
+     ]
+    ]
+   },
+   {
+    "column": "title",
+    "types": "text",
+    "filled": 1874,
+    "filled_share": 1.0,
+    "empty_but_present": 0,
+    "distinct": 1657,
+    "top": [
+     [
+      "Landscape",
+      22
+     ],
+     [
+      "Portrait of a Man",
+      16
+     ],
+     [
+      "Virgin and Child",
+      11
+     ]
+    ]
+   },
+   {
+    "column": "date_start",
+    "types": "integer/null",
+    "filled": 1863,
+    "filled_share": 0.9941302027748132,
+    "empty_but_present": 0,
+    "distinct": 387,
+    "top": [
+     [
+      "1801",
+      47
+     ],
+     [
+      "1745",
+      47
+     ],
+     [
+      "1601",
+      31
+     ]
+    ]
+   },
+   {
+    "column": "date_end",
+    "types": "integer/null",
+    "filled": 1863,
+    "filled_share": 0.9941302027748132,
+    "empty_but_present": 0,
+    "distinct": 371,
+    "top": [
+     [
+      "1900",
+      61
+     ],
+     [
+      "1770",
+      46
+     ],
+     [
+      "1800",
+      43
+     ]
+    ]
+   },
+   {
+    "column": "date_display",
+    "types": "null/text",
+    "filled": 1873,
+    "filled_share": 0.9994663820704376,
+    "empty_but_present": 0,
+    "distinct": 944,
+    "top": [
+     [
+      "c. 1750-1770",
+      36
+     ],
+     [
+      "19th century",
+      22
+     ],
+     [
+      "18th century",
+      19
+     ]
+    ]
+   },
+   {
+    "column": "place_of_origin",
+    "types": "text",
+    "filled": 1874,
+    "filled_share": 1.0,
+    "empty_but_present": 0,
+    "distinct": 107,
+    "top": [
+     [
+      "France",
+      386
+     ],
+     [
+      "China",
+      210
+     ],
+     [
+      "Japan",
+      196
+     ]
+    ]
+   },
+   {
+    "column": "description",
+    "types": "null/text",
+    "filled": 718,
+    "filled_share": 0.3831376734258271,
+    "empty_but_present": 0,
+    "distinct": 693,
+    "top": [
+     [
+      "<p>The monumental stacks that Claude Mo…",
+      6
+     ],
+     [
+      "<p>In small, lively paintings made for …",
+      5
+     ],
+     [
+      "<p>This series of panels illustrates sc…",
+      4
+     ]
+    ]
+   },
+   {
+    "column": "medium_display",
+    "types": "text",
+    "filled": 1874,
+    "filled_share": 1.0,
+    "empty_but_present": 0,
+    "distinct": 294,
+    "top": [
+     [
+      "Oil on canvas",
+      820
+     ],
+     [
+      "Oil on panel",
+      244
+     ],
+     [
+      "Opaque watercolor and gold on paper",
+      64
+     ]
+    ]
+   },
+   {
+    "column": "inscriptions",
+    "types": "null/text",
+    "filled": 684,
+    "filled_share": 0.3649946638207044,
+    "empty_but_present": 0,
+    "distinct": 633,
+    "top": [
+     [
+      "Inscribed by the artist on one leaf: [P…",
+      12
+     ],
+     [
+      "Signed, lower right: \"Frederic Remingto…",
+      6
+     ],
+     [
+      "Inscribed lower left: Renoir",
+      5
+     ]
+    ]
+   },
+   {
+    "column": "exhibition_history",
+    "types": "null/text",
+    "filled": 945,
+    "filled_share": 0.5042689434364994,
+    "empty_but_present": 0,
+    "distinct": 909,
+    "top": [
+     [
+      "The Art Institute of Chicago : Ming (13…",
+      13
+     ],
+     [
+      "Art Institute of Chicago, <a href=\"http…",
+      7
+     ],
+     [
+      "Art Institute of Chicago, Junior Museum…",
+      4
+     ]
+    ]
+   },
+   {
+    "column": "is_public_domain",
+    "types": "boolean",
+    "filled": 1874,
+    "filled_share": 1.0,
+    "empty_but_present": 0,
+    "distinct": 1,
+    "top": [
+     [
+      "True",
+      1874
+     ]
+    ]
+   },
+   {
+    "column": "artist_title",
+    "types": "null/text",
+    "filled": 1613,
+    "filled_share": 0.8607257203842049,
+    "empty_but_present": 0,
+    "distinct": 861,
+    "top": [
+     [
+      "Claude Monet",
+      33
+     ],
+     [
+      "Xugu",
+      33
+     ],
+     [
+      "George Inness",
+      24
+     ]
+    ]
+   },
+   {
+    "column": "style_title",
+    "types": "null/text",
+    "filled": 1494,
+    "filled_share": 0.7972251867662753,
+    "empty_but_present": 0,
+    "distinct": 52,
+    "top": [
+     [
+      "nineteenth century",
+      169
+     ],
+     [
+      "17th Century",
+      162
+     ],
+     [
+      "Chinese (culture or style)",
+      162
+     ]
+    ]
+   },
+   {
+    "column": "subject_titles",
+    "types": "list",
+    "filled": 1255,
+    "filled_share": 0.6696905016008537,
+    "empty_but_present": 619,
+    "distinct": 1111,
+    "top": [
+     [
+      "landscapes",
+      37
+     ],
+     [
+      "music, musicians",
+      37
+     ],
+     [
+      "fashion, people, portraits",
+      32
+     ]
+    ]
+   },
+   {
+    "column": "theme_titles",
+    "types": "list",
+    "filled": 136,
+    "filled_share": 0.07257203842049093,
+    "empty_but_present": 1738,
+    "distinct": 22,
+    "top": [
+     [
+      "Essentials",
+      47
+     ],
+     [
+      "Arts of Asia 100",
+      16
+     ],
+     [
+      "Women artists",
+      15
+     ]
+    ]
+   },
+   {
+    "column": "image_id",
+    "types": "text",
+    "filled": 1874,
+    "filled_share": 1.0,
+    "empty_but_present": 0,
+    "distinct": 1870,
+    "top": [
+     [
+      "97cfee6e-764c-899b-3072-da54e2b645cf",
+      2
+     ],
+     [
+      "86e919b9-d366-b3ca-d26f-4c16880474a3",
+      2
+     ],
+     [
+      "ba490e49-d2dc-907d-2809-ef22ff15f547",
+      2
+     ]
+    ]
+   }
+  ],
+  "date_start": {
+   "n": 1863,
+   "min": -1295.0,
+   "p25": 1615.0,
+   "median": 1775.0,
+   "p75": 1867.0,
+   "max": 1935.0,
+   "mean": 1721.4111647879763
+  },
+  "date_span_years": {
+   "n": 1863,
+   "min": 0.0,
+   "p25": 0.0,
+   "median": 10.0,
+   "p75": 25.0,
+   "max": 13010.0,
+   "mean": 34.23242082662372
+  },
+  "before_1000": [
+   {
+    "id": 805,
+    "title": "Funerary Papyrus of Tayuhenutmut",
+    "date": "Third Intermediate Period, probably Dynasty 21 (about 1069-945 BCE)"
+   },
+   {
+    "id": 14968,
+    "title": "Mural Fragment Depicting a Maguey Bloodletting Ritual",
+    "date": "500–600 CE"
+   },
+   {
+    "id": 121738,
+    "title": "Ostracon with a Drawing of a King",
+    "date": "New Kingdom, mid-Dynasty 19–Dynasty 20, about 1213–1069 BCE"
+   },
+   {
+    "id": 108747,
+    "title": "Page from a Copy of The Qur'an",
+    "date": "9th/10th century"
+   },
+   {
+    "id": 160017,
+    "title": "Mahamayuri Vidyaraja",
+    "date": "Liao dynasty (916–1125), 11th century"
+   },
+   {
+    "id": 237551,
+    "title": "Painted Textile",
+    "date": "c. 1000"
+   }
+  ],
+  "subject_plural_pairs": [
+   "architectural detail",
+   "arrow",
+   "artist",
+   "basket",
+   "bed",
+   "bird",
+   "book",
+   "bridge",
+   "building",
+   "chair",
+   "costume",
+   "deer",
+   "desk",
+   "dog",
+   "dragon",
+   "field",
+   "figure",
+   "garden",
+   "girl",
+   "hat",
+   "horse",
+   "house",
+   "hunter",
+   "interior",
+   "king",
+   "landscape",
+   "light",
+   "map",
+   "mirror",
+   "mother",
+   "mountain",
+   "ocean",
+   "painting",
+   "palm",
+   "park",
+   "portrait",
+   "prison",
+   "river",
+   "road",
+   "sculpture",
+   "sea",
+   "snake",
+   "star",
+   "structure",
+   "table",
+   "textile",
+   "tower",
+   "toy",
+   "wall",
+   "window"
+  ],
+  "subject_titles_distinct": 935,
+  "theme_titles_distinct": 12,
+  "shared_image_ids": 4,
+  "duplicate_titles": 294,
+  "public_domain_false": 0
+ },
+ "aic_text": {
+  "with_description": 718,
+  "description_words": {
+   "n": 718,
+   "min": 19.0,
+   "p25": 94.0,
+   "median": 109.0,
+   "p75": 135.0,
+   "max": 438.0,
+   "mean": 127.52785515320335
+  },
+  "descriptions_with_html": 718,
+  "with_inscriptions": 684,
+  "with_exhibition_history": 945,
+  "title_words": {
+   "n": 1874,
+   "min": 1.0,
+   "p25": 3.0,
+   "median": 4.0,
+   "p75": 7.0,
+   "max": 31.0,
+   "mean": 5.306830309498399
+  },
+  "titles_with_cjk": 42,
+  "titles_non_ascii": 111,
+  "no_description": 1156,
+  "no_description_no_subjects": 509
+ },
+ "aic_images": {
+  "with_image_id": 1874,
+  "on_disk": 1851,
+  "missing": [
+   "aic:32676",
+   "aic:6735",
+   "aic:6739",
+   "aic:11222",
+   "aic:11223",
+   "aic:13451",
+   "aic:13972",
+   "aic:20631",
+   "aic:24438",
+   "aic:27510",
+   "aic:28034",
+   "aic:28210",
+   "aic:32289",
+   "aic:32816",
+   "aic:92963",
+   "aic:92964",
+   "aic:92965",
+   "aic:92966",
+   "aic:92967",
+   "aic:92968",
+   "aic:109625",
+   "aic:118824",
+   "aic:213908"
+  ],
+  "extreme_aspect": 243,
+  "width": {
+   "n": 1851,
+   "min": 400.0,
+   "p25": 400.0,
+   "median": 400.0,
+   "p75": 400.0,
+   "max": 401.0,
+   "mean": 400.00162074554294
+  },
+  "height": {
+   "n": 1851,
+   "min": 30.0,
+   "p25": 294.0,
+   "median": 468.0,
+   "p75": 542.0,
+   "max": 3000.0,
+   "mean": 462.8060507833603
+  },
+  "aspect": {
+   "n": 1851,
+   "min": 0.13333333333333333,
+   "p25": 0.7380073800738007,
+   "median": 0.8547008547008547,
+   "p75": 1.3605442176870748,
+   "max": 13.333333333333334,
+   "mean": 1.1114056943287152
+  },
+  "kb": {
+   "n": 1851,
+   "min": 6.0,
+   "p25": 43.78857421875,
+   "median": 60.3779296875,
+   "p75": 90.66357421875,
+   "max": 1134.0517578125,
+   "mean": 72.71496562246759
+  },
+  "images_dir": "/Users/aleksandr/local_files/ac_215/ac215_project/data/processed/data-v1/images"
+ },
+ "wikiart": {
+  "rows": 103250,
+  "columns": [
+   "artist",
+   "date",
+   "genre",
+   "pixelsx",
+   "pixelsy",
+   "size_bytes",
+   "source",
+   "style",
+   "title",
+   "filename"
+  ],
+  "profile": [
+   {
+    "column": "artist",
+    "types": "text",
+    "filled": 103250,
+    "filled_share": 1.0,
+    "empty_but_present": 0,
+    "distinct": 2319,
+    "top": [
+     [
+      "Ivan Aivazovsky",
+      500
+     ],
+     [
+      "Gustave Dore",
+      500
+     ],
+     [
+      "Rembrandt",
+      500
+     ]
+    ]
+   },
+   {
+    "column": "date",
+    "types": "null/text",
+    "filled": 76887,
+    "filled_share": 0.7446682808716707,
+    "empty_but_present": 0,
+    "distinct": 1690,
+    "top": [
+     [
+      "1913",
+      579
+     ],
+     [
+      "1912",
+      572
+     ],
+     [
+      "1910",
+      555
+     ]
+    ]
+   },
+   {
+    "column": "genre",
+    "types": "null/text",
+    "filled": 101996,
+    "filled_share": 0.9878547215496368,
+    "empty_but_present": 0,
+    "distinct": 42,
+    "top": [
+     [
+      "portrait",
+      16847
+     ],
+     [
+      "landscape",
+      15006
+     ],
+     [
+      "genre painting",
+      14260
+     ]
+    ]
+   },
+   {
+    "column": "pixelsx",
+    "types": "text",
+    "filled": 103250,
+    "filled_share": 1.0,
+    "empty_but_present": 0,
+    "distinct": 3291,
+    "top": [
+     [
+      "1000.0",
+      5118
+     ],
+     [
+      "800.0",
+      4242
+     ],
+     [
+      "1280.0",
+      2178
+     ]
+    ]
+   },
+   {
+    "column": "pixelsy",
+    "types": "text",
+    "filled": 103250,
+    "filled_share": 1.0,
+    "empty_but_present": 0,
+    "distinct": 3599,
+    "top": [
+     [
+      "1000.0",
+      4291
+     ],
+     [
+      "800.0",
+      3584
+     ],
+     [
+      "1024.0",
+      2215
+     ]
+    ]
+   },
+   {
+    "column": "size_bytes",
+    "types": "text",
+    "filled": 103250,
+    "filled_share": 1.0,
+    "empty_but_present": 0,
+    "distinct": 92636,
+    "top": [
+     [
+      "98664.0",
+      6
+     ],
+     [
+      "152509.0",
+      5
+     ],
+     [
+      "46857.0",
+      5
+     ]
+    ]
+   },
+   {
+    "column": "source",
+    "types": "null/text",
+    "filled": 103083,
+    "filled_share": 0.9983825665859564,
+    "empty_but_present": 0,
+    "distinct": 2,
+    "top": [
+     [
+      "wikiart",
+      98702
+     ],
+     [
+      "wikipedia",
+      4381
+     ]
+    ]
+   },
+   {
+    "column": "style",
+    "types": "null/text",
+    "filled": 102264,
+    "filled_share": 0.9904503631961259,
+    "empty_but_present": 0,
+    "distinct": 136,
+    "top": [
+     [
+      "Impressionism",
+      10643
+     ],
+     [
+      "Realism",
+      10523
+     ],
+     [
+      "Romanticism",
+      9285
+     ]
+    ]
+   },
+   {
+    "column": "title",
+    "types": "null/text",
+    "filled": 103128,
+    "filled_share": 0.998818401937046,
+    "empty_but_present": 0,
+    "distinct": 81825,
+    "top": [
+     [
+      "Untitled",
+      2231
+     ],
+     [
+      "unknown title",
+      450
+     ],
+     [
+      "Composition",
+      358
+     ]
+    ]
+   },
+   {
+    "column": "filename",
+    "types": "text",
+    "filled": 103250,
+    "filled_share": 1.0,
+    "empty_but_present": 0,
+    "distinct": 103250,
+    "top": [
+     [
+      "102257.jpg",
+      1
+     ],
+     [
+      "75232.jpg",
+      1
+     ],
+     [
+      "32145.jpg",
+      1
+     ]
+    ]
+   }
+  ],
+  "date_formats": {
+   "year as float (1955.0)": 24885,
+   "missing": 26363,
+   "year": 43195,
+   "circa (c.1902)": 8777,
+   "other text": 30
+  },
+  "year": {
+   "n": 76884,
+   "min": 187.0,
+   "p25": 1866.0,
+   "median": 1904.0,
+   "p75": 1934.0,
+   "max": 2013.0,
+   "mean": 1865.0838015711981
+  },
+  "megapixels": {
+   "n": 103250,
+   "min": 0.150016,
+   "p25": 0.36,
+   "median": 0.687232,
+   "p75": 1.114109,
+   "max": 107.32783,
+   "mean": 1.235208302576271
+  },
+  "aspect": {
+   "n": 103250,
+   "min": 0.09881756756756757,
+   "p25": 0.7492675778923208,
+   "median": 0.906,
+   "p75": 1.3282804324075672,
+   "max": 17.866004962779158,
+   "mean": 1.0474733321810914
+  },
+  "size_mb": {
+   "n": 103250,
+   "min": 0.003516,
+   "p25": 0.09438625,
+   "median": 0.16767,
+   "p75": 0.340128,
+   "max": 32.443139,
+   "mean": 0.3883235227602906
+  },
+  "untitled_or_missing_title": 2435,
+  "same_artist_and_title_rows": 13568,
+  "images_on_disk": 0,
+  "artists_at_cap": 24,
+  "max_per_artist": 500,
+  "artists": 2319,
+  "styles": 136,
+  "genres": 42
+ },
+ "overlap": {
+  "shared_artists": 173,
+  "aic_artists": 860,
+  "wikiart_artists": 2308,
+  "shared_styles": [
+   "baroque",
+   "impressionism",
+   "neoclassicism",
+   "pointillism",
+   "post impressionism",
+   "realism",
+   "renaissance"
+  ],
+  "likely_same_painting": 65,
+  "likely_same_pairs": 71,
+  "same_title_other_year": 138
+ },
+ "audit": {
+  "raw_records": 1874,
+  "catalog_rows": 1874,
+  "only_in_raw": [],
+  "only_in_catalog": [],
+  "fields_compared": [
+   "artwork_id",
+   "source",
+   "title",
+   "artist",
+   "date_display",
+   "date_start",
+   "date_end",
+   "medium",
+   "place_of_origin",
+   "style",
+   "subjects",
+   "description",
+   "description_license",
+   "image_url",
+   "image_local_path",
+   "rights_status",
+   "source_url",
+   "dataset_version"
+  ],
+  "field_mismatches": {},
+  "records_with_theme_titles": 136,
+  "records_with_worlds_fair_subjects": 249,
+  "theme_titles": [
+   "African American artists",
+   "African Diaspora",
+   "Art Institute Icons",
+   "Arts of Asia 100",
+   "Drinking and Dining",
+   "Essentials",
+   "Halloween",
+   "Latin American",
+   "SAIC Alumni and Faculty",
+   "Save Ferris",
+   "Women artists",
+   "Women artists before 1800"
+  ]
+ },
+ "findings": [
+  "AIC: 1,156 of 1,874 paintings (62%) have no description, and 509 have neither a description nor subjects: these need generated text (LLM tags) before they can be retrieved by text.",
+  "AIC style_title mixes centuries, cultures and movements in one field (52 values, 20% empty), and place_of_origin mixes countries and cities: neither works as a facet without normalizing (tags-v2 period and place do this).",
+  "AIC theme_titles are museum collections (\"Essentials\", \"Save Ferris\"), and the world's-fair subjects tag 249 paintings by exhibition, not content; preprocess merges both into subjects. Consider dropping them from subjects.",
+  "AIC subjects are not a controlled list: 50 appear in both singular and plural form (architectural detail, arrow, artist, basket...), so normalize them before using them as facets or tags.",
+  "AIC keeps text the catalog drops: inscriptions on 684 records and exhibition history on 945. Inscriptions are short, factual and useful for RAG.",
+  "AIC images: 1,851 of 1,874 on disk; 23 have no file (AIC answered 403 when they were downloaded), so those paintings can only be tagged and retrieved from metadata.",
+  "243 AIC images are very tall or very wide (aspect ratio below 0.5 or above 2: hanging scrolls, handscrolls, screens). A square center crop, as CLIP preprocessing does by default, keeps less than half of each: pad or tile these for the image index.",
+  "6 AIC 'paintings' date before 1000 CE (an Egyptian papyrus, an ostracon, a painted textile, a Qur'an page...): the API's type filter lets non-paintings through, as with the calligraphy leaves found in tagging.",
+  "WikiArt: 26,363 of 103,250 rows (26%) have no date, and dates come in several formats (\"1955\", \"1955.0\", \"c.1902\"): parse the year before using it.",
+  "WikiArt is capped per artist: the largest artist has 500 works and 24 artists have 495 or more, so artist counts reflect the dataset's sampling, not each artist's output.",
+  "WikiArt titles: 2,435 are missing or 'Untitled', so metadata-only tags cannot tell those works apart; 13,568 rows share artist and title with another row.",
+  "WikiArt image sizes vary widely (median 0.7 MP, max 107 MP): resize to one size before embedding or sending to an LLM.",
+  "Overlap: 173 artists appear in both sources, and 65 AIC paintings are probably also in WikiArt (same artist and title, matching year): deduplicate before both sources go into one index.",
+  "The catalog is exactly reproducible from the raw snapshot."
+ ]
+}

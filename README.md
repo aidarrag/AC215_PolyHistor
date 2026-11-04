@@ -15,7 +15,7 @@ You need [Docker Desktop](https://www.docker.com/products/docker-desktop/) runni
 ```bash
 cp .env.example .env                       # the defaults work
 gcloud auth application-default login      # once: lets the data-versioning container read the bucket
-make run                                   # makes data/ match data-v1 (pulls from the bucket), runs every container, starts the app
+make run                                   # makes data/ match the versioned data (pulls from the bucket; ~2.6 GB the first time), runs every container, starts the app
 ```
 
 Open **http://localhost:3000**, type a brief, and the matching paintings appear as cards. The API's interactive docs are at http://localhost:8000/docs.
@@ -42,12 +42,20 @@ Each step is its own container with a `Dockerfile` and a README; the Python ones
 | api | FastAPI: searches both indexes and merges the results | [services/api](services/api/README.md) |
 | frontend | The web page | [services/frontend](services/frontend/README.md) |
 | data-versioning | DVC: pushes and pulls versioned data to the bucket | [services/data_versioning](services/data_versioning/README.md) |
+| tag | LLM tags for every painting (Claude Haiku): object type, subjects, themes, mood, period, place, context. Run by Alex only (API credits); everyone else gets the tags with the data | [services/tag](services/tag/src/main.py) |
+| explore | `make eda` (a profile of the raw data) and `make viewer` (paintings with their tags, on localhost:8765) | [viewer](services/preprocess/viewer/README.md) |
 
 Code shared between containers (data formats, file paths, logging, the search tools, the CLIP model) is in [packages/](packages/README.md). How everything connects: [docs/architecture.md](docs/architecture.md).
 
 ## Data
 
 **data-v1**, pulled from AIC on Oct 14, 2026: all 1,874 public-domain AIC paintings with an image (1,851 image files; AIC refuses 23). It is frozen: new data becomes a new version, never an overwrite. DVC stores it in `gs://polyhistor-215-project-data/dvc_store`, and git holds small `.dvc` pointer files, so a commit always identifies exactly one dataset. Every container logs the data version it used.
+
+**WikiArt**: 103,250 paintings with metadata and images from Painter by Numbers (`data/raw/wikiart/`, 2.4 GB), the next step in coverage. Raw only for now: not yet in a catalog or the search indexes.
+
+**LLM tags**: object type, subjects, themes, mood, period, place and context for all 1,874 AIC and 103,250 WikiArt paintings (`data/tags/`, prompt `tags-v2c`, Claude Haiku). Tags are separate files, so `data-v1` itself never changes. Prompts are versioned files in `services/tag/prompts/`, scored on a 40-painting eval set ([reports/ms3/tagging-eval/](reports/ms3/tagging-eval/summary.md)).
+
+Both are versioned with DVC like `data-v1` and come with `make run` (or `make pull-data`).
 
 ## MS2 evidence
 
@@ -60,7 +68,7 @@ Code shared between containers (data formats, file paths, logging, the search to
 
 | Area | Owner |
 | --- | --- |
-| Ingest, preprocess, data versioning | Alex |
+| Ingest, preprocess, data versioning, LLM tags, EDA, viewer | Alex |
 | Image index (CLIP, FAISS) | Andrew |
 | Text index (chunking, embeddings, ChromaDB) | Benedict |
 | Search tools, retrieval example | Kyle |

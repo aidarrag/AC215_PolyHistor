@@ -7,7 +7,7 @@ Working on one component without running everything.
 | Command | When | What it does |
 | --- | --- | --- |
 | `make pull-data` | On its own, rarely | Makes `data/` match the committed `.dvc` pointers: downloads what's missing, restores anything edited, does nothing if it already matches. `make run` does this first every time |
-| `make run` | Any time, including a fresh clone | Pulls first (`data/` then matches `data-v1` exactly), then runs every container in order. Steps whose output already exists skip themselves. Needs the gcloud login |
+| `make run` | Any time, including a fresh clone | Pulls first (`data/` then matches the `.dvc` pointers exactly: `data-v1`, WikiArt and the tags; the first pull is about 2.6 GB), then runs every container in order. Steps whose output already exists skip themselves. Needs the gcloud login |
 | `make api` | Quick restarts, or offline | Starts ChromaDB, the API and the web page on the data already on this machine; no pull, no pipeline |
 | `make fixture` | Quick test, or no bucket access | Everything on the 50-painting fixture, as `DATA_VERSION=fixture` |
 | `make rebuild` | After changing index code | Rebuilds both indexes for `DATA_VERSION` |
@@ -17,6 +17,9 @@ Working on one component without running everything.
 | `make rag-example` | MS2 evidence | One retrieval flow, brief → retrieved context, saved to `examples/rag_example_01.json` |
 | `make logs` | MS2 evidence | Saves every container's logs to `reports/ms2/logs/` |
 | `make test` | Before a pull request (`make test-<service>` for one service) | Runs every service's tests inside its own container (about a minute; never touches `data/`) |
+| `make eda` | Looking at the data | Profiles the raw AIC records and the WikiArt CSV into `reports/ms3/eda/eda-<v>.html` |
+| `make viewer` | Looking at the data | Paintings with their LLM tags, tag versions side by side, and the EDA report, at http://localhost:8765/services/preprocess/viewer/ |
+| `make tag`, `make tag-batch`, `make tag-eval` | Alex only (API credits) | Claude Haiku tags into `data/tags/`; the same through the Batch API at half price; a prompt scored on the 40-painting eval set |
 | `make down` / `make clean` | Housekeeping | Stop the containers / also delete generated data (keeps the `.dvc` files) |
 
 ## After a change
