@@ -39,6 +39,8 @@ Each container's own README has the details: what it reads and writes, when it s
 
 How they map to the course's [project template](https://github.com/dlops-io/project-setup-template/tree/milestone2): `ingest` is the data-collector; `preprocess`, `index-images` and `index-text` are the data-processor, split by step and by modality; `api` is the api-service; `frontend` is the frontend-app. The template's other services (MCP, model training and serving, workflows, deployment) belong to later milestones.
 
+**Next: the agent layer.** Lens sub-agents (social, political, historical, visual, …) each turn a brief into themes and search several times per theme with `polyhistor_search`; an orchestrator merges their candidate pools and explanations into the concept graph and picks the final 10. The plan is in the [README](../README.md#next-the-agent-layer); the orchestrator's workflow is an [open decision](decisions.md#open).
+
 ## How search works
 
 `packages/polyhistor_search`:

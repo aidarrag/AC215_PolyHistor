@@ -47,6 +47,21 @@ Each step is its own container with a `Dockerfile` and a README; the Python ones
 
 Code shared between containers (data formats, file paths, logging, the search tools, the CLIP model) is in [packages/](packages/README.md). How everything connects: [docs/architecture.md](docs/architecture.md).
 
+## Next: the agent layer
+
+MS2 built one search. The next step is the concept graph of [wireframe 1](docs/mockup.md): a brief explored through several lenses at once, with the reasons each painting belongs.
+
+```
+brief ─► lens sub-agents, in parallel (social · political · historical · visual · …)
+           each: brief → its own themes → several searches per theme → judges the results, re-queries if weak
+           returns: themes, candidate paintings, and an explanation for each, with the evidence behind it
+      ─► orchestrator: merges the candidate pools, builds the graph (themes ↔ paintings), picks the final 10
+```
+
+- **Sub-agents** take the brief, come up with themes in their lens (e.g. "Haussmann's boulevards", "Gaslight"), and search for each theme several times. Their tools: the existing text and image search, each painting's catalog description and LLM tags (themes, subjects, context, period, place), and a web-search tool for more context on a painting (Kyle). Every sub-agent returns the same format, so the orchestrator treats them alike and new lenses can be added.
+- **The orchestrator** takes their explanations and candidate pools, builds the graph and chooses the exhibit. How it does that is still open ([decisions](docs/decisions.md#open)).
+- **Evidence:** each link between a painting and a theme records where its support comes from: the catalog text or tags (grounded), a web source, or only the image or the model's own knowledge (inferred). These become the solid and dashed lines in the wireframe.
+
 ## Data
 
 **data-v1**, pulled from AIC on Oct 14, 2026: all 1,874 public-domain AIC paintings with an image (1,851 image files; AIC refuses 23). It is frozen: new data becomes a new version, never an overwrite. DVC stores it in `gs://polyhistor-215-project-data/dvc_store`, and git holds small `.dvc` pointer files, so a commit always identifies exactly one dataset. Every container logs the data version it used.

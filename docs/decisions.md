@@ -20,6 +20,7 @@ What we chose and why, and what's still open. Settle an open item, then update t
 | Web page | One static page behind nginx, which forwards `/api/*` to the API | No build step; works unchanged on a laptop or a VM |
 | Logs | One readable line per event (time, container, data version, event, message), each search traced step by step with a request id; `LOG_FORMAT=json` for a log system | People read the MS2 logs; a log system would read JSON |
 | Model weights | Baked into every image that uses them (index-text, index-images, api) at build time; containers run offline and load models at startup | Small pinned models (about 1 GB) that don't change: no download at runtime, no dependency on Hugging Face, fast first search |
+| Agent layer | Lens sub-agents (social, political, historical, visual, …) each turn the brief into themes, search several times per theme with the existing search tools, and return themes, candidate paintings and explanations in one shared format; an orchestrator merges them into the concept graph and picks the final 10 | Matches wireframe 1's graph of themes and paintings; each lens can be built and tested on its own; the shared format lets lenses be added without changing the orchestrator |
 
 ## Open
 
@@ -28,4 +29,5 @@ What we chose and why, and what's still open. Settle an open item, then update t
 | Moksha | Deployment (later milestone): run on a GCP VM with a dedicated service account attached for bucket access |
 | Benedict | A shared ChromaDB beyond each machine's own (e.g. one on the VM), and backups |
 | Team | Serving images from cloud storage instead of the API, at deployment |
-| Team | The agent layer for later milestones: an LLM that plans several searches and writes grounded explanations, using the search tools |
+| Team | The orchestrator's workflow: how it merges the sub-agents' pools, which links between paintings and themes it adds beyond the ones the sub-agents found, and how it picks the final 10 (an LLM, a scoring rule for coverage and diversity, or both) |
+| Team | The sub-agents' shared output format, and which lenses to start with |
