@@ -23,6 +23,14 @@ def client(tmp_path_factory):
     pd.DataFrame(rows).to_parquet(catalog, index=False)
     (catalog.parent / "images").mkdir()
     (catalog.parent / "images" / "1.jpg").write_bytes(b"\xff\xd8 not really a jpeg")
+    # Tags for the first painting only, plus one for a painting that isn't in the catalog (ignored)
+    tags = data / "tags" / "tags-v2c" / "aic-test.jsonl"
+    tags.parent.mkdir(parents=True)
+    tags.write_text("\n".join(json.dumps(t) for t in [
+        {"artwork_id": rows[0]["artwork_id"], "themes": ["urban modernity"], "subjects": ["umbrellas"],
+         "basis": "image+metadata", "prompt_version": "tags-v2c"},
+        {"artwork_id": "aic:not-in-catalog", "themes": ["urban modernity"]},
+    ]))
 
     from src.main import app  # imported only now: the API loads the catalog at import time
     return TestClient(app), rows
@@ -55,6 +63,30 @@ def test_search_without_built_indexes_answers_503(client):
     response = client[0].post("/search", json={"query": "rainy Paris street"})
     assert response.status_code == 503
     assert "No image index built" in response.json()["detail"]
+
+
+def test_tags_are_loaded_for_catalog_paintings_only(client):
+    c, rows = client
+    assert c.get(f"/artworks/{rows[0]['artwork_id']}/tags").json()["themes"] == ["urban modernity"]
+    assert c.get(f"/artworks/{rows[1]['artwork_id']}/tags").status_code == 404
+    assert c.get("/artworks/aic:not-in-catalog/tags").status_code == 404
+
+
+def test_find_artworks_by_field_and_tag(client):
+    c, rows = client
+    by_artist = c.get("/artworks", params={"artist": rows[0]["artist"][:4].lower()}).json()
+    assert rows[0]["artwork_id"] in [a["artwork_id"] for a in by_artist]
+    by_tag = c.get("/artworks", params={"tag": "MODERNITY"}).json()
+    assert [a["artwork_id"] for a in by_tag] == [rows[0]["artwork_id"]]
+    assert by_tag[0]["tags"]["subjects"] == ["umbrellas"]
+    assert c.get("/artworks", params={"tag": "no such tag anywhere"}).json() == []
+    assert c.get("/artworks").status_code == 422          # at least one filter
+
+
+def test_similar_without_built_index_answers_503(client):
+    c, rows = client
+    assert c.get(f"/artworks/{rows[0]['artwork_id']}/similar").status_code == 503
+    assert c.get("/artworks/aic:does-not-exist/similar").status_code == 404
 
 
 def test_serves_dataset_images(client):

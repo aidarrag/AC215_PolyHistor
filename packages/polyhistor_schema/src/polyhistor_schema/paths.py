@@ -92,5 +92,10 @@ def index_dir(kind: str) -> Path:
     return data_dir() / "indexes" / data_version() / kind
 
 
+def tags_dir() -> Path:
+    """The LLM tags in use: data/tags/<TAGS_VERSION>/ (one <source>-<version>.jsonl per source; services/tag)."""
+    return data_dir() / "tags" / os.environ.get("TAGS_VERSION", "tags-v2c")
+
+
 def fixtures_path() -> Path:
     return Path(os.environ.get("FIXTURES_PATH", REPO_ROOT / "fixtures" / "artworks_sample.jsonl"))

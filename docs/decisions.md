@@ -20,6 +20,10 @@ What we chose and why, and what's still open. Settle an open item, then update t
 | Web page | One static page behind nginx, which forwards `/api/*` to the API | No build step; works unchanged on a laptop or a VM |
 | Logs | One readable line per event (time, container, data version, event, message), each search traced step by step with a request id; `LOG_FORMAT=json` for a log system | People read the MS2 logs; a log system would read JSON |
 | Model weights | Baked into every image that uses them (index-text, index-images, api) at build time; containers run offline and load models at startup | Small pinned models (about 1 GB) that don't change: no download at runtime, no dependency on Hugging Face, fast first search |
+| Agent layer | Lens sub-agents (visual; artist and artist relations; historical context; subjects and literary references) each turn the brief into themes, search several times per theme with the existing search tools, and return themes, candidate paintings and explanations in one shared format; an orchestrator merges them into the concept graph and picks the final 10 | Matches wireframe 1's graph of themes and paintings; each lens can be built and tested on its own; the shared format lets lenses be added without changing the orchestrator |
+| Agent framework | The Anthropic Python SDK with our own small tool loop (`services/agent/src/lens.py`); the orchestrator is plain Python (`asyncio`). No agent framework and not the Claude Agent SDK | Each lens is one tool-use loop and the fan-out and merge are fixed steps; the Agent SDK brings a computer-use harness (shell, files, a process per agent) we don't need. Revisit if the orchestrator becomes dynamic (e.g. sending lenses back for more) |
+| Agent tools | An MCP server (`services/mcp`) whose tools call the API: semantic search, exact lookups by field and tag, a painting in full with its image, more-like-this. The agent connects as an MCP client | Matches the course template; one home for every tool (Kyle's web search too); the same tools work in Claude Desktop for testing |
+| Agent instructions | One prompt file per lens (`services/agent/src/prompts/<lens>.md`) after a shared `common.md`; answers validated against the shared format, invented `artwork_id`s dropped | A lens is changed or added by editing a file; the format check keeps every lens's output usable |
 
 ## Open
 
@@ -28,4 +32,6 @@ What we chose and why, and what's still open. Settle an open item, then update t
 | Moksha | Deployment (later milestone): run on a GCP VM with a dedicated service account attached for bucket access |
 | Benedict | A shared ChromaDB beyond each machine's own (e.g. one on the VM), and backups |
 | Team | Serving images from cloud storage instead of the API, at deployment |
-| Team | The agent layer for later milestones: an LLM that plans several searches and writes grounded explanations, using the search tools |
+| Team | The orchestrator's workflow: how it merges the sub-agents' pools, which links between paintings and themes it adds beyond the ones the sub-agents found, and how it picks the final 10 (an LLM, a scoring rule for coverage and diversity, or both) |
+| Lens owners | Each lens prompt (`services/agent/src/prompts/`): visual, historical and literary are drafts with no owner yet; artist is Moksha's |
+| Kyle | Web search for the agents: our own MCP tool, or Anthropic's built-in one (`AGENT_WEB_SEARCH=1`) |

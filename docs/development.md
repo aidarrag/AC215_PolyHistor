@@ -14,6 +14,7 @@ Working on one component without running everything.
 | `make pipeline` | Building a new data version | Pipeline steps only, e.g. `DATA_VERSION=data-v2 INGEST_MODE=aic DOWNLOAD_IMAGES=1 make pipeline` |
 | `make push-data` | After building a new version or index | Versions it with DVC, uploads it, and prints the git commands to commit the `.dvc` files |
 | `make data-status` | Checking | Compares local data with the bucket |
+| `make exhibit BRIEF="..."` | Trying the agents | Every lens on one brief (or `LENSES=visual`), saved to `examples/exhibits/`. Needs `ANTHROPIC_API_KEY`; costs API credits |
 | `make rag-example` | MS2 evidence | One retrieval flow, brief → retrieved context, saved to `examples/rag_example_01.json` |
 | `make logs` | MS2 evidence | Saves every container's logs to `reports/ms2/logs/` |
 | `make test` | Before a pull request (`make test-<service>` for one service) | Runs every service's tests inside its own container (about a minute; never touches `data/`) |
@@ -98,7 +99,7 @@ Pushing needs write access to the bucket.
 
 ## Tests
 
-Each service has a `tests/` folder (shared packages too). `make test` runs them all, and `make test-<service>` one (`test-ingest`, `test-preprocess`, `test-index-images`, `test-index-text`, `test-api`), each inside its own container: the tests are mounted at run time rather than baked into the images, and pytest is added on the fly (`uv run --with pytest`), so images and lockfiles don't change. Tests work in temporary folders and never touch `data/`, the network, ChromaDB or the models.
+Each service has a `tests/` folder (shared packages too). `make test` runs them all, and `make test-<service>` one (`test-ingest`, `test-preprocess`, `test-index-images`, `test-index-text`, `test-api`, `test-mcp`, `test-agent`), each inside its own container: the tests are mounted at run time rather than baked into the images, and pytest is added on the fly (`uv run --with pytest`), so images and lockfiles don't change. Tests work in temporary folders and never touch `data/`, the network, ChromaDB or the models; the agent's tests use a fake Claude, so they cost nothing.
 
 | Where | Covers |
 | --- | --- |

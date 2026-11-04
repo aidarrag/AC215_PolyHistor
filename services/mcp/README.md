@@ -1,0 +1,30 @@
+# mcp
+
+The tools the lens agents use, served over the [Model Context Protocol](https://modelcontextprotocol.io). Owner: Moksha.
+
+Every tool is a thin wrapper around the API: the API holds the catalog, the tags, the models and the indexes, so this container is small and loads no model. Because MCP is a standard, the same tools work in the agent service and in any MCP client (Claude Desktop, Claude Code, the MCP Inspector), which is handy for trying them by hand.
+
+| Tool | What it does | API call |
+| --- | --- | --- |
+| `search_paintings` | Search by meaning: `text` (catalog descriptions), `image` (what the painting looks like) or `combined` | `POST /search` |
+| `find_paintings` | Exact lookups: artist, title, style, tag, years. For when the agent knows what it wants | `GET /artworks?...` |
+| `get_painting` | One painting in full: catalog record, tags, and the image itself (at most 512 px) | `GET /artworks/{id}`, `/tags`, `/images/...` |
+| `similar_paintings` | Paintings that look like a given one | `GET /artworks/{id}/similar` |
+
+Results are compact JSON: the agent reads every token, so only what helps it decide is included (a search hit's matching passage is cut to 400 characters; `get_painting` has the full description). An API error reaches the agent as the tool's error message, so it can correct itself.
+
+| | |
+| --- | --- |
+| Reads | the API (`API_URL`, `http://api:8000` in compose) |
+| Serves | MCP over streamable HTTP at `/mcp`: `http://mcp:8000/mcp` inside compose, `http://localhost:8003/mcp` from your machine |
+| Settings | `API_URL`, `MCP_HOST_PORT` |
+
+**Adding a tool:** one more `@mcp.tool` function in `src/server.py`, with a docstring that tells the agent when to use it (the docstring *is* the tool's description), and a test in `tests/`. Kyle's web search could go here, or the agent can use Anthropic's own web search instead (`AGENT_WEB_SEARCH=1`).
+
+## Run it
+
+```bash
+make api                                   # with the API and the agents; tools at http://localhost:8003/mcp
+npx @modelcontextprotocol/inspector        # optional: try the tools by hand (connect to http://localhost:8003/mcp)
+make test-mcp                              # tests, with a fake API (no other container needed)
+```

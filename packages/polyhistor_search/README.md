@@ -1,6 +1,6 @@
 # polyhistor_search
 
-The search tools the API calls: a brief in, the best-matching paintings out. Owner: Kyle.
+The search tools the API calls: a brief in, the best-matching paintings out. Owner: Kyle. In the agent layer, these are also the tools the lens sub-agents search with, several times per theme ([README](../../README.md#the-agent-layer)).
 
 Text and image search work very similarly:
 

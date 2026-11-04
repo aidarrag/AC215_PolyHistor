@@ -40,12 +40,50 @@ Each step is its own container with a `Dockerfile` and a README; the Python ones
 | index-images | Embeds every image with CLIP into a FAISS index | [services/index_images](services/index_images/README.md) |
 | index-text | Chunks and embeds the catalog text into ChromaDB | [services/index_text](services/index_text/README.md) |
 | api | FastAPI: searches both indexes and merges the results | [services/api](services/api/README.md) |
+| mcp | The agents' tools over MCP: search, exact lookups, a painting in full (record, tags, image) | [services/mcp](services/mcp/README.md) |
+| agent | The lens sub-agents and the orchestrator: a brief in, a concept graph and an exhibit out | [services/agent](services/agent/README.md) |
 | frontend | The web page | [services/frontend](services/frontend/README.md) |
 | data-versioning | DVC: pushes and pulls versioned data to the bucket | [services/data_versioning](services/data_versioning/README.md) |
 | tag | LLM tags for every painting (Claude Haiku): object type, subjects, themes, mood, period, place, context. Run by Alex only (API credits); everyone else gets the tags with the data | [services/tag](services/tag/src/main.py) |
 | explore | `make eda` (a profile of the raw data) and `make viewer` (paintings with their tags, on localhost:8765) | [viewer](services/preprocess/viewer/README.md) |
 
 Code shared between containers (data formats, file paths, logging, the search tools, the CLIP model) is in [packages/](packages/README.md). How everything connects: [docs/architecture.md](docs/architecture.md).
+
+## The agent layer
+
+MS2 built one search. The next step is the concept graph of [wireframe 1](docs/mockup.md): a brief explored through several lenses at once, with the reasons each painting belongs.
+
+```
+brief ─► lens sub-agents, in parallel (visual · artist · historical · literary · …)
+           each: brief → its own themes → several searches per theme → judges the results, re-queries if weak
+           returns: themes, candidate paintings, and an explanation for each, with the evidence behind it
+      ─► orchestrator: merges the candidate pools, builds the graph (themes ↔ paintings), picks the final 10
+```
+
+- **Sub-agents** take the brief, come up with themes in their lens (e.g. "Haussmann's boulevards", "Gaslight"), and search for each theme several times. Their tools: the existing text and image search, each painting's catalog description and LLM tags (themes, subjects, context, period, place), and a web-search tool for more context on a painting (Kyle). Every sub-agent returns the same format, so the orchestrator treats them alike and new lenses can be added.
+- **The orchestrator** takes their explanations and candidate pools, builds the graph and chooses the exhibit. How it does that is still open ([decisions](docs/decisions.md#open)).
+- **Built so far** (the skeleton): four lenses (visual, artist and artist relations, historical context, subjects and literary references), each a prompt file; the tools in an MCP server; the shared format in `polyhistor_schema`; a placeholder orchestrator. Try it with `make exhibit BRIEF="..."` (needs `ANTHROPIC_API_KEY`). Details: [services/agent](services/agent/README.md).
+
+### Where your code goes
+
+The skeleton runs end to end; each piece below is a working first draft or placeholder for its owner to replace. Owners marked TBD: claim one by putting your name here and in the file's first line.
+
+| Piece | Owner | Where | What's there now |
+| --- | --- | --- | --- |
+| Visual lens | TBD | [services/agent/src/prompts/visual.md](services/agent/src/prompts/visual.md) | A first-draft prompt |
+| Artist and artist relations lens | Moksha | [services/agent/src/prompts/artist.md](services/agent/src/prompts/artist.md) | A first-draft prompt |
+| Historical context lens | TBD | [services/agent/src/prompts/historical.md](services/agent/src/prompts/historical.md) | A first-draft prompt |
+| Subjects and literary references lens | TBD | [services/agent/src/prompts/literary.md](services/agent/src/prompts/literary.md) | A first-draft prompt |
+| Rules shared by every lens (evidence kinds, output) | Moksha; changes agreed with the lens owners | [services/agent/src/prompts/common.md](services/agent/src/prompts/common.md) | Done |
+| Orchestrator: extra links, picking the exhibit, second rounds | TBD ([open decision](docs/decisions.md#open)) | [services/agent/src/orchestrator.py](services/agent/src/orchestrator.py): `merge` and `choose_exhibit` | A placeholder score |
+| Web search for the agents | Kyle | a new `@mcp.tool` in [services/mcp/src/server.py](services/mcp/src/server.py), or Anthropic's own (`AGENT_WEB_SEARCH=1`) | Not built |
+| Any other tool the agents need | whoever needs it | one `@mcp.tool` per tool in [services/mcp/src/server.py](services/mcp/src/server.py); its API endpoint in [services/api/src/main.py](services/api/src/main.py) | Search, lookups, a painting in full, similar |
+| Generated descriptions for WikiArt | Alex | [services/tag](services/tag/src/main.py) (a `description` field in the prompt) | Not built |
+| `data-v2` (AIC + WikiArt) catalog and indexes | Alex (catalog), Andrew (image index), Benedict (text index) | [services/preprocess](services/preprocess/README.md), [services/index_images](services/index_images/README.md), [services/index_text](services/index_text/README.md) | Not built; the agents run on `data-v1` until then |
+| Evaluating exhibits (briefs with expected paintings, an LLM judge) | TBD | a new `services/agent/eval/` | Not built |
+| The shared format (Theme, PaintingLink, LensResult, …) | Moksha; change only after telling everyone | [packages/polyhistor_schema/.../models.py](packages/polyhistor_schema/src/polyhistor_schema/models.py) | Done |
+| The concept-graph web page | TBD | [services/frontend](services/frontend/README.md) (calls `/agent/exhibits`) | Not built |
+- **Evidence:** each link between a painting and a theme records where its support comes from: the catalog text or tags (grounded), a web source, or only the image or the model's own knowledge (inferred). These become the solid and dashed lines in the wireframe.
 
 ## Data
 
