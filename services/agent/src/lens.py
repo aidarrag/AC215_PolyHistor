@@ -2,29 +2,37 @@
 
 The loop (the same for every lens; only the prompt differs):
   1. Claude gets the instructions (prompts/common.md + prompts/<lens>.md), the brief, and the tools.
-  2. It calls tools: searches, exact lookups, reading paintings (with their images), more-like-this.
-     We run the calls it asks for (several at once if it asks for several) and send back the results.
-  3. When it's done it calls submit_result with its themes and links. We check that answer against the
+  2. It says what it's looking for and calls tools: searches, exact lookups, reading paintings (with their images),
+     more-like-this. We run the calls it asks for (several at once if it asks for several) and send back the results.
+  3. When it's done it calls submit_result with its reasoning, themes and links. We check that answer against the
      shared format; if it's wrong, the errors go back to Claude to fix.
   4. Links to paintings it never saw in a tool result (an invented artwork_id) are dropped.
 
+Prompt caching: every turn resends the whole conversation, so the unchanged start of it (tools, instructions,
+earlier turns) is marked cacheable and re-read at about a tenth of the input price (see _cacheable).
+
+Every tool call is recorded by the code (LensResult.tool_calls), and every turn (what Claude said, what it called,
+what came back) goes into a LensRun's trace: the agent viewer (services/agent/viewer/) shows it.
 MAX_TURNS bounds a run: on the last turns Claude must submit what it has.
 """
 
 import asyncio
 import json
 import re
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from pydantic import BaseModel, Field, ValidationError
 
-from polyhistor_schema import Evidence, ExhibitRequest, LensResult, PaintingLink, Theme
+from polyhistor_schema import (Evidence, ExhibitRequest, LensResult, PaintingLink, PaintingSummary, Theme, ToolCall,
+                               TraceTurn)
 from polyhistor_schema.logging import log
 from src import llm
 
 PROMPTS = Path(__file__).parent / "prompts"
 SHARED_PROMPTS = {"common", "orchestrator"}   # prompt files that aren't lenses
 MAX_TURNS = 12
+TRACE_RESULT_CHARS = 3000                      # a tool result as kept in the trace
 
 
 def available_lenses() -> list[str]:
@@ -48,9 +56,9 @@ def brief_message(req: ExhibitRequest) -> str:
 
 # ---------------------------------------------------------------------------- what Claude submits
 class SubmittedTheme(BaseModel):
-    name: str = Field(description="Short, specific: \"Haussmann's boulevards\", not \"the city\"")
-    description: str = Field(description="One or two sentences: what the theme is and why it matters for the brief")
-    queries: list[str] = Field(default_factory=list, description="The searches and lookups you ran for it")
+    name: str = Field(description="Short and specific, readable by a visitor: \"Haussmann's boulevards\", not \"the city\"")
+    description: str = Field(description="One or two sentences: what the theme is")
+    rationale: str = Field(description="One or two sentences: why this theme answers the brief, from your lens")
 
 
 class SubmittedLink(BaseModel):
@@ -62,7 +70,10 @@ class SubmittedLink(BaseModel):
 
 
 class Submission(BaseModel):
-    summary: str = Field(description="Two or three sentences: what this lens found in the brief")
+    reasoning: str = Field(description="One paragraph: how you read the brief through your lens, the ideas you "
+                                       "considered, why you chose these themes over others, and what the "
+                                       "collection lacked")
+    summary: str = Field(description="Two or three sentences: what this lens found")
     themes: list[SubmittedTheme] = Field(min_length=1)
     links: list[SubmittedLink]
 
@@ -82,21 +93,28 @@ def _inline_refs(schema: dict) -> dict:
 
 SUBMIT_TOOL = {
     "name": "submit_result",
-    "description": "Submit your finished themes and painting links. Call this once, at the end.",
+    "description": "Submit your reasoning, themes and painting links. Call this once, at the end.",
     "input_schema": _inline_refs(Submission.model_json_schema()),
 }
-
-ARTWORK_ID = re.compile(r'"artwork_id":\s*"([^"]+)"')
 
 
 def slug(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
 
 
-def to_result(lens: str, sub: Submission, seen: set[str]) -> tuple[LensResult, list[str]]:
+@dataclass
+class LensRun:
+    """Everything one lens produced: its result, plus what it saw and did (for the response and the viewer)."""
+
+    result: LensResult
+    trace: list[TraceTurn]
+    paintings: dict[str, PaintingSummary] = field(default_factory=dict)
+
+
+def to_result(lens: str, sub: Submission, seen: dict, calls: list[ToolCall]) -> tuple[LensResult, list[str]]:
     """The submission in the shared format, with theme ids; links to unseen paintings or unknown themes dropped."""
     themes = [Theme(theme_id=f"{lens}:{slug(t.name)}", lens=lens, name=t.name, description=t.description,
-                    queries=t.queries) for t in sub.themes]
+                    rationale=t.rationale) for t in sub.themes]
     by_name = {t.name.lower(): t.theme_id for t in themes}
     links, dropped = [], []
     for link in sub.links:
@@ -106,74 +124,136 @@ def to_result(lens: str, sub: Submission, seen: set[str]) -> tuple[LensResult, l
             continue
         links.append(PaintingLink(artwork_id=link.artwork_id, theme_id=theme_id, strength=link.strength,
                                   explanation=link.explanation, evidence=link.evidence))
-    return LensResult(lens=lens, summary=sub.summary, themes=themes, links=links), dropped
+    return LensResult(lens=lens, summary=sub.summary, reasoning=sub.reasoning, themes=themes, links=links,
+                      tool_calls=calls), dropped
 
 
 # ---------------------------------------------------------------------------- the loop
 async def run_lens(lens: str, req: ExhibitRequest, tools, client=None, model: str = llm.MODEL,
-                   max_turns: int = MAX_TURNS) -> LensResult:
+                   max_turns: int = MAX_TURNS) -> LensRun:
     """tools: anything with definitions() and async call(name, args) (McpTools, or a fake in tests)."""
     client = client or llm.client()
     system = system_prompt(lens, req)
     tool_defs = tools.definitions() + llm.server_tools() + [SUBMIT_TOOL]
-    messages = [{"role": "user", "content": brief_message(req)}]
-    seen: set[str] = set()
-    tokens = {"in": 0, "out": 0}
+    tool_defs[-1] = {**tool_defs[-1], "cache_control": CACHE}           # cache the tools ...
+    system_blocks = [{"type": "text", "text": system, "cache_control": CACHE}]   # ... and the instructions
+    messages = [{"role": "user", "content": [{"type": "text", "text": brief_message(req)}]}]
+    seen: dict[str, PaintingSummary] = {}      # every painting a tool returned
+    calls: list[ToolCall] = []
+    trace: list[TraceTurn] = []
+    tokens = {"in": 0, "out": 0, "cached": 0}
     log("agent", "LENS", f"{lens}: started on \"{req.brief}\"")
 
     for turn in range(1, max_turns + 1):
         must_submit = turn >= max_turns - 1
+        _cacheable(messages)
         response = await client.messages.create(
-            model=model, max_tokens=llm.MAX_TOKENS, system=system, tools=tool_defs, messages=messages,
+            model=model, max_tokens=llm.MAX_TOKENS, system=system_blocks, tools=tool_defs, messages=messages,
             **({"tool_choice": {"type": "tool", "name": "submit_result"}} if must_submit else {}))
-        tokens["in"] += response.usage.input_tokens
-        tokens["out"] += response.usage.output_tokens
+        usage = response.usage
+        cached = getattr(usage, "cache_read_input_tokens", 0) or 0
+        tokens["in"] += usage.input_tokens + cached + (getattr(usage, "cache_creation_input_tokens", 0) or 0)
+        tokens["cached"] += cached
+        tokens["out"] += usage.output_tokens
         messages.append({"role": "assistant", "content": response.content})
+        said = " ".join(b.text for b in response.content if b.type == "text").strip()
+        step = TraceTurn(turn=turn, text=said)
+        trace.append(step)
+        if said:
+            log("agent", "THINKING", f"{lens}: {said}")
         if response.stop_reason == "pause_turn":   # a long server-side web search: let it continue
             continue
 
         uses = [b for b in response.content if b.type == "tool_use"]
         if not uses:
-            messages.append({"role": "user", "content": "Use the tools, then call submit_result with your result."})
+            messages.append({"role": "user", "content": [
+                {"type": "text", "text": "Use the tools, then call submit_result with your result."}]})
             continue
 
         for use in uses:
             if use.name == "submit_result":
                 try:
-                    result, dropped = to_result(lens, Submission(**use.input), seen)
+                    result, dropped = to_result(lens, Submission(**use.input), seen, calls)
                 except ValidationError:
                     continue   # answered below, with the errors, like every other tool call
+                step.calls.append({"name": "submit_result", "arguments": {}, "is_error": False,
+                                   "result": f"{len(result.themes)} themes, {len(result.links)} links"
+                                             + (f"; dropped: {', '.join(dropped)}" if dropped else "")})
                 log("agent", "LENS", f"{lens}: done in {turn} turns · {len(result.themes)} themes · "
                     f"{len(result.links)} links · {len({l.artwork_id for l in result.links})} paintings · "
-                    f"{tokens['in']:,} tokens in, {tokens['out']:,} out"
+                    f"{tokens['in']:,} tokens in ({tokens['cached']:,} from cache), {tokens['out']:,} out"
                     + (f"\ndropped (painting never returned by a tool, or unknown theme): {', '.join(dropped)}"
                        if dropped else ""))
-                return result
+                used = {l.artwork_id for l in result.links}
+                return LensRun(result, trace, {a: p for a, p in seen.items() if a in used})
 
         log("agent", "TOOLS", f"{lens}: turn {turn}: " + " · ".join(_describe(u) for u in uses))
         results = await asyncio.gather(*(_answer(u, tools, seen) for u in uses))
-        messages.append({"role": "user", "content": list(results)})
+        messages.append({"role": "user", "content": [r for r, _ in results]})
+        for use, (answer, found) in zip(uses, results):
+            if use.name == "submit_result":
+                step.calls.append({"name": "submit_result", "arguments": {}, "is_error": True,
+                                   "result": answer["content"][:TRACE_RESULT_CHARS]})
+                continue
+            calls.append(ToolCall(turn=turn, name=use.name, arguments=use.input, is_error=answer["is_error"],
+                                  artwork_ids=found))
+            text = " ".join(b["text"] for b in answer["content"] if b["type"] == "text")
+            images = sum(b["type"] == "image" for b in answer["content"])
+            step.calls.append({"name": use.name, "arguments": use.input, "is_error": answer["is_error"],
+                               "result": text[:TRACE_RESULT_CHARS], "images": images})
 
     raise RuntimeError(f"{lens}: no valid result after {max_turns} turns")
 
 
-async def _answer(use, tools, seen: set[str]) -> dict:
-    """The tool_result for one tool call: the tool's output, or why it failed."""
+CACHE = {"type": "ephemeral"}
+
+
+def _cacheable(messages: list) -> None:
+    """Mark the end of the conversation so far as cacheable (and unmark the previous end): the next request then
+    re-reads everything up to here from the cache. With the tools and instructions that is 3 cache breakpoints
+    (Anthropic allows 4)."""
+    for message in messages:
+        if message["role"] == "user" and isinstance(message["content"], list):
+            for block in message["content"]:
+                if isinstance(block, dict):
+                    block.pop("cache_control", None)
+    last = messages[-1]
+    if last["role"] == "user" and isinstance(last["content"], list) and isinstance(last["content"][-1], dict):
+        last["content"][-1]["cache_control"] = CACHE
+
+
+async def _answer(use, tools, seen: dict) -> tuple[dict, list[str]]:
+    """The tool_result for one tool call (the tool's output, or why it failed), and the paintings it returned."""
     if use.name == "submit_result":
         try:
             Submission(**use.input)
             content, failed = "Submitted.", False
         except ValidationError as err:
             content, failed = f"Your submission doesn't match the format; fix these and submit again:\n{err}", True
-        return {"type": "tool_result", "tool_use_id": use.id, "content": content, "is_error": failed}
+        return {"type": "tool_result", "tool_use_id": use.id, "content": content, "is_error": failed}, []
     try:
         content, failed = await tools.call(use.name, use.input)
     except Exception as err:   # the tool server itself failed: tell Claude, don't crash the lens
         content, failed = [{"type": "text", "text": f"Tool failed: {err}"}], True
+    found = []
     for block in content:
         if block["type"] == "text":
-            seen.update(ARTWORK_ID.findall(block["text"]))
-    return {"type": "tool_result", "tool_use_id": use.id, "content": content, "is_error": failed}
+            for p in _paintings(block["text"]):
+                seen.setdefault(p.artwork_id, p)
+                found.append(p.artwork_id)
+    return {"type": "tool_result", "tool_use_id": use.id, "content": content, "is_error": failed}, found
+
+
+def _paintings(text: str) -> list[PaintingSummary]:
+    """The paintings in a tool's JSON output (a list of hits, or one painting's record)."""
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return []
+    items = data if isinstance(data, list) else [data]
+    return [PaintingSummary(artwork_id=d["artwork_id"], title=d.get("title") or d["artwork_id"],
+                            artist=d.get("artist"), date=d.get("date") or d.get("date_display"))
+            for d in items if isinstance(d, dict) and d.get("artwork_id")]
 
 
 def _describe(use) -> str:

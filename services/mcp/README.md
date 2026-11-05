@@ -8,7 +8,7 @@ Every tool is a thin wrapper around the API: the API holds the catalog, the tags
 | --- | --- | --- |
 | `search_paintings` | Search by meaning: `text` (catalog descriptions), `image` (what the painting looks like) or `combined` | `POST /search` |
 | `find_paintings` | Exact lookups: artist, title, style, tag, years. For when the agent knows what it wants | `GET /artworks?...` |
-| `get_painting` | One painting in full: catalog record, tags, and the image itself (at most 512 px) | `GET /artworks/{id}`, `/tags`, `/images/...` |
+| `get_painting` | One painting in full: catalog record, tags, and always the image itself (at most 512 px), so the agent looks before it chooses | `GET /artworks/{id}`, `/tags`, `/images/...` |
 | `similar_paintings` | Paintings that look like a given one | `GET /artworks/{id}/similar` |
 
 Results are compact JSON: the agent reads every token, so only what helps it decide is included (a search hit's matching passage is cut to 400 characters; `get_painting` has the full description). An API error reaches the agent as the tool's error message, so it can correct itself.

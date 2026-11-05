@@ -153,8 +153,8 @@ class Theme(BaseModel):
     theme_id: str = Field(description='"<lens>:<slug>", e.g. "historical:haussmanns-boulevards"')
     lens: str
     name: str
-    description: str
-    queries: list[str] = Field(default_factory=list, description="The searches the agent ran for it")
+    description: str = Field(description="What the theme is")
+    rationale: str = Field(default="", description="Why this theme answers the brief, from this lens")
 
 
 class PaintingLink(BaseModel):
@@ -174,13 +174,26 @@ class PaintingLink(BaseModel):
         return "grounded" if kinds & {"catalog", "tags"} else "web" if "web" in kinds else "inferred"
 
 
+class ToolCall(BaseModel):
+    """One tool call a lens made, recorded by the code (not the model's own account)."""
+
+    turn: int
+    name: str
+    arguments: dict
+    is_error: bool = False
+    artwork_ids: list[str] = Field(default_factory=list, description="Paintings the call returned")
+
+
 class LensResult(BaseModel):
-    """What every lens sub-agent returns: its themes, the paintings it links to them, and a short summary."""
+    """What every lens sub-agent returns: its themes, the paintings it links to them, how it got there."""
 
     lens: str
-    summary: str
+    summary: str = Field(description="Two or three sentences: what this lens found")
+    reasoning: str = Field(default="", description="How the lens read the brief, which ideas it weighed, why it "
+                                                   "chose these themes, and what the collection lacked")
     themes: list[Theme]
     links: list[PaintingLink]
+    tool_calls: list[ToolCall] = Field(default_factory=list)
 
 
 class ExhibitRequest(BaseModel):
@@ -190,6 +203,7 @@ class ExhibitRequest(BaseModel):
     lenses: list[str] | None = Field(default=None, description="Which lenses to run; all of them by default")
     exhibit_size: int = Field(default=10, ge=1, le=30)
     filters: SearchFilters = Field(default_factory=SearchFilters)
+    debug: bool = Field(default=False, description="Include each lens's full trace (what it said and every tool call)")
 
 
 class ConceptGraph(BaseModel):
@@ -200,11 +214,30 @@ class ConceptGraph(BaseModel):
     links: list[PaintingLink]
 
 
+class PaintingSummary(BaseModel):
+    """Enough to show a painting in a list: the agents' results carry these for every painting in the pool."""
+
+    artwork_id: str
+    title: str
+    artist: str | None = None
+    date: str | None = None
+
+
+class TraceTurn(BaseModel):
+    """One turn of a lens's conversation, for debugging: what Claude said, and the tools it called."""
+
+    turn: int
+    text: str = Field(default="", description="What Claude wrote this turn (its stated reasoning)")
+    calls: list[dict] = Field(default_factory=list, description="name, arguments, is_error, result (shortened)")
+
+
 class ExhibitResponse(BaseModel):
     """What POST /exhibits returns."""
 
     brief: str
     exhibit: list[str] = Field(description="The chosen paintings, in order")
     graph: ConceptGraph
-    lens_summaries: dict[str, str]
+    lenses: dict[str, LensResult] = Field(default_factory=dict, description="Each lens's full result, reasoning included")
+    paintings: dict[str, PaintingSummary] = Field(default_factory=dict, description="Title, artist, date of each painting in the pool")
     failed_lenses: dict[str, str] = Field(default_factory=dict, description="Lenses that failed, with the reason")
+    traces: dict[str, list[TraceTurn]] | None = Field(default=None, description="Only with debug: each lens, turn by turn")

@@ -6,7 +6,7 @@ export GIT_COMMIT
 
 .PHONY: run api down pull-data push-data data-status pipeline rebuild fixture rag-example logs test clean lock \
 	test-ingest test-preprocess test-index-images test-index-text test-api test-mcp test-agent tag tag-batch tag-eval eda viewer \
-	exhibit
+	exhibit exhibit-viewer
 
 # ---- Run the app ---------------------------------------------------------------------------------------------
 
@@ -141,6 +141,11 @@ exhibit:
 	@echo "waiting for the API to load its models and indexes..."; \
 	  until docker compose exec -T api python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')" 2>/dev/null; do sleep 2; done
 	docker compose run --rm --no-deps agent uv run --frozen --no-sync python -m src.cli "$(BRIEF)" --lenses "$(LENSES)" --size $(SIZE)
+
+## make exhibit-viewer: open the agent viewer on the newest run (services/agent/viewer/index.html, in your browser)
+exhibit-viewer:
+	@open services/agent/viewer/index.html 2>/dev/null || xdg-open services/agent/viewer/index.html 2>/dev/null || \
+	  echo "Open services/agent/viewer/index.html in your browser"
 
 # ---- Tests ---------------------------------------------------------------------------------------------------
 

@@ -7,7 +7,7 @@ the agent service, or Claude Desktop / Claude Code for trying them by hand (http
 Tools
   search_paintings   fuzzy search by meaning: catalog text (bge), the image itself (CLIP), or both
   find_paintings     exact lookups: artist, title, style, tag, years (when the agent knows what it wants)
-  get_painting       one painting in full: catalog record, LLM tags, and the image itself (so the agent can look)
+  get_painting       one painting in full: catalog record, LLM tags, and always the image (so the agent looks)
   similar_paintings  paintings that look like a given one (CLIP image vectors)
 
 Results are compact JSON: the agent reads every token, so only what helps it decide is included.
@@ -73,6 +73,11 @@ def _raise_for_status(response: httpx.Response) -> None:
         raise ValueError(f"API {response.status_code}: {detail}")
 
 
+def _id(artwork_id: str) -> str:
+    """Agents sometimes drop the source prefix ("20684" for "aic:20684"); accept that rather than fail the call."""
+    return artwork_id if ":" in artwork_id else f"aic:{artwork_id}"
+
+
 def _hit(result: dict) -> dict:
     """A search result as the agent sees it."""
     a = result["artwork"]
@@ -131,10 +136,11 @@ async def find_paintings(artist: str | None = None, title: str | None = None, st
 
 
 @mcp.tool(structured_output=False)
-async def get_painting(artwork_id: str, include_image: bool = True) -> list:
+async def get_painting(artwork_id: str) -> list:
     """Read one painting in full before deciding whether it belongs: its catalog record (title, artist, date,
-    medium, place, style, the full catalog description), its tags, and, unless include_image is false, the image
-    itself so you can see what it actually shows."""
+    medium, place, style, the full catalog description), its tags, and the image itself, so you can see what it
+    actually shows. Always look at the image."""
+    artwork_id = _id(artwork_id)
     a = await _get(f"/artworks/{artwork_id}")
     try:
         tags = await _get(f"/artworks/{artwork_id}/tags")
@@ -144,7 +150,7 @@ async def get_painting(artwork_id: str, include_image: bool = True) -> list:
                                     "style", "subjects", "description", "source_url", "rights_status")}
     record["tags"] = _tags(tags)
     content: list = [json.dumps(record, ensure_ascii=False)]
-    if include_image and a.get("image_local_path"):
+    if a.get("image_local_path"):
         response = await api().get(f"/{a['image_local_path']}")
         if response.is_success:
             content.append(Image(data=_shrink(response.content), format="jpeg"))
@@ -158,6 +164,7 @@ async def get_painting(artwork_id: str, include_image: bool = True) -> list:
 async def similar_paintings(artwork_id: str, top_k: int = 10) -> str:
     """Paintings that look like this one (compared by their images). Use it to grow a strong find into others
     with a similar look or composition."""
+    artwork_id = _id(artwork_id)
     response = await api().get(f"/artworks/{artwork_id}/similar", params={"top_k": top_k})
     _raise_for_status(response)
     hits = [_hit(r) for r in response.json()]
