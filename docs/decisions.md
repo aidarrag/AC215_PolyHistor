@@ -34,4 +34,4 @@ What we chose and why, and what's still open. Settle an open item, then update t
 | Benedict | A shared ChromaDB beyond each machine's own (e.g. one on the VM), and backups |
 | Team | Serving images from cloud storage instead of the API, at deployment |
 | Team | The orchestrator's workflow: how it merges the sub-agents' pools, which links between paintings and themes it adds beyond the ones the sub-agents found, and how it picks the final 10 (an LLM, a scoring rule for coverage and diversity, or both) |
-| Lens owners | Each lens prompt (`services/agent/src/prompts/`): visual, historical and literary are drafts with no owner yet; artist is Moksha's |
+| Lens owners | Each lens prompt (`services/agent/src/prompts/`): visual and literary are drafts with no owner yet; artist is Moksha's, historical is Kyle's |

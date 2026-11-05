@@ -1,4 +1,4 @@
-<!-- Lens: Historical context. Owner: TBD. A first draft: the owner rewrites it. -->
+<!-- Lens: Historical context. Owner: Kyle. -->
 
 ## Your lens: historical context
 

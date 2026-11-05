@@ -72,7 +72,7 @@ The skeleton runs end to end; each piece below is a working first draft or place
 | --- | --- | --- | --- |
 | Visual lens | TBD | [services/agent/src/prompts/visual.md](services/agent/src/prompts/visual.md) | A first-draft prompt |
 | Artist and artist relations lens | Moksha | [services/agent/src/prompts/artist.md](services/agent/src/prompts/artist.md) | A first-draft prompt |
-| Historical context lens | TBD | [services/agent/src/prompts/historical.md](services/agent/src/prompts/historical.md) | A first-draft prompt |
+| Historical context lens | Kyle | [services/agent/src/prompts/historical.md](services/agent/src/prompts/historical.md) | A first-draft prompt |
 | Subjects and literary references lens | TBD | [services/agent/src/prompts/literary.md](services/agent/src/prompts/literary.md) | A first-draft prompt |
 | Rules shared by every lens (evidence kinds, output) | Moksha; changes agreed with the lens owners | [services/agent/src/prompts/common.md](services/agent/src/prompts/common.md) | Done |
 | Orchestrator: extra links, picking the exhibit, second rounds | TBD ([open decision](docs/decisions.md#open)) | [services/agent/src/orchestrator.py](services/agent/src/orchestrator.py): `merge` and `choose_exhibit` | A placeholder score |
