@@ -108,6 +108,17 @@ def test_an_invalid_submission_goes_back_with_the_errors():
     assert result.links[0].strength == 0.7
 
 
+def test_tools_instructions_and_the_conversation_so_far_are_cached():
+    claude = FakeClaude(reply(tool_use("search_paintings", {"query": "q"})),
+                        reply(tool_use("submit_result", submission([("aic:1", 0.5)]), id="s")))
+    run(run_lens("visual", REQ, FakeTools(), client=claude, model="fake"))
+    first, second = claude.requests
+    assert first["tools"][-1]["cache_control"] == second["system"][0]["cache_control"] == {"type": "ephemeral"}
+    marked = lambda req: [b for m in req["messages"] if m["role"] == "user" for b in m["content"] if "cache_control" in b]
+    assert len(marked(second)) == 1                                   # only the newest end of the conversation
+    assert second["messages"][-1]["content"][-1]["cache_control"] == {"type": "ephemeral"}
+
+
 def test_the_last_turns_force_a_submission():
     claude = FakeClaude(*[reply(tool_use("search_paintings", {"query": "q"}, id=f"t{i}")) for i in range(2)],
                         reply(tool_use("submit_result", submission([("aic:1", 0.5)]), id="s")))
@@ -129,7 +140,7 @@ def test_orchestrator_runs_lenses_reports_failures_and_prefers_agreement():
             self.messages = SimpleNamespace(create=self.create)
 
         async def create(self, **request):
-            lens = next(l for l in scripts if f"**{l}**" in request["system"])
+            lens = next(l for l in scripts if f"**{l}**" in request["system"][0]["text"])
             return scripts[lens].pop(0)
 
     @asynccontextmanager

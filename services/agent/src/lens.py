@@ -8,6 +8,9 @@ The loop (the same for every lens; only the prompt differs):
      shared format; if it's wrong, the errors go back to Claude to fix.
   4. Links to paintings it never saw in a tool result (an invented artwork_id) are dropped.
 
+Prompt caching: every turn resends the whole conversation, so the unchanged start of it (tools, instructions,
+earlier turns) is marked cacheable and re-read at about a tenth of the input price (see _cacheable).
+
 Every tool call is recorded by the code (LensResult.tool_calls), and every turn (what Claude said, what it called,
 what came back) goes into a LensRun's trace: the agent viewer (services/agent/viewer/) shows it.
 MAX_TURNS bounds a run: on the last turns Claude must submit what it has.
@@ -132,20 +135,26 @@ async def run_lens(lens: str, req: ExhibitRequest, tools, client=None, model: st
     client = client or llm.client()
     system = system_prompt(lens, req)
     tool_defs = tools.definitions() + llm.server_tools() + [SUBMIT_TOOL]
-    messages = [{"role": "user", "content": brief_message(req)}]
+    tool_defs[-1] = {**tool_defs[-1], "cache_control": CACHE}           # cache the tools ...
+    system_blocks = [{"type": "text", "text": system, "cache_control": CACHE}]   # ... and the instructions
+    messages = [{"role": "user", "content": [{"type": "text", "text": brief_message(req)}]}]
     seen: dict[str, PaintingSummary] = {}      # every painting a tool returned
     calls: list[ToolCall] = []
     trace: list[TraceTurn] = []
-    tokens = {"in": 0, "out": 0}
+    tokens = {"in": 0, "out": 0, "cached": 0}
     log("agent", "LENS", f"{lens}: started on \"{req.brief}\"")
 
     for turn in range(1, max_turns + 1):
         must_submit = turn >= max_turns - 1
+        _cacheable(messages)
         response = await client.messages.create(
-            model=model, max_tokens=llm.MAX_TOKENS, system=system, tools=tool_defs, messages=messages,
+            model=model, max_tokens=llm.MAX_TOKENS, system=system_blocks, tools=tool_defs, messages=messages,
             **({"tool_choice": {"type": "tool", "name": "submit_result"}} if must_submit else {}))
-        tokens["in"] += response.usage.input_tokens
-        tokens["out"] += response.usage.output_tokens
+        usage = response.usage
+        cached = getattr(usage, "cache_read_input_tokens", 0) or 0
+        tokens["in"] += usage.input_tokens + cached + (getattr(usage, "cache_creation_input_tokens", 0) or 0)
+        tokens["cached"] += cached
+        tokens["out"] += usage.output_tokens
         messages.append({"role": "assistant", "content": response.content})
         said = " ".join(b.text for b in response.content if b.type == "text").strip()
         step = TraceTurn(turn=turn, text=said)
@@ -157,7 +166,8 @@ async def run_lens(lens: str, req: ExhibitRequest, tools, client=None, model: st
 
         uses = [b for b in response.content if b.type == "tool_use"]
         if not uses:
-            messages.append({"role": "user", "content": "Use the tools, then call submit_result with your result."})
+            messages.append({"role": "user", "content": [
+                {"type": "text", "text": "Use the tools, then call submit_result with your result."}]})
             continue
 
         for use in uses:
@@ -171,7 +181,7 @@ async def run_lens(lens: str, req: ExhibitRequest, tools, client=None, model: st
                                              + (f"; dropped: {', '.join(dropped)}" if dropped else "")})
                 log("agent", "LENS", f"{lens}: done in {turn} turns · {len(result.themes)} themes · "
                     f"{len(result.links)} links · {len({l.artwork_id for l in result.links})} paintings · "
-                    f"{tokens['in']:,} tokens in, {tokens['out']:,} out"
+                    f"{tokens['in']:,} tokens in ({tokens['cached']:,} from cache), {tokens['out']:,} out"
                     + (f"\ndropped (painting never returned by a tool, or unknown theme): {', '.join(dropped)}"
                        if dropped else ""))
                 used = {l.artwork_id for l in result.links}
@@ -193,6 +203,23 @@ async def run_lens(lens: str, req: ExhibitRequest, tools, client=None, model: st
                                "result": text[:TRACE_RESULT_CHARS], "images": images})
 
     raise RuntimeError(f"{lens}: no valid result after {max_turns} turns")
+
+
+CACHE = {"type": "ephemeral"}
+
+
+def _cacheable(messages: list) -> None:
+    """Mark the end of the conversation so far as cacheable (and unmark the previous end): the next request then
+    re-reads everything up to here from the cache. With the tools and instructions that is 3 cache breakpoints
+    (Anthropic allows 4)."""
+    for message in messages:
+        if message["role"] == "user" and isinstance(message["content"], list):
+            for block in message["content"]:
+                if isinstance(block, dict):
+                    block.pop("cache_control", None)
+    last = messages[-1]
+    if last["role"] == "user" and isinstance(last["content"], list) and isinstance(last["content"][-1], dict):
+        last["content"][-1]["cache_control"] = CACHE
 
 
 async def _answer(use, tools, seen: dict) -> tuple[dict, list[str]]:

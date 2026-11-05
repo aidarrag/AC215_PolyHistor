@@ -84,7 +84,7 @@ def test_get_painting_returns_record_tags_and_a_small_image():
 
 
 def test_an_id_without_its_prefix_still_works():
-    record = json.loads(call("get_painting", {"artwork_id": "1", "include_image": False}).content[0].text)
+    record = json.loads(call("get_painting", {"artwork_id": "1"}).content[0].text)
     assert record["artwork_id"] == "aic:1"
 
 
