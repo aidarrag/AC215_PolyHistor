@@ -72,11 +72,11 @@ The skeleton runs end to end; each piece below is a working first draft or place
 | --- | --- | --- | --- |
 | Visual lens | TBD | [services/agent/src/prompts/visual.md](services/agent/src/prompts/visual.md) | A first-draft prompt |
 | Artist and artist relations lens | Moksha | [services/agent/src/prompts/artist.md](services/agent/src/prompts/artist.md) | A first-draft prompt |
-| Historical context lens | TBD | [services/agent/src/prompts/historical.md](services/agent/src/prompts/historical.md) | A first-draft prompt |
+| Historical context lens | Kyle | [services/agent/src/prompts/historical.md](services/agent/src/prompts/historical.md) | A first-draft prompt |
 | Subjects and literary references lens | TBD | [services/agent/src/prompts/literary.md](services/agent/src/prompts/literary.md) | A first-draft prompt |
 | Rules shared by every lens (evidence kinds, output) | Moksha; changes agreed with the lens owners | [services/agent/src/prompts/common.md](services/agent/src/prompts/common.md) | Done |
 | Orchestrator: extra links, picking the exhibit, second rounds | TBD ([open decision](docs/decisions.md#open)) | [services/agent/src/orchestrator.py](services/agent/src/orchestrator.py): `merge` and `choose_exhibit` | A placeholder score |
-| Web search for the agents | Kyle | a new `@mcp.tool` in [services/mcp/src/server.py](services/mcp/src/server.py), or Anthropic's own (`AGENT_WEB_SEARCH=1`) | Not built |
+| Web search for the agents | Kyle | `search_wikipedia` in [services/mcp/src/server.py](services/mcp/src/server.py) | Done: Wikipedia; Anthropic's own (`AGENT_WEB_SEARCH=1`) if it falls short |
 | Any other tool the agents need | whoever needs it | one `@mcp.tool` per tool in [services/mcp/src/server.py](services/mcp/src/server.py); its API endpoint in [services/api/src/main.py](services/api/src/main.py) | Search, lookups, a painting in full, similar |
 | Generated descriptions for WikiArt | Alex | [services/tag](services/tag/src/main.py) (a `description` field in the prompt) | Not built |
 | `data-v2` (AIC + WikiArt) catalog and indexes | Alex (catalog), Andrew (image index), Benedict (text index) | [services/preprocess](services/preprocess/README.md), [services/index_images](services/index_images/README.md), [services/index_text](services/index_text/README.md) | Not built; the agents run on `data-v1` until then |
