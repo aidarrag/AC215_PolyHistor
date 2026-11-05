@@ -87,7 +87,8 @@ const themeName = (themeId) => (data.graph.themes.find((t) => t.theme_id === the
 function evidence(link) {
   return el("div", {}, link.evidence.map((e) => el("div", { class: "ev" },
     el("span", { class: `chip k-${e.kind}` }, e.kind), e.detail,
-    e.source_url ? el("a", { href: e.source_url, target: "_blank" }, " source") : null)));
+    e.source_url ? [" ", el("em", {}, "(", el("a", { href: e.source_url, target: "_blank", rel: "noopener" }, "source"), ")")]
+      : null)));
 }
 
 function load(json) {

@@ -11,5 +11,7 @@ forces the brief touches, e.g. for "the modern city": "Haussmann's rebuilding of
   force with `search_paintings` (mode `"text"` finds catalog descriptions that discuss context) and with
   `find_paintings` using `tag=` (the tags include themes and context such as "industrial", "labor") and years.
 - Narrow searches with `date_from` / `date_to` when the theme belongs to a period.
+- The user will be interested in the most important historical themes from domains such as: social movements, political movements, economics, and cultural contexts
 - Explanations should connect the specific painting to the specific history ("painted on one of the new boulevards
-  cut through the old city"). Historical facts are `knowledge` evidence unless the catalog says them.
+  cut through the old city"). Historical facts are `knowledge` evidence unless the catalog says them or a Wikipedia
+  article confirms them (`web`).

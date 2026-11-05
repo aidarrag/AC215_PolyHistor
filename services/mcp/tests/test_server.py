@@ -55,7 +55,8 @@ def test_tools_are_listed_with_descriptions():
         async with create_connected_server_and_client_session(server.mcp._mcp_server) as session:
             return (await session.list_tools()).tools
     tools = {t.name: t for t in asyncio.run(go())}
-    assert set(tools) == {"search_paintings", "find_paintings", "get_painting", "similar_paintings"}
+    assert set(tools) == {"search_paintings", "find_paintings", "get_painting", "similar_paintings",
+                          "search_wikipedia"}
     assert all(t.description and t.inputSchema["properties"] for t in tools.values())
 
 
@@ -91,3 +92,62 @@ def test_an_id_without_its_prefix_still_works():
 def test_api_errors_reach_the_agent_as_tool_errors():
     result = call("get_painting", {"artwork_id": "aic:404"})
     assert result.isError and "aic:404 is not in the catalog" in result.content[0].text
+
+
+# ---- search_wikipedia: Wikipedia is faked the same way (no network) ----------------------------------------------
+
+WIKI_PAGES = [  # as the MediaWiki API returns them: unordered, "index" is the search rank
+    {"title": "Georges-Eugène Haussmann", "index": 2, "description": "French official who renovated Paris",
+     "fullurl": "https://en.wikipedia.org/wiki/Georges-Eug%C3%A8ne_Haussmann", "extract": "Short intro."},
+    {"title": "Haussmann's renovation of Paris", "index": 1, "description": "1853–1870 French public works programme",
+     "fullurl": "https://en.wikipedia.org/wiki/Haussmann%27s_renovation_of_Paris",
+     "extract": "A long sentence about boulevards. " * 60},
+]
+
+
+def call_wikipedia(handler, args: dict, times: int = 1):
+    """Calls search_wikipedia `times` times against a fake Wikipedia; returns the last result."""
+    async def go():
+        server.set_wiki_client(httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+        async with create_connected_server_and_client_session(server.mcp._mcp_server) as session:
+            for _ in range(times):
+                result = await session.call_tool("search_wikipedia", args)
+            return result
+    return asyncio.run(go())
+
+
+def fake_wikipedia(request: httpx.Request) -> httpx.Response:
+    assert request.url.params["gsrsearch"] == "Haussmann"
+    limit = int(request.url.params["gsrlimit"])
+    return httpx.Response(200, json={"query": {"pages": WIKI_PAGES[:limit]}})
+
+
+def test_wikipedia_returns_articles_best_first_with_short_summaries():
+    articles = json.loads(call_wikipedia(fake_wikipedia, {"query": "Haussmann"}).content[0].text)
+    assert [a["title"] for a in articles] == ["Haussmann's renovation of Paris", "Georges-Eugène Haussmann"]
+    assert articles[0]["url"].startswith("https://en.wikipedia.org/wiki/")
+    assert articles[0]["description"] == "1853–1870 French public works programme"
+    assert len(articles[0]["summary"]) <= server.WIKI_SUMMARY_CHARS and articles[0]["summary"].endswith(".")
+    assert articles[1]["summary"] == "Short intro."
+
+
+def test_wikipedia_caps_results_and_caches_repeat_lookups():
+    requests = []
+    def counting(request):
+        requests.append(request)
+        return fake_wikipedia(request)
+    call_wikipedia(counting, {"query": "Haussmann", "max_results": 50}, times=3)
+    assert len(requests) == 1                                   # the repeats came from the cache
+    assert requests[0].url.params["gsrlimit"] == str(server.WIKI_MAX_RESULTS)
+
+
+def test_wikipedia_with_no_matches_returns_an_empty_list():
+    result = call_wikipedia(lambda r: httpx.Response(200, json={"batchcomplete": True}), {"query": "Haussmann"})
+    assert not result.isError and json.loads(result.content[0].text) == []
+
+
+def test_wikipedia_being_down_reaches_the_agent_as_a_tool_error():
+    def down(request):
+        raise httpx.ConnectError("no route to host")
+    result = call_wikipedia(down, {"query": "Haussmann"})
+    assert result.isError and "Wikipedia unavailable" in result.content[0].text

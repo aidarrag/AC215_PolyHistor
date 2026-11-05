@@ -9,12 +9,12 @@ Tools
   find_paintings     exact lookups: artist, title, style, tag, years (when the agent knows what it wants)
   get_painting       one painting in full: catalog record, LLM tags, and always the image (so the agent looks)
   similar_paintings  paintings that look like a given one (CLIP image vectors)
+  search_wikipedia   background research on Wikipedia: artists, movements, events, places (Kyle; the one tool that
+                     doesn't call our API)
 
 Results are compact JSON: the agent reads every token, so only what helps it decide is included.
 
 Run:  docker compose up mcp     (streamable HTTP on port 8000 inside the network; MCP endpoint /mcp)
-Kyle: a web-search tool goes here too (one more @mcp.tool), or the agent enables Anthropic's own web search
-      (AGENT_WEB_SEARCH=1, services/agent/src/llm.py). Pick one.
 """
 
 import io
@@ -32,10 +32,18 @@ API_URL = os.environ.get("API_URL", "http://api:8000")
 MATCHED_TEXT_CHARS = 400   # a search hit's matching passage, cut to this length
 IMAGE_MAX_SIDE = 512       # images sent to the agent: enough to see the painting, few tokens
 
+WIKIPEDIA_URL = "https://en.wikipedia.org/w/api.php"
+# Wikimedia asks every client to name itself and give a way to reach its owners (a URL or an email address)
+WIKIPEDIA_USER_AGENT = "PolyHistor/0.1 (AC215 course project; https://github.com/aidarrag/ac215_project)"
+WIKI_SUMMARY_CHARS = 1000  # each article's opening section, cut to about this length
+WIKI_MAX_RESULTS = 5
+WIKI_CACHE_SIZE = 256      # recent lookups kept in memory: lenses running at once often look up the same topics
+
 mcp = FastMCP(
     "polyhistor",
     instructions="Tools for finding paintings in the PolyHistor collection (Art Institute of Chicago, public domain) "
-                 "and reading them in full. Every painting has an artwork_id such as \"aic:20684\".",
+                 "and reading them in full, plus background research on Wikipedia. Every painting has an artwork_id "
+                 "such as \"aic:20684\".",
     host="0.0.0.0", port=8000, stateless_http=True, json_response=True,
     log_level="WARNING",   # our own TOOL lines say what happened; the libraries' per-request lines are noise
 )
@@ -170,6 +178,76 @@ async def similar_paintings(artwork_id: str, top_k: int = 10) -> str:
     hits = [_hit(r) for r in response.json()]
     log("mcp", "TOOL", f"similar_paintings {artwork_id} -> {len(hits)} paintings")
     return json.dumps(hits, ensure_ascii=False)
+
+
+_wiki_client: httpx.AsyncClient | None = None
+_wiki_cache: dict[tuple[str, int], list[dict]] = {}
+
+
+def wikipedia() -> httpx.AsyncClient:
+    """A separate client for Wikipedia (another site, so another base URL; tests replace it with set_wiki_client)."""
+    global _wiki_client
+    if _wiki_client is None:
+        _wiki_client = httpx.AsyncClient(timeout=10, headers={"User-Agent": WIKIPEDIA_USER_AGENT})
+    return _wiki_client
+
+
+def set_wiki_client(client: httpx.AsyncClient) -> None:
+    global _wiki_client
+    _wiki_client = client
+    _wiki_cache.clear()
+
+
+@mcp.tool(structured_output=False)
+async def search_wikipedia(query: str, max_results: int = 3) -> str:
+    """Look up background on Wikipedia: artists, art movements, historical events, places, literary works, famous
+    paintings. Use it to learn names, dates and terms you can then search the collection with (find_paintings,
+    search_paintings), and as evidence: cite an article's url as `web` evidence.
+
+    Use short, specific queries (a name or a topic, e.g. "Haussmann's renovation of Paris"), not the whole brief:
+    Wikipedia's search matches words, not meaning. Returns up to max_results articles (at most 5), best match first,
+    each with a one-line description and the opening of the article. This searches Wikipedia, not our collection:
+    it never returns paintings you can link.
+    """
+    max_results = min(max(max_results, 1), WIKI_MAX_RESULTS)
+    key = (query.strip().lower(), max_results)
+    if key not in _wiki_cache:
+        _wiki_cache[key] = await _wikipedia_articles(query, max_results)
+        if len(_wiki_cache) > WIKI_CACHE_SIZE:
+            _wiki_cache.pop(next(iter(_wiki_cache)))   # forget the oldest lookup
+    articles = _wiki_cache[key]
+    log("mcp", "TOOL", f'search_wikipedia "{query}" -> {len(articles)} articles'
+        + (f": {', '.join(a['title'] for a in articles)}" if articles else ""))
+    return json.dumps(articles, ensure_ascii=False)
+
+
+async def _wikipedia_articles(query: str, max_results: int) -> list[dict]:
+    """One request does both the search and each found article's opening section, description and URL."""
+    params = {"action": "query", "format": "json", "formatversion": 2, "redirects": 1,
+              "generator": "search", "gsrsearch": query, "gsrlimit": max_results,
+              "prop": "extracts|description|info", "exintro": 1, "explaintext": 1, "inprop": "url"}
+    try:
+        response = await wikipedia().get(WIKIPEDIA_URL, params=params)
+    except httpx.HTTPError as err:
+        raise ValueError(f"Wikipedia unavailable ({type(err).__name__}); carry on with the other tools") from err
+    if response.is_error:
+        raise ValueError(f"Wikipedia {response.status_code}; carry on with the other tools")
+    pages = response.json().get("query", {}).get("pages", [])   # no "query" at all when nothing matched
+    pages.sort(key=lambda p: p.get("index", 0))                   # pages come back unordered; index is the rank
+    return [{"title": p["title"], "url": p.get("fullurl"), "description": p.get("description"),
+             "summary": _cut(p.get("extract") or "", WIKI_SUMMARY_CHARS)} for p in pages]
+
+
+def _cut(text: str, limit: int) -> str:
+    """The text cut to at most `limit` characters, at the end of a sentence if one is near, else of a word."""
+    text = text.strip()
+    if len(text) <= limit:
+        return text
+    head = text[:limit]
+    sentence_end = head.rfind(". ")
+    if sentence_end > limit // 2:
+        return head[:sentence_end + 1]
+    return head[:head.rfind(" ")].rstrip(",;:") + " …"
 
 
 def _shrink(data: bytes) -> bytes:
