@@ -1,5 +1,6 @@
 <!doctype html>
-<!-- The agent viewer: open this file in a browser, then choose a result from examples/exhibits/ (make exhibit).
+<!-- The agent viewer: open this file in a browser (make exhibit-viewer). It shows the newest run from make exhibit
+     (examples/exhibits/latest.js); "Open result" loads any earlier one from examples/exhibits/.
      Shows each lens's reasoning, its themes with their rationale and paintings, and every turn of its work.
      Images come from the API (http://localhost:8000) when it's running. Nothing is sent anywhere. Owner: Moksha. -->
 <html lang="en">
@@ -48,6 +49,8 @@
   details summary { cursor: pointer; } pre { white-space: pre-wrap; word-break: break-word; font-size: 12px; margin: 6px 0; }
   .ev { font-size: 13px; margin: 2px 0; }
 </style>
+<!-- The newest run, written by make exhibit; if it isn't there the page just asks for a file -->
+<script src="../../../examples/exhibits/latest.js"></script>
 </head>
 <body>
 <header>
@@ -176,6 +179,7 @@ $("file").onchange = (e) => e.target.files[0] && readFile(e.target.files[0]);
 document.addEventListener("dragover", (e) => e.preventDefault());
 document.addEventListener("drop", (e) => { e.preventDefault(); e.dataTransfer.files[0] && readFile(e.dataTransfer.files[0]); });
 $("api").onchange = () => data && render();
+if (window.LATEST_RUN) { load(window.LATEST_RUN.data); $("brief").prepend(`${window.LATEST_RUN.name} · `); }
 </script>
 </body>
 </html>

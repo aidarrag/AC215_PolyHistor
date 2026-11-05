@@ -33,3 +33,6 @@ dist/
 .DS_Store
 .idea/
 .vscode/
+
+# Agent runs (make exhibit): debug output, kept on your machine only
+/examples/exhibits/

@@ -1,8 +1,9 @@
 """Run one brief from the command line and save the whole result: make exhibit BRIEF="..." [LENSES=visual,artist]
 
 Writes examples/exhibits/<date>-<brief>.json (the ExhibitResponse, with each lens's full trace) and prints each
-lens's reasoning, its themes and the chosen paintings. Open the file in the agent viewer to see every step:
-services/agent/viewer/index.html.
+lens's reasoning, its themes and the chosen paintings. It also writes examples/exhibits/latest.js, which the agent
+viewer (services/agent/viewer/index.html) loads on opening, so the viewer always starts on the newest run.
+examples/exhibits/ is git-ignored: runs stay on your machine.
 """
 
 import argparse
@@ -35,6 +36,9 @@ def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     out = OUT_DIR / f"{datetime.now():%Y%m%d-%H%M}-{slug(args.brief)[:50]}.json"
     out.write_text(json.dumps(result.model_dump(), indent=2, ensure_ascii=False))
+    # A script, not JSON: a page opened from disk (file://) may load scripts but not fetch files
+    (OUT_DIR / "latest.js").write_text(f"window.LATEST_RUN = {{name: {json.dumps(out.name)}, data: "
+                                       f"{json.dumps(result.model_dump(), ensure_ascii=False)}}};\n")
 
     name = lambda a: (f"{result.paintings[a].title} ({result.paintings[a].artist or 'unknown'})"
                       if a in result.paintings else a)
@@ -49,7 +53,8 @@ def main() -> None:
         print(f"  {i:>2}. {name(artwork_id)}  [{best.support}]\n      {best.explanation}")
     if result.failed_lenses:
         print(f"\nFailed lenses: {result.failed_lenses}")
-    print(f"\nSaved {out.relative_to('/repo')}: open it in services/agent/viewer/index.html to see every step")
+    print(f"\nSaved {out.relative_to('/repo')}. See every step: open services/agent/viewer/index.html "
+          "(it shows this run; make exhibit-viewer opens it)")
 
 
 if __name__ == "__main__":
