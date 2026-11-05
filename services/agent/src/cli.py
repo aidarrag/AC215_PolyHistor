@@ -1,6 +1,8 @@
 """Run one brief from the command line and save the whole result: make exhibit BRIEF="..." [LENSES=visual,artist]
 
-Writes examples/exhibits/<date>-<brief>.json (the ExhibitResponse) and prints the themes and the chosen paintings.
+Writes examples/exhibits/<date>-<brief>.json (the ExhibitResponse, with each lens's full trace) and prints each
+lens's reasoning, its themes and the chosen paintings. Open the file in the agent viewer to see every step:
+services/agent/viewer/index.html.
 """
 
 import argparse
@@ -26,24 +28,28 @@ def main() -> None:
     args = parser.parse_args()
 
     req = ExhibitRequest(brief=args.brief, lenses=[l for l in args.lenses.split(",") if l] or None,
-                         exhibit_size=args.size, filters=SearchFilters(date_from=args.date_from, date_to=args.date_to))
+                         exhibit_size=args.size, filters=SearchFilters(date_from=args.date_from, date_to=args.date_to),
+                         debug=True)
     result = asyncio.run(build_exhibit(req))
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     out = OUT_DIR / f"{datetime.now():%Y%m%d-%H%M}-{slug(args.brief)[:50]}.json"
     out.write_text(json.dumps(result.model_dump(), indent=2, ensure_ascii=False))
 
-    print(f"\nThemes ({len(result.graph.themes)}):")
-    for t in result.graph.themes:
-        n = sum(1 for l in result.graph.links if l.theme_id == t.theme_id)
-        print(f"  [{t.lens}] {t.name}: {n} paintings")
+    name = lambda a: (f"{result.paintings[a].title} ({result.paintings[a].artist or 'unknown'})"
+                      if a in result.paintings else a)
+    for lens, r in result.lenses.items():
+        print(f"\n=== {lens} ({len(r.tool_calls)} tool calls)\n{r.reasoning}")
+        for t in r.themes:
+            n = sum(1 for l in r.links if l.theme_id == t.theme_id)
+            print(f"  · {t.name} ({n} paintings): {t.rationale}")
     print(f"\nExhibit ({len(result.exhibit)} of {len(result.graph.artwork_ids)} candidates):")
     for i, artwork_id in enumerate(result.exhibit, start=1):
         best = max((l for l in result.graph.links if l.artwork_id == artwork_id), key=lambda l: l.strength)
-        print(f"  {i:>2}. {artwork_id}  ({best.support})  {best.explanation}")
+        print(f"  {i:>2}. {name(artwork_id)}  [{best.support}]\n      {best.explanation}")
     if result.failed_lenses:
         print(f"\nFailed lenses: {result.failed_lenses}")
-    print(f"\nSaved {out.relative_to('/repo')}")
+    print(f"\nSaved {out.relative_to('/repo')}: open it in services/agent/viewer/index.html to see every step")
 
 
 if __name__ == "__main__":

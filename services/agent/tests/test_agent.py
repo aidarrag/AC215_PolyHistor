@@ -20,14 +20,18 @@ def tool_use(name, args, id="t1"):
     return SimpleNamespace(type="tool_use", name=name, input=args, id=id)
 
 
+def said(text):
+    return SimpleNamespace(type="text", text=text)
+
+
 def reply(*blocks, stop="tool_use"):
     return SimpleNamespace(content=list(blocks), stop_reason=stop,
                            usage=SimpleNamespace(input_tokens=100, output_tokens=20))
 
 
 def submission(links, themes=("Haussmann's boulevards",)):
-    return {"summary": "Paris rebuilt.",
-            "themes": [{"name": t, "description": "The new streets."} for t in themes],
+    return {"reasoning": "Read the brief as Paris rebuilt.", "summary": "Paris rebuilt.",
+            "themes": [{"name": t, "description": "The new streets.", "rationale": "The city's new form."} for t in themes],
             "links": [{"artwork_id": a, "theme": themes[0], "strength": s, "explanation": "A boulevard.",
                        "evidence": [{"kind": "image", "detail": "a wide wet street"}]} for a, s in links]}
 
@@ -71,14 +75,22 @@ def test_every_prompt_file_is_a_lens_and_placeholders_are_filled():
 
 def test_lens_searches_then_submits_and_invented_paintings_are_dropped():
     claude = FakeClaude(
-        reply(tool_use("search_paintings", {"query": "wide boulevards"})),
+        reply(said("Looking for the new boulevards."), tool_use("search_paintings", {"query": "wide boulevards"})),
         reply(tool_use("submit_result", submission([("aic:1", 0.9), ("aic:999", 0.8)]), id="t2")),
     )
     tools = FakeTools()
-    result = run(run_lens("historical", REQ, tools, client=claude, model="fake"))
+    lens_run = run(run_lens("historical", REQ, tools, client=claude, model="fake"))
+    result = lens_run.result
     assert tools.calls == [("search_paintings", {"query": "wide boulevards"})]
     assert [t.theme_id for t in result.themes] == ["historical:haussmann-s-boulevards"]
+    assert result.reasoning and result.themes[0].rationale == "The city's new form."
     assert [l.artwork_id for l in result.links] == ["aic:1"]          # aic:999 was never returned by a tool
+    # the code records the real calls and the trace, whatever the model says about them
+    assert [(c.name, c.arguments, c.artwork_ids) for c in result.tool_calls] == [
+        ("search_paintings", {"query": "wide boulevards"}, ["aic:1", "aic:2"])]
+    assert lens_run.trace[0].text == "Looking for the new boulevards."
+    assert lens_run.trace[0].calls[0]["name"] == "search_paintings"
+    assert list(lens_run.paintings) == ["aic:1"]                     # titles for the paintings it linked
     tool_names = [t["name"] for t in claude.requests[0]["tools"]]
     assert tool_names == ["search_paintings", "submit_result"]
 
@@ -90,7 +102,7 @@ def test_an_invalid_submission_goes_back_with_the_errors():
         reply(tool_use("submit_result", bad, id="t2")),
         reply(tool_use("submit_result", submission([("aic:1", 0.7)]), id="t3")),
     )
-    result = run(run_lens("visual", REQ, FakeTools(), client=claude, model="fake"))
+    result = run(run_lens("visual", REQ, FakeTools(), client=claude, model="fake")).result
     feedback = claude.requests[2]["messages"][-1]["content"][0]
     assert feedback["is_error"] and "strength" in feedback["content"]
     assert result.links[0].strength == 0.7
@@ -124,9 +136,10 @@ def test_orchestrator_runs_lenses_reports_failures_and_prefers_agreement():
     async def connect():
         yield FakeTools()
 
-    req = ExhibitRequest(brief="The modern city", lenses=["artist", "historical", "visual"], exhibit_size=1)
+    req = ExhibitRequest(brief="The modern city", lenses=["artist", "historical", "visual"], exhibit_size=1, debug=True)
     out = run(build_exhibit(req, connect=connect, client=PerLensClaude()))
-    assert set(out.lens_summaries) == {"artist", "historical"}
+    assert set(out.lenses) == {"artist", "historical"}
+    assert set(out.traces) == {"artist", "historical"} and out.paintings["aic:1"].title == "x"
     assert "visual" in out.failed_lenses                       # its fake Claude had no script: the lens failed alone
     assert out.exhibit == ["aic:1"]                            # 0.6 + 0.6 + bonus for two lenses beats 0.9
     assert {t.lens for t in out.graph.themes} == {"artist", "historical"}

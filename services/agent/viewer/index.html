@@ -1,0 +1,181 @@
+<!doctype html>
+<!-- The agent viewer: open this file in a browser, then choose a result from examples/exhibits/ (make exhibit).
+     Shows each lens's reasoning, its themes with their rationale and paintings, and every turn of its work.
+     Images come from the API (http://localhost:8000) when it's running. Nothing is sent anywhere. Owner: Moksha. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent Viewer</title>
+<style>
+  :root { --bg: #f7f6f2; --surface: #fffefb; --text: #1e2a35; --muted: #5b6670; --line: #e3ded3; --chip: #efece4;
+          --accent: #2f6db5; --good: #2e7d4f; --warn: #b26a00; --bad: #b3261e; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #15191d; --surface: #1d2328; --text: #e7eaec; --muted: #9aa4ad;
+          --line: #2e363d; --chip: #283037; --accent: #7fb0ec; --good: #6fc08f; --warn: #e0a34a; --bad: #f08a83; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, -apple-system, sans-serif; }
+  header { padding: 16px 24px; border-bottom: 1px solid var(--line); display: flex; gap: 16px; flex-wrap: wrap; align-items: center; }
+  header h1 { font-size: 18px; margin: 0; }
+  header .brief { flex: 1; min-width: 240px; color: var(--muted); }
+  label.btn, button { background: var(--accent); color: #fff; border: 0; border-radius: 6px; padding: 7px 12px; cursor: pointer; font: inherit; }
+  input[type=text] { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--text); width: 210px; }
+  main { padding: 16px 24px 48px; max-width: 1200px; }
+  .drop { border: 2px dashed var(--line); border-radius: 12px; padding: 48px; text-align: center; color: var(--muted); }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 16px; }
+  .tab { background: var(--chip); color: var(--text); border-radius: 6px; padding: 6px 12px; cursor: pointer; border: 1px solid transparent; }
+  .tab.on { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  .box { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 14px; }
+  h2 { font-size: 16px; margin: 18px 0 8px; } h3 { font-size: 15px; margin: 0 0 4px; }
+  .muted { color: var(--muted); } .small { font-size: 13px; }
+  .row { display: flex; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+  .row:first-of-type { border-top: 0; }
+  .thumb { width: 72px; height: 72px; object-fit: cover; border-radius: 6px; background: var(--chip); flex: none; }
+  .grow { flex: 1; min-width: 0; }
+  .chip { display: inline-block; background: var(--chip); border-radius: 999px; padding: 1px 9px; font-size: 12px; margin: 2px 4px 2px 0; }
+  .k-catalog { color: var(--good); } .k-tags { color: var(--accent); } .k-web { color: var(--warn); }
+  .k-image, .k-knowledge { color: var(--muted); }
+  .support-grounded { background: color-mix(in srgb, var(--good) 18%, transparent); }
+  .support-web { background: color-mix(in srgb, var(--warn) 18%, transparent); }
+  .support-inferred { background: var(--chip); }
+  .bar { height: 6px; background: var(--chip); border-radius: 3px; width: 80px; display: inline-block; vertical-align: middle; }
+  .bar > i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+  .card img { width: 100%; height: 160px; object-fit: cover; border-radius: 6px; background: var(--chip); }
+  .turn { border-left: 3px solid var(--line); padding: 4px 0 4px 12px; margin: 10px 0; }
+  .said { font-style: italic; margin: 2px 0 6px; }
+  .call { font-family: ui-monospace, Menlo, monospace; font-size: 13px; margin: 4px 0; }
+  .call.err { color: var(--bad); }
+  details summary { cursor: pointer; } pre { white-space: pre-wrap; word-break: break-word; font-size: 12px; margin: 6px 0; }
+  .ev { font-size: 13px; margin: 2px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Agent viewer</h1>
+  <div class="brief" id="brief">Choose a result from examples/exhibits/</div>
+  <label class="btn">Open result<input type="file" id="file" accept=".json" hidden></label>
+  <span class="small muted">Images from <input type="text" id="api" value="http://localhost:8000"></span>
+</header>
+<main id="main"><div class="drop" id="drop">Drop an exhibit JSON here (from <code>make exhibit</code>), or use "Open result".</div></main>
+<script>
+const $ = (id) => document.getElementById(id);
+function el(tag, attrs = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) k === "class" ? e.className = v : e.setAttribute(k, v);
+  for (const kid of kids.flat()) if (kid != null) e.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
+  return e;
+}
+let data = null, current = "exhibit";
+
+function img(id, cls) {
+  const i = el("img", { class: cls, alt: "", loading: "lazy" });
+  i.src = `${$("api").value.replace(/\/$/, "")}/images/${id.split(":")[1]}.jpg`;
+  i.onerror = () => { i.style.visibility = "hidden"; };
+  return i;
+}
+const name = (id) => data.paintings[id] ? data.paintings[id].title : id;
+const byline = (id) => { const p = data.paintings[id]; return p ? [p.artist || "unknown artist", p.date].filter(Boolean).join(", ") : ""; };
+const support = (link) => {
+  const kinds = new Set(link.evidence.map((e) => e.kind));
+  return kinds.has("catalog") || kinds.has("tags") ? "grounded" : kinds.has("web") ? "web" : "inferred";
+};
+const themeName = (themeId) => (data.graph.themes.find((t) => t.theme_id === themeId) || { name: themeId }).name;
+
+function evidence(link) {
+  return el("div", {}, link.evidence.map((e) => el("div", { class: "ev" },
+    el("span", { class: `chip k-${e.kind}` }, e.kind), e.detail,
+    e.source_url ? el("a", { href: e.source_url, target: "_blank" }, " source") : null)));
+}
+
+function load(json) {
+  data = json;
+  $("brief").textContent = `“${data.brief}” · ${data.graph.themes.length} themes · ${data.graph.artwork_ids.length} candidates · ${data.graph.links.length} links`;
+  current = "exhibit";
+  render();
+}
+
+function render() {
+  const main = $("main");
+  main.replaceChildren();
+  const tabs = el("div", { class: "tabs" });
+  for (const t of ["exhibit", ...Object.keys(data.lenses)]) {
+    const b = el("span", { class: `tab ${t === current ? "on" : ""}` }, t === "exhibit" ? "Exhibit" : `Lens: ${t}`);
+    b.onclick = () => { current = t; render(); };
+    tabs.append(b);
+  }
+  main.append(tabs);
+  if (Object.keys(data.failed_lenses || {}).length)
+    main.append(el("div", { class: "box", style: "color: var(--bad)" }, "Failed lenses: ",
+      Object.entries(data.failed_lenses).map(([k, v]) => `${k}: ${v}`).join(" · ")));
+  main.append(current === "exhibit" ? exhibit() : lens(current));
+}
+
+function exhibit() {
+  const grid = el("div", { class: "grid" });
+  data.exhibit.forEach((id, i) => {
+    const links = data.graph.links.filter((l) => l.artwork_id === id).sort((a, b) => b.strength - a.strength);
+    const lensesOf = [...new Set(links.map((l) => l.theme_id.split(":")[0]))];
+    grid.append(el("div", { class: "box card" }, img(id), el("h3", {}, `${i + 1}. ${name(id)}`),
+      el("div", { class: "muted small" }, byline(id)),
+      el("div", {}, lensesOf.map((l) => el("span", { class: "chip" }, l)),
+         el("span", { class: `chip support-${support(links[0])}` }, support(links[0]))),
+      links.map((l) => el("div", { class: "small", style: "margin-top:6px" },
+        el("b", {}, themeName(l.theme_id)), ": ", l.explanation))));
+  });
+  return el("div", {}, el("p", { class: "muted small" },
+    "The orchestrator's current pick (a placeholder score). Click a lens tab to see how it got there."), grid);
+}
+
+function lens(key) {
+  const r = data.lenses[key];
+  const out = el("div", {});
+  out.append(el("div", { class: "box" }, el("h3", {}, "Reasoning"), el("p", {}, r.reasoning || "(none given)"),
+    el("h3", {}, "Summary"), el("p", { class: "muted" }, r.summary),
+    el("div", { class: "small muted" }, `${r.tool_calls.length} tool calls · ${r.themes.length} themes · ${r.links.length} links`)));
+
+  out.append(el("h2", {}, "Themes"));
+  for (const t of r.themes) {
+    const links = r.links.filter((l) => l.theme_id === t.theme_id).sort((a, b) => b.strength - a.strength);
+    const box = el("div", { class: "box" }, el("h3", {}, t.name), el("div", {}, t.description),
+      el("div", { class: "small", style: "margin:6px 0" }, el("b", {}, "Why it answers the brief: "), t.rationale || "(none given)"));
+    for (const l of links) {
+      box.append(el("div", { class: "row" }, img(l.artwork_id, "thumb"), el("div", { class: "grow" },
+        el("div", {}, el("b", {}, name(l.artwork_id)), " ", el("span", { class: "muted small" }, byline(l.artwork_id))),
+        el("div", { class: "small" }, el("span", { class: "bar" }, el("i", { style: `width:${l.strength * 100}%` })),
+          ` ${l.strength.toFixed(2)} `, el("span", { class: `chip support-${support(l)}` }, support(l)), " ", l.artwork_id),
+        el("div", {}, l.explanation), evidence(l))));
+    }
+    out.append(box);
+  }
+
+  out.append(el("h2", {}, "How it worked, turn by turn"));
+  const trace = (data.traces || {})[key];
+  if (!trace) { out.append(el("p", { class: "muted" }, "No trace in this file (run with debug, as make exhibit does).")); return out; }
+  const box = el("div", { class: "box" });
+  for (const turn of trace) {
+    const t = el("div", { class: "turn" }, el("div", { class: "small muted" }, `Turn ${turn.turn}`));
+    if (turn.text) t.append(el("div", { class: "said" }, turn.text));
+    for (const c of turn.calls) {
+      const args = Object.entries(c.arguments || {}).map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(", ");
+      let found = [];
+      try { const parsed = JSON.parse(c.result); found = Array.isArray(parsed) ? parsed : [parsed]; } catch (e) {}
+      const titles = found.filter((p) => p && p.artwork_id).map((p) => `${p.title}${p.artist ? " (" + p.artist + ")" : ""}`);
+      t.append(el("details", {}, el("summary", { class: `call ${c.is_error ? "err" : ""}` },
+        `${c.name}(${args})`, " → ", c.is_error ? "error" : titles.length ? `${titles.length} paintings` : (c.result || "").slice(0, 80),
+        c.images ? ` + ${c.images} image` : ""),
+        titles.length ? el("ol", { class: "small" }, titles.map((x) => el("li", {}, x))) : el("pre", {}, c.result)));
+    }
+    box.append(t);
+  }
+  out.append(box);
+  return out;
+}
+
+function readFile(file) { file.text().then((t) => load(JSON.parse(t))).catch((e) => alert(`Couldn't read ${file.name}: ${e}`)); }
+$("file").onchange = (e) => e.target.files[0] && readFile(e.target.files[0]);
+document.addEventListener("dragover", (e) => e.preventDefault());
+document.addEventListener("drop", (e) => { e.preventDefault(); e.dataTransfer.files[0] && readFile(e.dataTransfer.files[0]); });
+$("api").onchange = () => data && render();
+</script>
+</body>
+</html>

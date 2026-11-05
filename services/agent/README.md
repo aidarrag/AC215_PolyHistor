@@ -44,4 +44,4 @@ make api                                                        # or the whole a
 make test-agent                                                 # tests, with a fake Claude and fake tools: no cost
 ```
 
-**Working on a lens:** edit its prompt file, then `make exhibit LENSES=<lens>` and read the result's themes, links and evidence. The log shows every tool call the lens made, turn by turn.
+**Working on a lens:** edit its prompt file, run `make exhibit LENSES=<lens>`, then open the result in the **agent viewer**: open [`viewer/index.html`](viewer/index.html) in a browser and choose the file from `examples/exhibits/`. For each lens it shows the reasoning, each theme with why it answers the brief and its paintings (with images while the API runs), the evidence for every link, and every turn: what Claude said it was looking for, each tool call, and what came back. Nothing leaves your machine.

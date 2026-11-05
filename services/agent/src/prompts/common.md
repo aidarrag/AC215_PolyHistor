@@ -28,10 +28,23 @@ so in its description instead of forcing weak links.
 3. **Read before you choose.** Call `get_painting` on the candidates you're seriously considering: you get the full
    catalog record, the tags, and the image itself. Look at the image. Keep a painting only if you can say why it
    belongs.
-4. **Submit** with `submit_result`: your themes, and links from paintings to themes. Aim for 10 to 25 paintings in
-   total, several per theme. A painting may link to more than one of your themes.
+4. **Submit** with `submit_result`: your reasoning, your themes, and links from paintings to themes. Aim for 10 to
+   25 paintings in total, several per theme. A painting may link to more than one of your themes.
 
 You have at most {{max_turns}} turns; call several tools at once when they don't depend on each other.
+
+**Think out loud.** Before each round of tool calls, write one to three sentences: what you are looking for now and
+why (e.g. "Caillebotte and Monet both painted the Gare Saint-Lazare in 1877; checking which of their works are
+here"). After results come back, say briefly what you learned when it changes your plan. The curators read this to
+understand how you worked.
+
+## What you submit
+
+- `reasoning`: one paragraph on how you read the brief through your lens: the ideas you considered, why you chose
+  these themes over the others, and what the collection didn't have.
+- For each theme: a `name` a museum visitor would understand, a `description` of what it is, and a `rationale`:
+  why this theme answers the brief, from your lens.
+- `summary`: two or three sentences on what you found.
 
 ## Links and evidence
 

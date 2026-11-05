@@ -1,0 +1,421 @@
+{
+  "brief": "The modern city, 1860-1930",
+  "exhibit": [
+    "aic:20684",
+    "aic:16571",
+    "aic:61128",
+    "aic:27992",
+    "aic:81551"
+  ],
+  "graph": {
+    "themes": [
+      {
+        "theme_id": "artist:the-impressionist-circle-paints-the-new-paris-and-its-stations",
+        "lens": "artist",
+        "name": "The Impressionist circle paints the new Paris and its stations",
+        "description": "Caillebotte, Monet and Pissarro treated Haussmann's boulevards, rail termini and traffic as modern subjects, and exhibited together at the Impressionist shows of the 1870s. Pissarro returned to the subject in 1893, long after his colleagues had left it.",
+        "queries": [
+          "find Caillebotte",
+          "find Pissarro",
+          "find Monet urban modernity",
+          "modern city street, urban life"
+        ]
+      },
+      {
+        "theme_id": "artist:monet-and-pissarro-in-london-the-thames-and-the-crystal-palace",
+        "lens": "artist",
+        "name": "Monet and Pissarro in London: the Thames and the Crystal Palace",
+        "description": "Both painters took the metropolis as a subject abroad. Pissarro was in London during the Franco-Prussian War, where he met Monet, and Monet returned for the Thames series around 1900.",
+        "queries": [
+          "find Monet London",
+          "find Pissarro Crystal Palace",
+          "modern city street, urban life, bridges"
+        ]
+      },
+      {
+        "theme_id": "artist:montmartre-and-the-caf-concert-degas-manet-lautrec-and-their-circle",
+        "lens": "artist",
+        "name": "Montmartre and the café-concert: Degas, Manet, Lautrec and their circle",
+        "description": "A generation of painters of modern life, from Manet to Degas to Toulouse-Lautrec and Van Gogh, took night, café and cabaret as their subjects. Many painted their own friends, and several worked in Montmartre in the same years.",
+        "queries": [
+          "find Degas",
+          "find Manet",
+          "find Toulouse-Lautrec",
+          "find Van Gogh 1886-1888",
+          "cafe nightlife boulevard Paris crowds gaslight"
+        ]
+      },
+      {
+        "theme_id": "artist:impressionism-crosses-the-atlantic-hassam-ranger-and-glackens-circle",
+        "lens": "artist",
+        "name": "Impressionism crosses the Atlantic: Hassam, Ranger, and Glackens' circle",
+        "description": "American painters trained in Paris or taught by its heirs and applied Impressionist methods to New York. Hassam and Ranger painted the avenue and the bridge. Glackens, of the Ashcan circle, painted his friends at a restaurant.",
+        "queries": [
+          "find Hassam",
+          "find Glackens",
+          "find Hopper/Sloan/Bellows",
+          "New York city skyline urban"
+        ]
+      },
+      {
+        "theme_id": "artist:seurat-and-the-city-s-edge-sunday-leisure-on-the-seine",
+        "lens": "artist",
+        "name": "Seurat and the city's edge: Sunday leisure on the Seine",
+        "description": "Seurat and Van Gogh painted the industrial suburbs of Asnières and La Grande Jatte, where Parisians went to relax. They show how the city spread outward and how the Impressionists' successors reworked its subjects.",
+        "queries": [
+          "find Seurat",
+          "find Van Gogh Asnières"
+        ]
+      }
+    ],
+    "artwork_ids": [
+      "aic:20684",
+      "aic:16571",
+      "aic:81551",
+      "aic:110541",
+      "aic:16544",
+      "aic:20701",
+      "aic:16584",
+      "aic:61128",
+      "aic:84076",
+      "aic:14591",
+      "aic:27954",
+      "aic:14664",
+      "aic:159770",
+      "aic:60294",
+      "aic:15401",
+      "aic:16545",
+      "aic:27992",
+      "aic:20199",
+      "aic:109314"
+    ],
+    "links": [
+      {
+        "artwork_id": "aic:20684",
+        "theme_id": "artist:the-impressionist-circle-paints-the-new-paris-and-its-stations",
+        "strength": 1.0,
+        "explanation": "Caillebotte, who exhibited and collected with the Impressionists, turned Haussmann's new junction near the Gare Saint-Lazare into a monumental modern-life picture. It was shown at the 1877 Impressionist exhibition.",
+        "evidence": [
+          {
+            "kind": "tags",
+            "detail": "urban modernity; haussmann paris; rebuilding of paris; umbrellas; cobblestones",
+            "source_url": null
+          },
+          {
+            "kind": "knowledge",
+            "detail": "Caillebotte showed this work at the third Impressionist exhibition in 1877, the same show as Monet's Saint-Lazare series.",
+            "source_url": null
+          }
+        ]
+      },
+      {
+        "artwork_id": "aic:16571",
+        "theme_id": "artist:the-impressionist-circle-paints-the-new-paris-and-its-stations",
+        "strength": 1.0,
+        "explanation": "Monet painted the Gare Saint-Lazare for the 1877 Impressionist show, the same year as Caillebotte's rainy street, and it was his last sustained attempt at urban life.",
+        "evidence": [
+          {
+            "kind": "catalog",
+            "detail": "\"Monet completed eight of his twelve known paintings of the Gare Saint-Lazare in time for the third Impressionist exhibition, in 1877\"",
+            "source_url": null
+          },
+          {
+            "kind": "catalog",
+            "detail": "\"the Saint-Lazare paintings also represented his last attempt to capture urban life\"",
+            "source_url": null
+          }
+        ]
+      },
+      {
+        "artwork_id": "aic:81551",
+        "theme_id": "artist:the-impressionist-circle-paints-the-new-paris-and-its-stations",
+        "strength": 0.9,
+        "explanation": "Pissarro painted this view from his hotel window in 1893, revisiting the modern-city subject his colleagues had abandoned. The Gare Saint-Lazare, Monet's motif, appears at the left edge.",
+        "evidence": [
+          {
+            "kind": "catalog",
+            "detail": "\"He also revisited an Impressionist subject that his colleagues had all but abandoned by the 1890s—the modern city.\"",
+            "source_url": null
+          },
+          {
+            "kind": "catalog",
+            "detail": "\"The building at the left edge of the canvas is the Gare Saint-Lazare.\"",
+            "source_url": null
+          }
+        ]
+      },
+      {
+        "artwork_id": "aic:110541",
+        "theme_id": "artist:monet-and-pissarro-in-london-the-thames-and-the-crystal-palace",
+        "strength": 0.8,
+        "explanation": "Pissarro painted the iron-and-glass Crystal Palace while in London in 1870–71. He had fled the Franco-Prussian War and met Monet there.",
+        "evidence": [
+          {
+            "kind": "tags",
+            "detail": "urban modernity; london life; crystal palace; pissarro in london",
+            "source_url": null
+          },
+          {
+            "kind": "knowledge",
+            "detail": "Pissarro and Monet were both refugees in London in 1870–71, where they met the dealer Durand-Ruel.",
+            "source_url": null
+          }
+        ]
+      },
+      {
+        "artwork_id": "aic:16544",
+        "theme_id": "artist:monet-and-pissarro-in-london-the-thames-and-the-crystal-palace",
+        "strength": 0.9,
+        "explanation": "Monet returned to London from 1899 and painted nearly a hundred views of the Thames. He took the industrial city's smoke and bridges as atmosphere, not as documentary.",
+        "evidence": [
+          {
+            "kind": "catalog",
+            "detail": "\"Beginning in September 1899, Claude Monet made almost one hundred paintings of the river Thames in London.\"",
+            "source_url": null
+          },
+          {
+            "kind": "tags",
+            "detail": "industrial london; bridge; smoke; monet's london series",
+            "source_url": null
+          }
+        ]
+      },
+      {
+        "artwork_id": "aic:20701",
+        "theme_id": "artist:monet-and-pissarro-in-london-the-thames-and-the-crystal-palace",
+        "strength": 0.8,
+        "explanation": "Monet worked on Waterloo Bridge early each day for the London series. He valued fog as what gave London its \"magnificent breadth\".",
+        "evidence": [
+          {
+            "kind": "catalog",
+            "detail": "\"If not for the fog, Claude Monet once remarked, 'London wouldn't be a beautiful city.'\"",
+            "source_url": null
+          }
+        ]
+      },
+      {
+        "artwork_id": "aic:16584",
+        "theme_id": "artist:monet-and-pissarro-in-london-the-thames-and-the-crystal-palace",
+        "strength": 0.7,
+        "explanation": "Monet painted the Houses of Parliament from a terrace at St Thomas's Hospital in the London series of 1900–01. The seat of government is dissolved into fog and colour.",
+        "evidence": [
+          {
+            "kind": "catalog",
+            "detail": "\"Monet painted the Houses of Parliament in the late afternoon and at sunset from a terrace at Saint Thomas's Hospital.\"",
+            "source_url": null
+          }
+        ]
+      },
+      {
+        "artwork_id": "aic:61128",
+        "theme_id": "artist:montmartre-and-the-caf-concert-degas-manet-lautrec-and-their-circle",
+        "strength": 1.0,
+        "explanation": "Lautrec's picture is a group portrait of his own Montmartre circle. It shows the dancers, a poet and a photographer, and it uses the electric glare of the new Moulin Rouge as a painter's subject.",
+        "evidence": [
+          {
+            "kind": "catalog",
+            "detail": "\"a cleverly observed group portrait of the (in some cases) infamous customers and entertainers who formed part of the artist's circle\"",
+            "source_url": null
+          },
+          {
+            "kind": "catalog",
+            "detail": "the Moulin Rouge \"was designed to have electric lighting and Toulouse-Lautrec reveled in the artistic possibilities of artificial glare\"",
+            "source_url": null
+          }
+        ]
+      },
+      {
+        "artwork_id": "aic:84076",
+        "theme_id": "artist:montmartre-and-the-caf-concert-degas-manet-lautrec-and-their-circle",
+        "strength": 0.8,
+        "explanation": "Degas, Lautrec's chief precursor in the café-concert, painted this singer in the 1870s. Lautrec's Montmartre entertainers descend from this subject.",
+        "evidence": [
+          {
+            "kind": "tags",
+            "detail": "café entertainment; nightlife; parisian café-concert; urban modernity",
+            "source_url": null
+          },
+          {
+            "kind": "knowledge",
+            "detail": "Degas exhibited with the Impressionists and was a model for Lautrec's café-concert and nightlife imagery.",
+            "source_url": null
+          }
+        ]
+      },
+      {
+        "artwork_id": "aic:14591",
+        "theme_id": "artist:montmartre-and-the-caf-concert-degas-manet-lautrec-and-their-circle",
+        "strength": 0.8,
+        "explanation": "Manet, the elder painter of modern life, painted a woman alone with a magazine and a beer, the kind of café scene the Impressionists and their successors took up.",
+        "evidence": [
+          {
+            "kind": "catalog",
+            "detail": "\"During the late nineteenth century, Parisian cafés were the gathering places of artists and writers\"",
+            "source_url": null
+          },
+          {
+            "kind": "tags",
+            "detail": "modern leisure; urban modernity; parisian café life",
+            "source_url": null
+          }
+        ]
+      },
+      {
+        "artwork_id": "aic:27954",
+        "theme_id": "artist:montmartre-and-the-caf-concert-degas-manet-lautrec-and-their-circle",
+        "strength": 0.6,
+        "explanation": "Van Gogh painted a Montmartre windmill terrace in 1887, the year he worked in Paris among Lautrec's circle.",
+        "evidence": [
+          {
+            "kind": "tags",
+            "detail": "urban leisure; parisian modernity; café life; montmartre windmills",
+            "source_url": null
+          },
+          {
+            "kind": "knowledge",
+            "detail": "Van Gogh lived in Montmartre with his brother Theo from 1886 and studied alongside Toulouse-Lautrec at Cormon's studio.",
+            "source_url": null
+          }
+        ]
+      },
+      {
+        "artwork_id": "aic:14664",
+        "theme_id": "artist:montmartre-and-the-caf-concert-degas-manet-lautrec-and-their-circle",
+        "strength": 0.7,
+        "explanation": "Lautrec's Moulin de la Galette, painted in 1889, made his reputation as the chronicler of Montmartre's dance halls. Renoir had painted the same hall in 1876.",
+        "evidence": [
+          {
+            "kind": "catalog",
+            "detail": "\"established his reputation as the chronicler of the Mon[tmartre]...\"",
+            "source_url": null
+          },
+          {
+            "kind": "tags",
+            "detail": "nightlife; moulin de la galette; urban leisure",
+            "source_url": null
+          }
+        ]
+      },
+      {
+        "artwork_id": "aic:159770",
+        "theme_id": "artist:montmartre-and-the-caf-concert-degas-manet-lautrec-and-their-circle",
+        "strength": 0.5,
+        "explanation": "Forain, a friend of Degas who exhibited in the Impressionist shows, borrowed Degas's backstage opera theme and used it for social satire.",
+        "evidence": [
+          {
+            "kind": "catalog",
+            "detail": "\"ballerinas field advances from elegantly dressed male patrons, who approach them in pairs\"",
+            "source_url": null
+          },
+          {
+            "kind": "knowledge",
+            "detail": "Forain was a friend of Degas and exhibited in the Impressionist exhibitions of 1879–86.",
+            "source_url": null
+          }
+        ]
+      },
+      {
+        "artwork_id": "aic:60294",
+        "theme_id": "artist:impressionism-crosses-the-atlantic-hassam-ranger-and-glackens-circle",
+        "strength": 0.9,
+        "explanation": "Hassam trained in Paris and brought Impressionist brushwork to Fifth Avenue along Central Park in the 1900s.",
+        "evidence": [
+          {
+            "kind": "catalog",
+            "detail": "\"After studying painting in Paris, Childe Hassam applied the techniques of French Impressionism to his views of American cities\"",
+            "source_url": null
+          }
+        ]
+      },
+      {
+        "artwork_id": "aic:15401",
+        "theme_id": "artist:impressionism-crosses-the-atlantic-hassam-ranger-and-glackens-circle",
+        "strength": 0.9,
+        "explanation": "Glackens painted his own circle at the New York restaurant Mouquin's in 1905. It is an Ashcan-era counterpart to Lautrec's Moulin Rouge group portrait and to Manet's café pictures.",
+        "evidence": [
+          {
+            "kind": "catalog",
+            "detail": "\"Glackens portrayed the members of his circle at their favorite meeting place, the New York restaurant Mouquin's\"",
+            "source_url": null
+          },
+          {
+            "kind": "catalog",
+            "detail": "\"helped usher in a mode of painting suited to the uncertainties and new social activities of modern urban life\"",
+            "source_url": null
+          }
+        ]
+      },
+      {
+        "artwork_id": "aic:16545",
+        "theme_id": "artist:impressionism-crosses-the-atlantic-hassam-ranger-and-glackens-circle",
+        "strength": 0.7,
+        "explanation": "Ranger, a landscape painter, treated the new Brooklyn Bridge, an icon of modernity, as a luminous landscape instead of a monument to engineering.",
+        "evidence": [
+          {
+            "kind": "catalog",
+            "detail": "\"In Brooklyn Bridge he recorded one of the greatest icons of modernity.\"",
+            "source_url": null
+          },
+          {
+            "kind": "catalog",
+            "detail": "\"instead of emphasizing its massive scale or modern construction the artist produced a fairly traditional view\"",
+            "source_url": null
+          }
+        ]
+      },
+      {
+        "artwork_id": "aic:27992",
+        "theme_id": "artist:seurat-and-the-city-s-edge-sunday-leisure-on-the-seine",
+        "strength": 1.0,
+        "explanation": "Seurat's Grande Jatte shows Parisians relaxing on an island in the Seine. He reworked the Impressionist modern-life subject with a systematic colour method.",
+        "evidence": [
+          {
+            "kind": "tags",
+            "detail": "urban leisure; modern life; parisian suburban leisure; pointillism and color theory",
+            "source_url": null
+          },
+          {
+            "kind": "knowledge",
+            "detail": "Seurat showed it at the final Impressionist exhibition in 1886, and Pissarro adopted his method for a time.",
+            "source_url": null
+          }
+        ]
+      },
+      {
+        "artwork_id": "aic:20199",
+        "theme_id": "artist:seurat-and-the-city-s-edge-sunday-leisure-on-the-seine",
+        "strength": 0.8,
+        "explanation": "The study for Bathers at Asnières places working-class bathers against factory chimneys and a bridge, which makes the industrial suburb the subject.",
+        "evidence": [
+          {
+            "kind": "tags",
+            "detail": "working-class recreation; factory chimneys; bridge; asnières",
+            "source_url": null
+          }
+        ]
+      },
+      {
+        "artwork_id": "aic:109314",
+        "theme_id": "artist:seurat-and-the-city-s-edge-sunday-leisure-on-the-seine",
+        "strength": 0.6,
+        "explanation": "Van Gogh painted the Pont de Clichy at Asnières in 1887, the same suburban Seine that Seurat had painted. He used it to try out Neo-Impressionist ideas picked up in Paris.",
+        "evidence": [
+          {
+            "kind": "tags",
+            "detail": "leisure; urban outskirts; pont de clichy",
+            "source_url": null
+          },
+          {
+            "kind": "knowledge",
+            "detail": "Van Gogh worked at Asnières with Émile Bernard and Signac in 1887 and absorbed Seurat's Neo-Impressionism.",
+            "source_url": null
+          }
+        ]
+      }
+    ]
+  },
+  "lens_summaries": {
+    "artist": "The collection is strongest on Paris and the Impressionist circle, with Caillebotte, Monet, Pissarro, Degas, Manet, Toulouse-Lautrec, Seurat and Van Gogh all present. A smaller American group (Hassam, Ranger, Glackens) shows the same subject crossing the Atlantic. Nothing here shows the 1910s–1930s metropolis: Hopper, Sloan and the German Expressionists are absent, and the Kandinsky and Hartley hits are not city pictures. A five-painting show should therefore draw on 1860–1905."
+  },
+  "failed_lenses": {}
+}
