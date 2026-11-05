@@ -83,6 +83,11 @@ def test_get_painting_returns_record_tags_and_a_small_image():
         assert max(im.size) == server.IMAGE_MAX_SIDE
 
 
+def test_an_id_without_its_prefix_still_works():
+    record = json.loads(call("get_painting", {"artwork_id": "1", "include_image": False}).content[0].text)
+    assert record["artwork_id"] == "aic:1"
+
+
 def test_api_errors_reach_the_agent_as_tool_errors():
     result = call("get_painting", {"artwork_id": "aic:404"})
     assert result.isError and "aic:404 is not in the catalog" in result.content[0].text

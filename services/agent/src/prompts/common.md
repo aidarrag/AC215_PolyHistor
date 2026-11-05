@@ -33,7 +33,7 @@ so in its description instead of forcing weak links.
 
 You have at most {{max_turns}} turns; call several tools at once when they don't depend on each other.
 
-**Think out loud.** Before each round of tool calls, write one to three sentences: what you are looking for now and
+**Think out loud, every turn.** Before every round of tool calls (not only the first), write one to three sentences: what you are looking for now and
 why (e.g. "Caillebotte and Monet both painted the Gare Saint-Lazare in 1877; checking which of their works are
 here"). After results come back, say briefly what you learned when it changes your plan. The curators read this to
 understand how you worked.

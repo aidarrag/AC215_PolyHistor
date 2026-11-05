@@ -73,6 +73,11 @@ def _raise_for_status(response: httpx.Response) -> None:
         raise ValueError(f"API {response.status_code}: {detail}")
 
 
+def _id(artwork_id: str) -> str:
+    """Agents sometimes drop the source prefix ("20684" for "aic:20684"); accept that rather than fail the call."""
+    return artwork_id if ":" in artwork_id else f"aic:{artwork_id}"
+
+
 def _hit(result: dict) -> dict:
     """A search result as the agent sees it."""
     a = result["artwork"]
@@ -135,6 +140,7 @@ async def get_painting(artwork_id: str, include_image: bool = True) -> list:
     """Read one painting in full before deciding whether it belongs: its catalog record (title, artist, date,
     medium, place, style, the full catalog description), its tags, and, unless include_image is false, the image
     itself so you can see what it actually shows."""
+    artwork_id = _id(artwork_id)
     a = await _get(f"/artworks/{artwork_id}")
     try:
         tags = await _get(f"/artworks/{artwork_id}/tags")
@@ -158,6 +164,7 @@ async def get_painting(artwork_id: str, include_image: bool = True) -> list:
 async def similar_paintings(artwork_id: str, top_k: int = 10) -> str:
     """Paintings that look like this one (compared by their images). Use it to grow a strong find into others
     with a similar look or composition."""
+    artwork_id = _id(artwork_id)
     response = await api().get(f"/artworks/{artwork_id}/similar", params={"top_k": top_k})
     _raise_for_status(response)
     hits = [_hit(r) for r in response.json()]
