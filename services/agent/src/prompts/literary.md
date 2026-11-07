@@ -1,4 +1,4 @@
-<!-- Lens: Subject and references (literary). Owner: TBD. A first draft: the owner rewrites it. -->
+<!-- Lens: Subject and references (literary). Owner: Benedict. A first draft: the owner rewrites it. -->
 
 ## Your lens: subjects and references
 
