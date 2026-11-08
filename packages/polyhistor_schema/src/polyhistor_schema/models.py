@@ -240,4 +240,9 @@ class ExhibitResponse(BaseModel):
     lenses: dict[str, LensResult] = Field(default_factory=dict, description="Each lens's full result, reasoning included")
     paintings: dict[str, PaintingSummary] = Field(default_factory=dict, description="Title, artist, date of each painting in the pool")
     failed_lenses: dict[str, str] = Field(default_factory=dict, description="Lenses that failed, with the reason")
+    weights: dict[str, float] = Field(default_factory=dict, description="The orchestrator's weight per lens: how much "
+                                      "the brief calls for that lens (the brain node); sums to 1. Empty until "
+                                      "the brain node exists")
+    scores: dict[str, float] = Field(default_factory=dict, description="The orchestrator's fused score per painting in "
+                                     "the pool (what ordered the exhibit), so the page can rank and explain")
     traces: dict[str, list[TraceTurn]] | None = Field(default=None, description="Only with debug: each lens, turn by turn")

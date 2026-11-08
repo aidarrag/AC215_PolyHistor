@@ -14,19 +14,22 @@ from fastapi import FastAPI, HTTPException
 from polyhistor_schema import ExhibitRequest, ExhibitResponse
 from polyhistor_schema.logging import log
 from src import llm
+from src.fake import fake_lenses
 from src.lens import available_lenses
 from src.orchestrator import build_exhibit
 from src.tools import MCP_URL
 
 app = FastAPI(title="PolyHistor agents", version="0.1.0")
+FAKE = fake_lenses(available_lenses())   # AGENT_FAKE: lenses that answer from the fixture, no model, no tools
 log("agent", "READY", f"lenses: {', '.join(available_lenses())} · model {llm.MODEL} · tools at {MCP_URL}"
-    + ("" if llm.WEB_SEARCH else " · web search off"))
+    + ("" if llm.WEB_SEARCH else " · web search off")
+    + (f" · FAKE lenses: {', '.join(sorted(FAKE))} (AGENT_FAKE)" if FAKE else ""))
 
 
 @app.get("/health")
 def health() -> dict:
-    return {"status": "ok", "model": llm.MODEL, "lenses": available_lenses(), "mcp_url": MCP_URL,
-            "web_search": llm.WEB_SEARCH}
+    return {"status": "ok", "model": llm.MODEL, "lenses": available_lenses(), "fake_lenses": sorted(FAKE),
+            "mcp_url": MCP_URL, "web_search": llm.WEB_SEARCH}
 
 
 @app.get("/lenses")
@@ -38,10 +41,11 @@ def lenses() -> list[str]:
 async def exhibits(req: ExhibitRequest) -> ExhibitResponse:
     log("agent", "REQUEST", f"POST /exhibits \"{req.brief}\" · lenses {', '.join(req.lenses or available_lenses())} "
         f"· exhibit of {req.exhibit_size}")
-    try:
-        llm.client()
-    except RuntimeError as err:          # no API key
-        raise HTTPException(status_code=503, detail=str(err))
+    if not set(req.lenses or available_lenses()) <= FAKE:   # a real lens runs: the key is needed
+        try:
+            llm.client()
+        except RuntimeError as err:      # no API key
+            raise HTTPException(status_code=503, detail=str(err))
     try:
         return await build_exhibit(req)
     except ValueError as err:            # unknown lens

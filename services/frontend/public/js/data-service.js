@@ -1,0 +1,41 @@
+// Every request the page makes, in one place (the course's DataService pattern: the React version keeps this file
+// almost as is). Paths are relative: nginx forwards /api/* to the API container and /agent/* to the agent
+// container (services/frontend/nginx.conf), so the page needs no addresses and works the same on a laptop or a VM.
+
+const API = "/api";
+const AGENT = "/agent";
+
+async function request(url, options = {}) {
+  const resp = await fetch(url, options);
+  if (!resp.ok) {
+    let detail = "";
+    try { detail = (await resp.json()).detail ?? ""; } catch { detail = await resp.text().catch(() => ""); }
+    const err = new Error(`${resp.status}: ${String(detail).slice(0, 400) || resp.statusText}`);
+    err.status = resp.status;
+    throw err;
+  }
+  return resp.json();
+}
+
+const post = (url, body) => request(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+export const DataService = {
+  // ---- the agents (services/agent) ----
+  /** GET /agent/health -> {status, model, lenses, fake_lenses, mcp_url, web_search} */
+  agentHealth: () => request(`${AGENT}/health`),
+  /** GET /agent/lenses -> ["artist", "historical", ...] */
+  lenses: () => request(`${AGENT}/lenses`),
+  /** POST /agent/exhibits: ExhibitRequest -> ExhibitResponse (30 s to a few minutes with real lenses) */
+  exhibits: (req) => post(`${AGENT}/exhibits`, req),
+
+  // ---- the API (services/api) ----
+  /** GET /api/health -> {status, catalog_size, versions: {...}} */
+  apiHealth: () => request(`${API}/health`),
+  /** GET /api/artworks/{id} -> Artwork (the full catalog record) */
+  artwork: (id) => request(`${API}/artworks/${encodeURIComponent(id)}`),
+  /** GET /api/artworks/{id}/tags -> PaintingTags, or null when the painting has none (404) */
+  tags: (id) => request(`${API}/artworks/${encodeURIComponent(id)}/tags`).catch((e) => (e.status === 404 ? null : Promise.reject(e))),
+  /** The painting's image, served by the API from the versioned dataset (image_local_path is "images/<n>.jpg").
+   *  Derived from the id so the page can show thumbnails before it has fetched the record. */
+  imageUrl: (artworkId) => `${API}/images/${encodeURIComponent(artworkId.split(":").pop())}.jpg`,
+};

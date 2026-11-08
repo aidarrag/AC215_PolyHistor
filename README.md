@@ -82,7 +82,8 @@ The skeleton runs end to end; each piece below is a working first draft or place
 | `data-v2` (AIC + WikiArt) catalog and indexes | Alex (catalog), Andrew (image index), Benedict (text index) | [services/preprocess](services/preprocess/README.md), [services/index_images](services/index_images/README.md), [services/index_text](services/index_text/README.md) | Not built; the agents run on `data-v1` until then |
 | Evaluating exhibits (briefs with expected paintings, an LLM judge) | TBD | a new `services/agent/eval/` | Not built |
 | The shared format (Theme, PaintingLink, LensResult, …) | Moksha; change only after telling everyone | [packages/polyhistor_schema/.../models.py](packages/polyhistor_schema/src/polyhistor_schema/models.py) | Done |
-| The concept-graph web page | TBD | [services/frontend](services/frontend/README.md) (calls `/agent/exhibits`) | Not built |
+| The concept-graph web page | Alex | [services/frontend](services/frontend/README.md) (calls `/agent/exhibits`) | Built: brief → exhibit grid, the graph (themes by lens, grounded/inferred edges), each lens's reasoning and evidence, replace/add/remove; saving needs accounts (MS4) |
+| Fake lenses, so the app runs with no key (`AGENT_FAKE`) | Alex | [services/agent/src/fake.py](services/agent/src/fake.py), [fixtures/lenses_fake.json](services/agent/fixtures/lenses_fake.json) | Built: all lenses or a list of them |
 - **Evidence:** each link between a painting and a theme records where its support comes from: the catalog text or tags (grounded), a web source, or only the image or the model's own knowledge (inferred). These become the solid and dashed lines in the wireframe.
 
 ## Data

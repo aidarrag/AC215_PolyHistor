@@ -104,6 +104,7 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       AGENT_MODEL: ${AGENT_MODEL:-claude-sonnet-5-5}
       AGENT_WEB_SEARCH: ${AGENT_WEB_SEARCH:-0}
+      AGENT_FAKE: ${AGENT_FAKE:-0}        # 1: every lens answers from the fixture (no key); or a list: visual,historical
       DATA_VERSION: ${DATA_VERSION:-data-v1}
       GIT_COMMIT: ${GIT_COMMIT:-unknown}
       LOG_FORMAT: ${LOG_FORMAT:-text}
