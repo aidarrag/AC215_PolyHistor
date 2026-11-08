@@ -29,6 +29,9 @@ class Artwork(BaseModel):
     style: str | None = None
     subjects: list[str] = Field(default_factory=list, description="AIC subject and theme terms")
     description: str | None = None
+    description_source: str | None = Field(default=None, description='"catalog": a curator wrote it (AIC) · '
+                                           '"generated": a model wrote it from the image and metadata (WikiArt, '
+                                           'services/describe) · None: no description')
     description_license: str = Field(default="CC-BY-4.0", description="AIC descriptions are CC-BY 4.0")
     image_url: str | None = Field(default=None, description="IIIF URL")
     image_local_path: str | None = Field(default=None, description="Path relative to the dataset folder")

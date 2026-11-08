@@ -35,7 +35,11 @@ export const DataService = {
   artwork: (id) => request(`${API}/artworks/${encodeURIComponent(id)}`),
   /** GET /api/artworks/{id}/tags -> PaintingTags, or null when the painting has none (404) */
   tags: (id) => request(`${API}/artworks/${encodeURIComponent(id)}/tags`).catch((e) => (e.status === 404 ? null : Promise.reject(e))),
-  /** The painting's image, served by the API from the versioned dataset (image_local_path is "images/<n>.jpg").
-   *  Derived from the id so the page can show thumbnails before it has fetched the record. */
-  imageUrl: (artworkId) => `${API}/images/${encodeURIComponent(artworkId.split(":").pop())}.jpg`,
+  /** The painting's image, served by the API from the versioned dataset. Derived from the id so the page can show
+   *  thumbnails before it has fetched the record; the rule mirrors preprocess: AIC "aic:<n>" -> images/<n>.jpg,
+   *  WikiArt "wikiart:<n>" -> images/wikiart-<n>.jpg (the two id spaces overlap, hence the prefix). */
+  imageUrl: (artworkId) => {
+    const [source, n] = artworkId.includes(":") ? artworkId.split(":", 2) : ["aic", artworkId];
+    return `${API}/images/${source === "aic" ? "" : encodeURIComponent(source) + "-"}${encodeURIComponent(n)}.jpg`;
+  },
 };
