@@ -70,7 +70,7 @@ The skeleton runs end to end; each piece below is a working first draft or place
 
 | Piece | Owner | Where | What's there now |
 | --- | --- | --- | --- |
-| Visual lens | TBD | [services/agent/src/prompts/visual.md](services/agent/src/prompts/visual.md) | A first-draft prompt |
+| Visual lens | Andrew | [services/agent/src/prompts/visual.md](services/agent/src/prompts/visual.md) | A first-draft prompt |
 | Artist and artist relations lens | Moksha | [services/agent/src/prompts/artist.md](services/agent/src/prompts/artist.md) | A first-draft prompt |
 | Historical context lens | Kyle | [services/agent/src/prompts/historical.md](services/agent/src/prompts/historical.md) | A first-draft prompt |
 | Subjects and literary references lens | Benedict | [services/agent/src/prompts/literary.md](services/agent/src/prompts/literary.md) | A first-draft prompt |
