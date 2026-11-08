@@ -35,3 +35,4 @@ What we chose and why, and what's still open. Settle an open item, then update t
 | Team | Serving images from cloud storage instead of the API, at deployment |
 | Team | The orchestrator's workflow: how it merges the sub-agents' pools, which links between paintings and themes it adds beyond the ones the sub-agents found, and how it picks the final 10 (an LLM, a scoring rule for coverage and diversity, or both) |
 | Lens owners | Each lens prompt (`services/agent/src/prompts/`): visual is a draft with no owner yet; artist is Moksha's, historical is Kyle's, literary is Benedict's |
+| Benedict | Literary prompt, before `data-v2`: its "The collection" paragraph describes `data-v1` only (the AIC paintings) and repeats `common.md`, so shorten it to "when a reference has no painting here, say so" or cut it; consider trimming the lists of example tags and titles too, which may steer the lens toward those references. Kept for now because the current prompt is tested |
