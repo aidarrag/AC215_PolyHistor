@@ -69,6 +69,7 @@ cmd_push() {
   for src in data/raw/*/; do [ -d "$src" ] && targets+=("${src%/}"); done   # every raw source: aic, wikiart, ...
   targets+=("$processed")
   [ -d data/tags ] && targets+=(data/tags)                        # LLM tags (make tag)
+  [ -d data/descriptions ] && targets+=(data/descriptions)          # generated WikiArt descriptions (make describe)
   # Indexes are versioned only once their owner has built the real thing (not a placeholder)
   local kind meta
   for kind in images text; do

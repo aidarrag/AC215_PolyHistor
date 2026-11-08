@@ -1,0 +1,6 @@
+outs:
+- md5: b8dc499544dec416136a04e9112e4c8c.dir
+  size: 9549572
+  nfiles: 2
+  hash: md5
+  path: descriptions
