@@ -16,6 +16,8 @@ RUN uv sync --frozen --no-dev
 
 # The prompts are part of src/ (src/prompts/*.md): editing one rebuilds only this layer
 COPY services/agent/src ./src
+# The fake lenses' canned results (AGENT_FAKE, src/fake.py)
+COPY services/agent/fixtures ./fixtures
 # Uvicorn's own per-request lines are off: the agent logs one readable line per step instead
 CMD ["uv", "run", "--frozen", "--no-sync", "uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "8000", \
      "--log-level", "warning", "--no-access-log"]

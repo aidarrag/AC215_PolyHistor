@@ -24,14 +24,14 @@ POST /exhibits {"brief": "The modern city, 1860-1930"}
 | --- | --- |
 | Reads | the mcp service (`MCP_URL`), Claude (`ANTHROPIC_API_KEY`) |
 | Serves | port 8000: `localhost:8002`, or `localhost:3000/agent/...` through nginx |
-| Settings | `ANTHROPIC_API_KEY`, `AGENT_MODEL` (default `claude-sonnet-5-5`), `AGENT_WEB_SEARCH` (Anthropic's web search, off by default), `MCP_URL` |
+| Settings | `ANTHROPIC_API_KEY`, `AGENT_MODEL` (default `claude-sonnet-5-5`), `AGENT_WEB_SEARCH` (Anthropic's web search, off by default), `AGENT_FAKE` (fake lenses, below), `MCP_URL` |
 | Errors | 422 unknown lens · 503 no API key · 502 every lens failed |
 
 | Endpoint | |
 | --- | --- |
 | `POST /exhibits` | `{"brief", "lenses": [...] (all by default), "exhibit_size": 10, "filters": {"date_from", "date_to"}}` → `ExhibitResponse` |
 | `GET /lenses` | the lenses available |
-| `GET /health` | model, lenses, tools address |
+| `GET /health` | model, lenses, fake lenses, tools address |
 
 ## Run it
 
@@ -42,6 +42,15 @@ make exhibit BRIEF="The modern city, 1860-1930"                 # every lens; sa
 make exhibit BRIEF="Rain in the city" LENSES=visual SIZE=5      # one lens: cheaper while working on its prompt
 make api                                                        # or the whole app: http://localhost:8002/docs
 make test-agent                                                 # tests, with a fake Claude and fake tools: no cost
+AGENT_FAKE=1 make api                                           # every lens fake: the whole app with no key, no cost
 ```
+
+**Fake lenses** ([`src/fake.py`](src/fake.py), owner: Alex): `AGENT_FAKE=1` makes every lens answer from
+[`fixtures/lenses_fake.json`](fixtures/lenses_fake.json), one hand-written `LensResult` per lens over the 50-painting
+AIC fixture, so the page, the orchestrator and the tests run with no API key and no tools. `AGENT_FAKE=visual,historical`
+fakes only those lenses: a lens owner works on their prompt with the rest of the exhibit as placeholder, and the
+page shows which lenses are fake. The orchestrator's `merge` and scoring run unchanged on fake and real results;
+`/exhibits` needs the key only when a requested lens is real. The fixture was written for the brief "The modern
+city, 1860-1930" and says so in its summary when asked anything else.
 
 **Working on a lens:** edit its prompt file, run `make exhibit LENSES=<lens>`, then open the result in the **agent viewer**: open [`viewer/index.html`](viewer/index.html) in a browser and choose the file from `examples/exhibits/`. For each lens it shows the reasoning, each theme with why it answers the brief and its paintings (with images while the API runs), the evidence for every link, and every turn: what Claude said it was looking for, each tool call, and what came back. Nothing leaves your machine.

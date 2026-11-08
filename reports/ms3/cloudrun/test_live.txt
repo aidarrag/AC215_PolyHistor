@@ -1,0 +1,10 @@
+============================= test session starts ==============================
+collecting ... collected 5 items
+
+services/api/tests/test_live.py::test_health_names_the_data_version PASSED [ 20%]
+services/api/tests/test_live.py::test_search_returns_paintings_with_records PASSED [ 40%]
+services/api/tests/test_live.py::test_text_and_image_modes_both_answer PASSED [ 60%]
+services/api/tests/test_live.py::test_a_record_and_its_image_are_served PASSED [ 80%]
+services/api/tests/test_live.py::test_date_filter_is_respected PASSED    [100%]
+
+============================== 5 passed in 1.91s ===============================

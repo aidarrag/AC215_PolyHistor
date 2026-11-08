@@ -5,3 +5,5 @@ FROM nginx:1.27-alpine
 
 COPY services/frontend/nginx.conf /etc/nginx/conf.d/default.conf
 COPY services/frontend/public /usr/share/nginx/html
+# nginx's worker runs as the nginx user: make the page readable whatever permissions the files had on the host
+RUN chmod -R a+rX /usr/share/nginx/html

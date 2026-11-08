@@ -22,6 +22,8 @@ x-common: &common
     MAX_RECORDS: ${MAX_RECORDS:-2000}
     DOWNLOAD_IMAGES: ${DOWNLOAD_IMAGES:-0}
     SNAPSHOT_DATE: ${SNAPSHOT_DATE:-}
+    WIKIART_SOURCE: ${WIKIART_SOURCE:-none}      # preprocess: none | described | all (WikiArt rows in the catalog)
+    DESC_VERSION: ${DESC_VERSION:-desc-v1}       # preprocess: the generated descriptions it joins (data/descriptions/)
     FIXTURES_PATH: /repo/fixtures/artworks_sample.jsonl
     TAGS_VERSION: ${TAGS_VERSION:-tags-v2c}     # the LLM tags the API reads: data/tags/<TAGS_VERSION>/
     # Logs: readable lines (LOG_FORMAT=json for a log system), without library noise (warnings, progress bars)
@@ -104,6 +106,7 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       AGENT_MODEL: ${AGENT_MODEL:-claude-sonnet-5-5}
       AGENT_WEB_SEARCH: ${AGENT_WEB_SEARCH:-0}
+      AGENT_FAKE: ${AGENT_FAKE:-0}        # 1: every lens answers from the fixture (no key); or a list: visual,historical
       DATA_VERSION: ${DATA_VERSION:-data-v1}
       GIT_COMMIT: ${GIT_COMMIT:-unknown}
       LOG_FORMAT: ${LOG_FORMAT:-text}

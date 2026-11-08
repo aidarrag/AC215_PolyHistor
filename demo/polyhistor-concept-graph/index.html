@@ -1,0 +1,1025 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PolyHistor — concept graph mockup</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<style>
+  :root {
+    box-sizing: border-box;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    --paper: #f6f6f2; --surface: #ffffff; --surface-2: #fbfbf9;
+    --ink: #1f2a26; --ink-2: #3d4a45; --muted: #6b7570;
+    --line: #e2e4df; --line-2: #cfd3cd;
+    --accent: #2f5d50; --accent-ink: #ffffff; --accent-soft: #e6efeb;
+    --swatch-edge: rgba(0,0,0,.08);
+    --f-history: #b0761e; --f-social: #7a4b8c; --f-political: #b5432f; --f-technical: #2b7c86; --f-literary: #3a4fa8;
+    --shadow: 0 1px 2px rgba(31,42,38,.06), 0 6px 20px rgba(31,42,38,.05);
+    --serif: "Source Serif 4", Georgia, "Times New Roman", serif;
+    --sans: Inter, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --paper: #141917; --surface: #1c2320; --surface-2: #202826; --ink: #eef1ee; --ink-2: #c9d0cb;
+      --muted: #8f9a94; --line: #2c3532; --line-2: #3a4541; --accent: #7fb3a2; --accent-ink: #10201a;
+      --accent-soft: #223530; --swatch-edge: rgba(255,255,255,.1); --shadow: none;
+    }
+  }
+  :root[data-theme="dark"] {
+    --paper: #141917; --surface: #1c2320; --surface-2: #202826; --ink: #eef1ee; --ink-2: #c9d0cb;
+    --muted: #8f9a94; --line: #2c3532; --line-2: #3a4541; --accent: #7fb3a2; --accent-ink: #10201a;
+    --accent-soft: #223530; --swatch-edge: rgba(255,255,255,.1); --shadow: none;
+  }
+  html { scroll-padding-top: env(safe-area-inset-top, 0px); height: 100%; }
+  *, *::before, *::after { box-sizing: inherit; }
+  body { margin: 0; height: 100%; background: var(--paper); color: var(--ink); font-family: var(--sans); font-size: 14px; line-height: 1.45; -webkit-font-smoothing: antialiased; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  button:focus-visible, select:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+  .app { display: grid; grid-template-columns: 184px minmax(340px, 1fr) minmax(640px, 52%); height: 100%; }
+  .side { border-right: 1px solid var(--line); background: var(--surface); padding: 22px 14px; display: flex; flex-direction: column; gap: 4px; }
+  .wordmark { font-family: var(--serif); font-size: 24px; font-weight: 600; letter-spacing: -.01em; padding: 0 8px; }
+  .tagline { color: var(--muted); font-size: 11.5px; padding: 0 8px 18px; }
+  .navbtn { display: flex; align-items: center; gap: 10px; text-align: left; background: none; border: 0; border-radius: 8px; padding: 9px 10px; color: var(--ink-2); }
+  .navbtn svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.6; }
+  .navbtn.active { background: var(--accent-soft); color: var(--accent); font-weight: 500; }
+  .navbtn:hover:not(.active) { background: var(--surface-2); }
+  .side .spacer { flex: 1; }
+
+  .work { padding: 22px 24px 30px; overflow-y: auto; min-width: 0; }
+  .concept { border-left: 1px solid var(--line); background: var(--surface); display: grid; grid-template-rows: auto auto minmax(540px, 1fr) minmax(240px, 36%); min-height: 0; overflow: hidden; }
+
+  .stepper { display: flex; align-items: center; justify-content: center; gap: 12px; color: var(--muted); margin-bottom: 18px; font-size: 13px; }
+  .step { display: flex; align-items: center; gap: 8px; }
+  .step .n { width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--line-2); display: grid; place-items: center; font-size: 11.5px; }
+  .step.done .n { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+  .step.current { color: var(--ink); font-weight: 500; }
+  .step.current .n { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .stepper .rule { width: 50px; height: 1px; background: var(--line-2); }
+
+  .brief { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); padding: 10px 12px 10px 10px; display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; }
+  .brief .icon { width: 36px; height: 36px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--line); display: grid; place-items: center; color: var(--muted); }
+  .brief select { font: inherit; font-size: 15px; color: var(--ink); background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236b7570' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 4px center; border: 0; width: 100%; padding: 6px 24px 6px 0; -webkit-appearance: none; appearance: none; cursor: pointer; }
+  .brief .sub { color: var(--muted); font-size: 12px; margin-top: -2px; }
+  .btn { border: 1px solid var(--line-2); background: var(--surface); border-radius: 8px; padding: 8px 12px; display: inline-flex; align-items: center; gap: 7px; }
+  .btn:hover { background: var(--surface-2); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .btn.primary:hover { filter: brightness(1.05); }
+  .btn.small { padding: 5px 9px; font-size: 12.5px; border-radius: 7px; }
+  .btn:disabled { opacity: .45; cursor: default; }
+
+  .exhibit-head { display: flex; align-items: baseline; gap: 10px; margin: 26px 0 4px; }
+  .exhibit-head h2 { font-family: var(--serif); font-weight: 600; font-size: 22px; margin: 0; }
+  .count { font-size: 12px; color: var(--muted); background: var(--surface-2); border: 1px solid var(--line); padding: 2px 8px; border-radius: 999px; }
+  .exhibit-head .right { margin-left: auto; display: flex; gap: 8px; }
+  .exhibit-sub { color: var(--muted); font-size: 12.5px; margin-bottom: 14px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px; box-shadow: var(--shadow); text-align: left; position: relative; display: flex; flex-direction: column; gap: 8px; }
+  .card:hover { border-color: var(--line-2); }
+  .card.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+  .card.hot { border-color: var(--accent); }
+  .card .num { position: absolute; top: 14px; left: 14px; width: 20px; height: 20px; border-radius: 50%; background: var(--ink); color: var(--paper); font-size: 11px; display: grid; place-items: center; z-index: 1; }
+  .thumb { aspect-ratio: 5/4; border-radius: 6px; border: 1px solid var(--swatch-edge); position: relative; overflow: hidden; background: var(--sw); }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .thumb.missing img { display: none; }
+  .thumb.missing::after { content: "image via API"; position: absolute; right: 8px; bottom: 6px; font-size: 10px; color: rgba(255,255,255,.85); text-shadow: 0 1px 2px rgba(0,0,0,.5); font-style: italic; }
+  .card .t { font-weight: 600; font-size: 12.5px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .card .a { font-style: italic; color: var(--ink-2); font-size: 12px; }
+  .card .m { color: var(--muted); font-size: 11.5px; line-height: 1.4; }
+  .card .actions { display: flex; gap: 6px; margin-top: auto; }
+  .card .actions .btn { flex: 1; justify-content: center; }
+  .add-card { border-style: dashed; align-items: center; justify-content: center; color: var(--muted); min-height: 200px; text-align: center; padding: 18px; gap: 6px; }
+  .add-card b { color: var(--ink-2); font-weight: 500; }
+
+  .concept-head { display: flex; align-items: center; gap: 10px; padding: 16px 18px 6px; }
+  .concept-head h3 { font-family: var(--serif); font-size: 19px; font-weight: 600; margin: 0; }
+  .concept-head .hint { color: var(--muted); font-size: 12px; }
+  .concept-head .close { margin-left: 4px; border: 0; background: none; color: var(--muted); width: 28px; height: 28px; border-radius: 6px; }
+  .concept-head .close:hover { background: var(--surface-2); color: var(--ink); }
+
+  .controls { padding: 2px 18px 8px; display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; border-bottom: 1px solid var(--line); min-height: 38px; }
+  .controls .label { color: var(--muted); font-size: 12px; }
+  .lock { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--lc); background: color-mix(in srgb, var(--lc) 12%, var(--surface)); border-radius: 999px; padding: 3px 6px 3px 9px; font-size: 12px; color: var(--ink); }
+  .lock i { width: 8px; height: 8px; border-radius: 50%; background: var(--lc); }
+  .lock button { border: 0; background: none; padding: 0 3px; color: var(--muted); line-height: 1; font-size: 13px; }
+  .lock button:hover { color: var(--ink); }
+  .controls .clear { border: 0; background: none; color: var(--muted); font-size: 12px; padding: 3px 6px; border-radius: 6px; }
+  .controls .clear:hover { color: var(--ink); background: var(--surface-2); }
+  .arrange { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; margin-left: auto; }
+  .arrange button { border: 0; background: none; color: var(--muted); font-size: 12px; padding: 4px 9px; }
+  .arrange button.on { background: var(--ink); color: var(--paper); }
+
+  .graph-wrap { position: relative; min-height: 0; }
+  .graph-wrap svg { width: 100%; height: 100%; display: block; }
+  .legend { position: absolute; left: 12px; bottom: 8px; font-size: 11px; color: var(--muted); display: flex; gap: 12px; align-items: center; background: color-mix(in srgb, var(--surface) 88%, transparent); padding: 4px 8px; border-radius: 6px; pointer-events: none; }
+  .legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .legend i { display: inline-block; width: 16px; height: 0; border-top: 2px solid var(--ink-2); }
+  .legend i.dash { border-top-style: dashed; }
+  .legend .ring { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--accent); }
+  .legend .ring.c { border-style: dashed; border-color: var(--muted); }
+  .wheel-hint { position: absolute; right: 12px; bottom: 8px; font-size: 11px; color: var(--muted); background: color-mix(in srgb, var(--surface) 88%, transparent); padding: 4px 8px; border-radius: 6px; pointer-events: none; }
+
+  .tip { position: absolute; pointer-events: none; background: var(--ink); color: var(--paper); font-size: 12px; padding: 7px 10px; border-radius: 7px; max-width: 270px; line-height: 1.35; opacity: 0; transition: opacity .12s; z-index: 5; }
+  .tip b { font-weight: 600; }
+  .tip .src { opacity: .7; display: block; margin-top: 3px; font-size: 11px; }
+
+  svg .link { fill: none; stroke-linecap: round; transition: stroke-opacity .15s; }
+  svg .link.inferred { stroke-dasharray: 5 4; }
+  svg .node { cursor: pointer; transition: opacity .15s; }
+  svg .node circle.core { fill: none; stroke: var(--accent); stroke-width: 2.5px; }
+  svg .node.cand circle.core { stroke: var(--muted); stroke-width: 1.5px; stroke-dasharray: 3 3; }
+  svg .node.sel circle.core { stroke: var(--ink); stroke-width: 3.5px; }
+  svg .node circle.spot { fill: none; stroke: var(--accent); stroke-width: 2px; stroke-opacity: .9; animation: spot 1.6s ease-out infinite; }
+  @keyframes spot { 0% { r: 14; stroke-opacity: .9; } 100% { r: 30; stroke-opacity: 0; } }
+  svg .node text { font-size: 10px; fill: var(--ink-2); text-anchor: middle; pointer-events: none; font-family: var(--sans); }
+  svg .node text.yr { fill: var(--muted); font-size: 9px; }
+  svg .node.cand text { opacity: 0; }
+  svg .node.cand.sel text, svg .node.cand.hot text, svg .node.cand.lit text { opacity: 1; }
+  svg .node.dim { opacity: .22; }
+  svg .axis text { fill: var(--muted); font-size: 10px; font-family: var(--sans); }
+  svg .axis line, svg .axis path { stroke: var(--line-2); }
+  svg .theme-dot { cursor: pointer; }
+  svg .theme-dot.absent { cursor: default; }
+  svg .theme-dot circle.dot { transition: r .12s; }
+  svg .theme-label { font-size: 10px; font-family: var(--sans); fill: var(--ink-2); pointer-events: none; }
+  svg .theme-label.absent { fill: var(--line-2); }
+  svg .theme-label.locked { font-weight: 600; fill: var(--ink); }
+  svg .facet-band { cursor: pointer; }
+  svg .facet-label { font-size: 10.5px; font-family: var(--serif); font-style: italic; pointer-events: none; }
+  .concept.full { position: fixed; inset: 0; z-index: 30; border-left: 0; grid-template-rows: auto auto 1fr; background: var(--surface); padding-top: env(safe-area-inset-top, 0px); }
+  .concept.full .graph-wrap { min-height: 0; }
+  .concept.full .lower { position: absolute; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); width: 400px; max-height: 44%; border: 1px solid var(--line); border-radius: 12px; background: color-mix(in srgb, var(--surface) 94%, transparent); box-shadow: 0 8px 30px rgba(0,0,0,.14); grid-template-rows: auto 1fr; overflow: hidden; }
+  .concept.full .lower.collapsed .pane { display: none; }
+  .concept.full .legend { left: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
+  .concept.full .wheel-hint { display: none; }
+  .concept.full .concept-head, .concept.full .controls { padding-left: 24px; padding-right: 24px; }
+  .lower .collapse { display: none; margin-left: auto; border: 0; background: none; color: var(--muted); font-size: 12px; padding: 6px 8px; }
+  .concept.full .lower .collapse { display: inline-block; }
+
+  .lower { border-top: 1px solid var(--line); display: grid; grid-template-rows: auto 1fr; min-height: 0; }
+  .tabs { display: flex; gap: 2px; padding: 8px 12px 0; border-bottom: 1px solid var(--line); }
+  .tab { border: 0; background: none; padding: 8px 10px; color: var(--muted); font-size: 13px; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .tab.on { color: var(--ink); border-bottom-color: var(--ink); font-weight: 500; }
+  .tab .pill { display: inline-block; min-width: 16px; padding: 0 5px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 10.5px; margin-left: 5px; text-align: center; }
+  .pane { overflow-y: auto; padding: 12px 18px 16px; min-height: 0; }
+  .pane[hidden] { display: none; }
+
+  .prop { border: 1px solid var(--line); border-radius: 9px; padding: 10px 12px; margin-bottom: 8px; background: var(--surface-2); }
+  .prop.followed { border-color: var(--accent); background: var(--surface); }
+  .prop.dismissed { opacity: .5; }
+  .prop .row { display: flex; gap: 8px; align-items: center; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex: none; }
+  .prop .topic { font-weight: 600; font-size: 13px; }
+  .prop .fac { color: var(--muted); font-size: 11.5px; }
+  .prop .why { color: var(--ink-2); font-size: 12.5px; margin: 6px 0 8px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; }
+  .chip { border: 1px solid var(--line-2); background: var(--surface); border-radius: 999px; padding: 2px 9px 2px 3px; font-size: 11.5px; color: var(--ink-2); display: inline-flex; gap: 6px; align-items: center; }
+  .chip.in { border-color: var(--accent); color: var(--accent); }
+  .chip button { border: 0; background: none; padding: 0; text-decoration: underline dotted; color: inherit; }
+  .chip .sw { width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--swatch-edge); background: var(--sw) center/cover; overflow: hidden; }
+  .prop .foot { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+  .prop .foot .btn { margin-left: auto; }
+  .prop .foot .btn + .btn { margin-left: 0; }
+  .agent-more { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12.5px; padding: 6px 0; }
+  .thinking { color: var(--muted); font-size: 12.5px; font-style: italic; padding: 8px 0; }
+
+  .detail .top { display: grid; grid-template-columns: 110px 1fr; gap: 12px; align-items: start; }
+  .detail .thumb { aspect-ratio: 4/5; }
+  .detail h4 { font-family: var(--serif); font-size: 16px; font-weight: 600; margin: 0 0 2px; line-height: 1.25; }
+  .detail .a { font-style: italic; color: var(--ink-2); }
+  .detail .m { color: var(--muted); font-size: 12px; line-height: 1.5; margin-top: 4px; }
+  .detail .note { font-size: 12.5px; color: var(--ink-2); margin: 10px 0 8px; }
+  .status { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line-2); color: var(--ink-2); }
+  .status.in { background: var(--accent-soft); border-color: transparent; color: var(--accent); }
+  .detail .acts { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 14px; }
+  .tags { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0 10px; }
+  .tag { border: 0; border-radius: 999px; padding: 2px 9px; font-size: 11.5px; color: #fff; background: var(--tc); opacity: .85; display: inline-flex; gap: 5px; align-items: center; }
+  .tag:hover { opacity: 1; }
+  .tag.locked { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--tc); opacity: 1; }
+  .conn-group { margin-bottom: 10px; }
+  .conn-group h5 { margin: 0 0 6px; font-size: 12px; font-weight: 600; display: flex; gap: 7px; align-items: center; }
+  .conn { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 12.5px; }
+  .conn .who { font-weight: 500; }
+  .conn .who button { border: 0; background: none; padding: 0; color: inherit; font-weight: inherit; text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 3px; }
+  .conn .tp { color: var(--muted); font-size: 11.5px; }
+  .conn .tp button { border: 0; background: none; padding: 0; color: var(--tc); font-size: inherit; text-decoration: underline dotted; }
+  .conn .ev { grid-column: 1 / -1; color: var(--ink-2); font-size: 12px; }
+  .conn .src { grid-column: 1 / -1; color: var(--muted); font-size: 11px; display: flex; gap: 6px; align-items: center; }
+  .g { display: inline-flex; align-items: center; gap: 4px; }
+  .g::before { content: ""; width: 14px; border-top: 2px solid currentColor; }
+  .g.inf::before { border-top-style: dashed; }
+  .wbar { width: 46px; height: 5px; background: var(--line); border-radius: 3px; overflow: hidden; align-self: center; }
+  .wbar i { display: block; height: 100%; }
+  .swap-list { display: grid; gap: 6px; margin-top: 6px; }
+  .swap { border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; background: var(--surface-2); font-size: 12.5px; }
+  .swap .sw { width: 30px; height: 30px; border-radius: 5px; border: 1px solid var(--swatch-edge); background: var(--sw) center/cover; }
+  .swap .why { color: var(--muted); font-size: 11.5px; }
+
+  .weights { display: grid; grid-template-columns: 78px 1fr 34px; gap: 6px 10px; align-items: center; font-size: 12.5px; margin-bottom: 14px; }
+  .weights .bar { height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; }
+  .weights .bar i { display: block; height: 100%; transition: width .25s; }
+  .weights .v { color: var(--muted); font-size: 11.5px; text-align: right; font-variant-numeric: tabular-nums; }
+  .pair { border: 1px solid var(--line); border-radius: 9px; padding: 10px 12px; background: var(--surface-2); margin-bottom: 14px; }
+  .pair .q { font-weight: 500; margin-bottom: 8px; }
+  .pair .ab { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .pair .opt { text-align: left; border: 1px solid var(--line-2); background: var(--surface); border-radius: 8px; padding: 8px; display: grid; grid-template-columns: 48px 1fr; gap: 8px; align-items: center; font-size: 12px; }
+  .pair .opt:hover { border-color: var(--accent); }
+  .pair .opt .sw { width: 48px; height: 48px; border-radius: 6px; border: 1px solid var(--swatch-edge); background: var(--sw) center/cover; }
+  .pair .opt b { display: block; font-weight: 600; line-height: 1.25; }
+  .pair .opt span { color: var(--muted); }
+  .pair .hint { color: var(--muted); font-size: 11.5px; margin-top: 8px; }
+  .stats { display: flex; flex-wrap: wrap; gap: 14px; color: var(--muted); font-size: 12px; margin-bottom: 8px; }
+  .stats b { color: var(--ink); font-weight: 600; }
+  .log { font-size: 12px; color: var(--ink-2); border-top: 1px solid var(--line); padding-top: 8px; }
+  .log div { padding: 3px 0; display: flex; gap: 8px; }
+  .log .t { color: var(--muted); flex: none; font-variant-numeric: tabular-nums; }
+  .toast { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%) translateY(10px); background: var(--ink); color: var(--paper); padding: 9px 14px; border-radius: 8px; font-size: 13px; opacity: 0; transition: opacity .15s, transform .15s; pointer-events: none; z-index: 20; }
+  .toast.show { opacity: 1; transform: translateX(-50%); }
+
+  @media (max-width: 1260px) {
+    .app { grid-template-columns: 184px 1fr; grid-template-rows: auto auto; height: auto; }
+    .concept { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--line); grid-template-rows: auto auto 620px auto; }
+    .lower { min-height: 360px; }
+  }
+  @media (max-width: 760px) {
+    .app { grid-template-columns: 1fr; }
+    .side { flex-direction: row; flex-wrap: wrap; align-items: center; padding: 12px; }
+    .tagline, .side .spacer { display: none; }
+    .work { padding: 16px; }
+    .brief { grid-template-columns: auto 1fr; }
+    .brief .btn { grid-column: 1 / -1; }
+    .stepper .rule { width: 24px; }
+    .concept { grid-template-rows: auto auto 460px auto; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <nav class="side" aria-label="Primary">
+    <div class="wordmark">PolyHistor</div>
+    <div class="tagline">Explore. Curate. Discover.</div>
+    <button class="navbtn active"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Create exhibit</button>
+    <button class="navbtn" data-toast="My exhibits is outside this mockup's scope."><svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></svg>My exhibits</button>
+    <button class="navbtn" data-toast="Explore is outside this mockup's scope."><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>Explore</button>
+    <div class="spacer"></div>
+    <button class="navbtn" id="themeBtn"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>Theme</button>
+  </nav>
+
+  <main class="work">
+    <div class="stepper" aria-label="Progress">
+      <div class="step done"><span class="n">1</span>Generate</div><div class="rule"></div>
+      <div class="step done"><span class="n">2</span>Review</div><div class="rule"></div>
+      <div class="step current"><span class="n">3</span>Refine &amp; explore</div>
+    </div>
+    <div class="brief">
+      <div class="icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 16l5-5 4 4 3-3 6 6"/><circle cx="16" cy="9" r="1.5"/></svg></div>
+      <div>
+        <select id="exampleSelect" aria-label="Exhibition brief"></select>
+        <div class="sub" id="briefText"></div>
+      </div>
+      <button class="btn primary" id="regenBtn">Regenerate</button>
+    </div>
+    <div class="exhibit-head">
+      <h2>Exhibit</h2><span class="count" id="exhibitCount"></span>
+      <div class="right"><button class="btn small" data-toast="Saving is outside this mockup's scope.">Save exhibit</button></div>
+    </div>
+    <div class="exhibit-sub">Paintings currently in the checklist. Select one to see how it connects; the concept graph on the right holds the whole candidate pool.</div>
+    <div class="grid" id="grid"></div>
+  </main>
+
+  <aside class="concept" aria-label="Concept graph">
+    <div class="concept-head">
+      <h3>Concept graph</h3>
+      <span class="hint" id="poolHint"></span>
+      <button class="btn small" id="fullBtn" style="margin-left:auto">Full screen</button>
+      <button class="close" aria-label="Close panel" data-toast="In the product, closing returns to the plain refine panel.">✕</button>
+    </div>
+    <div class="controls" id="controls"></div>
+    <div class="graph-wrap" id="graphWrap">
+      <svg id="graph" role="img" aria-label="Concept graph of paintings with a wheel of themes"></svg>
+      <div class="legend">
+        <span><i></i>grounded</span><span><i class="dash"></i>inferred</span>
+        <span><span class="ring"></span>in exhibit</span><span><span class="ring c"></span>candidate</span>
+      </div>
+      <div class="wheel-hint">Hover a topic dot to see its relationships · click to lock</div>
+      <div class="tip" id="tip"></div>
+    </div>
+    <div class="lower">
+      <div class="tabs" role="tablist">
+        <button class="tab on" data-pane="agent" role="tab">Curator agent<span class="pill" id="agentPill"></span></button>
+        <button class="tab" data-pane="detail" role="tab">Selected painting</button>
+        <button class="tab" data-pane="prefs" role="tab">Session signal<span class="pill" id="prefPill"></span></button>
+        <button class="collapse" id="collapseBtn">Hide</button>
+      </div>
+      <div class="pane" id="pane-agent"></div>
+      <div class="pane detail" id="pane-detail" hidden></div>
+      <div class="pane" id="pane-prefs" hidden></div>
+    </div>
+  </aside>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="examples/modern_city.js"></script>
+<script>
+(function () {
+  "use strict";
+  // ---------- taxonomy: 5 facets, 30 themes ----------
+  const FACETS = [
+    { id: "history",   label: "History",   color: "var(--f-history)" },
+    { id: "social",    label: "Social",    color: "var(--f-social)" },
+    { id: "political", label: "Political", color: "var(--f-political)" },
+    { id: "technical", label: "Technique", color: "var(--f-technical)" },
+    { id: "literary",  label: "Literary",  color: "var(--f-literary)" }
+  ];
+  const FACET = Object.fromEntries(FACETS.map(f => [f.id, f]));
+  // 45 topics, 9 per facet (technique 10, literary 8). Finer-grained versions of the
+  // five facets; colors are generated per facet so a family reads as one hue.
+  const THEMES = [
+    // history
+    { id: "haussmann",       facet: "history", label: "Haussmann's boulevards", summary: "The rebuilt Paris of 1853–70: wide streets, uniform façades, new intersections." },
+    { id: "stations",        facet: "history", label: "Stations & rail yards", summary: "The iron shed, the cutting, the platform, the elevated." },
+    { id: "suburban_rail",   facet: "history", label: "Trains, bridges & suburban lines", summary: "Carriages and viaducts that put the riverside half an hour from the city." },
+    { id: "fairs",           facet: "history", label: "World's fairs", summary: "The 1867 and 1889 expositions: the city as spectacle." },
+    { id: "eiffel",          facet: "history", label: "The Eiffel Tower", summary: "Built for 1889, painted for forty years." },
+    { id: "gaslight",        facet: "history", label: "Gaslight", summary: "Lamps on the boulevards, terraces and halls lit for the crowd." },
+    { id: "electric",        facet: "history", label: "Electric night", summary: "Arc lamps, illuminated bridges and the all-night city." },
+    { id: "empire_republic", facet: "history", label: "Empire to Republic", summary: "1870–71 and after: war, Commune, the Third Republic's monuments." },
+    { id: "skyscraper",      facet: "history", label: "Skyscraper New York", summary: "Manhattan's vertical rebuilding, 1900–1930." },
+    // social
+    { id: "leisure",         facet: "social", label: "Riverside leisure", summary: "Sundays on the Seine: bathing, boating, the island crowd." },
+    { id: "dance_halls",     facet: "social", label: "Dance halls", summary: "Moulin Rouge, Moulin de la Galette." },
+    { id: "cafes",           facet: "social", label: "Cafés & absinthe", summary: "The zinc counter, the terrace, the automat." },
+    { id: "music_halls",     facet: "social", label: "Music halls & cabaret", summary: "Folies-Bergère and the stage at the Moulin Rouge." },
+    { id: "milliners",       facet: "social", label: "Milliners, barmaids & shop girls", summary: "Women serving the boulevard's commerce." },
+    { id: "laundresses",     facet: "social", label: "Laundresses", summary: "Ironing rooms and the linen carried through town." },
+    { id: "crowd",           facet: "social", label: "The anonymous crowd", summary: "Pedestrians as mass: how to paint a street full of strangers." },
+    { id: "edge",            facet: "social", label: "The city's edge", summary: "Where boulevards stopped: gasworks, factories, villages absorbed." },
+    { id: "tenement",        facet: "social", label: "Tenement life", summary: "Density, heat and childhood on the Lower East Side." },
+    // political
+    { id: "class",           facet: "political", label: "Class visibility", summary: "Who is seen where: first-class terraces against third-class carriages." },
+    { id: "construction",    facet: "political", label: "Construction labor", summary: "Digging, hauling, building the new city." },
+    { id: "industry",        facet: "political", label: "Factories & gasworks", summary: "Industry at the city's margin as a political landscape." },
+    { id: "sex_trade",       facet: "political", label: "Prostitution & policing", summary: "Regulated vice on the terrace, in the bar and on the pavement." },
+    { id: "anarchism",       facet: "political", label: "Anarchist circles", summary: "Pissarro, Signac and the neo-impressionist left." },
+    { id: "festivals",       facet: "political", label: "Flags & national festivals", summary: "The state celebrates itself in the street." },
+    { id: "war",             facet: "political", label: "War & armistice", summary: "1913–1919: the city before and after the front." },
+    { id: "weimar",          facet: "political", label: "Weimar critique", summary: "Verist Berlin: cripples, profiteers, streetwalkers." },
+    { id: "immigration",     facet: "political", label: "Immigration", summary: "New arrivals and the streets that absorbed them." },
+    // technique
+    { id: "plein_air",       facet: "technical", label: "Plein-air & broken touch", summary: "Painting on site in unblended strokes." },
+    { id: "pointillism",     facet: "technical", label: "Divided color", summary: "Seurat's optical mixture and its followers." },
+    { id: "photo_crop",      facet: "technical", label: "Photographic cropping", summary: "Figures cut by the frame; the snapshot's accidental composition." },
+    { id: "view_above",      facet: "technical", label: "The view from above", summary: "Balconies, hotel windows, the boulevard as a plan." },
+    { id: "japonisme",       facet: "technical", label: "Japanese prints", summary: "Flat color, high viewpoints and bold cropping from ukiyo-e." },
+    { id: "nocturne",        facet: "technical", label: "Nocturne & tonal harmony", summary: "Night as an arrangement of close tones." },
+    { id: "dynamism",        facet: "technical", label: "Futurist dynamism", summary: "Force lines, simultaneity, motion as structure." },
+    { id: "cubist",          facet: "technical", label: "Cubist fragmentation", summary: "The monument folded and seen from several sides." },
+    { id: "precisionism",    facet: "technical", label: "Precisionist geometry", summary: "The city as clean planes, without people." },
+    { id: "expression",      facet: "technical", label: "Expressionist distortion", summary: "Acid color, elongated bodies, masks for faces." },
+    // literary
+    { id: "baudelaire",      facet: "literary", label: "Baudelaire's flâneur", summary: "The painter of modern life as observer in the crowd." },
+    { id: "poe",             facet: "literary", label: "Poe's Man of the Crowd", summary: "The stranger who cannot be alone, in Baudelaire's translation." },
+    { id: "zola_assommoir",  facet: "literary", label: "Zola: L'Assommoir", summary: "Laundry, café and the Goutte-d'Or." },
+    { id: "zola_bonheur",    facet: "literary", label: "Zola: Au Bonheur des Dames", summary: "The department store and the trades it swallowed." },
+    { id: "zola_bete",       facet: "literary", label: "Zola: La Bête humaine", summary: "The Paris–Le Havre line and Saint-Lazare." },
+    { id: "simmel",          facet: "literary", label: "Simmel's metropolis", summary: "The blasé attitude and mental life in the big city." },
+    { id: "whitman",         facet: "literary", label: "Whitman's Mannahatta", summary: "Crossing Brooklyn Ferry: the crowd celebrated." },
+    { id: "marinetti",       facet: "literary", label: "The Futurist manifesto", summary: "1909: paint the crowd, the construction site, the electric night." }
+  ];
+  // Generate colors: one hue family per facet, lightness and a small hue drift spread across its topics.
+  (function colorThemes() {
+    const base = { history: "#b0761e", social: "#7a4b8c", political: "#b5432f", technical: "#2b7c86", literary: "#3a4fa8" };
+    FACETS.forEach(f => {
+      const ts = THEMES.filter(t => t.facet === f.id), h = d3.hsl(base[f.id]);
+      ts.forEach((t, i) => { const k = ts.length > 1 ? i / (ts.length - 1) : 0.5; t.color = d3.hsl(h.h + (k - 0.5) * 26, Math.min(0.85, h.s + (k - 0.5) * 0.1), 0.30 + k * 0.30).formatHex(); });
+    });
+  })();
+  const THEME = Object.fromEntries(THEMES.map(t => [t.id, t]));
+  const SRC_LABEL = { catalog: "Museum catalog record", gutenberg: "Project Gutenberg", newspaper: "Newspaper archive", archive: "Letters, notebooks, periodicals", inferred: "Model inference" };
+  const EXAMPLES = window.POLYHISTOR_EXAMPLES || [];
+
+  const $ = sel => document.querySelector(sel);
+  const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const shortName = a => { const p = a.split(" "); return p.length > 2 && /^(van|von)$/i.test(p[p.length - 2]) ? p.slice(-2).join(" ") : p[p.length - 1]; };
+  const grad = p => `linear-gradient(135deg, ${p.palette[0]} 0%, ${p.palette[1]} 55%, ${p.palette[2]} 100%)`;
+  const imgSrc = p => p.file ? `images/${p.file}` : null;
+  const fmt = n => (Math.round(n * 100) / 100).toFixed(2);
+  const missing = new Set(); // image files that failed to load
+
+  // ---------- state ----------
+  const S = {
+    ex: null, P: new Map(), edges: [],
+    exhibit: [], proposals: [], shown: 3,
+    locked: new Set(), hoverTheme: null, arrange: "force",
+    weights: Object.fromEntries(FACETS.map(f => [f.id, 1])),
+    selected: null, hover: null, spotlight: new Set(), replacing: null,
+    log: [], counts: { lock: 0, follow: 0, dismiss: 0, accept: 0, remove: 0, pair: 0 },
+    pair: null, pane: "agent"
+  };
+
+  function deriveEdges(ex) {
+    const edges = [];
+    THEMES.forEach(t => {
+      const works = ex.paintings.filter(p => p.themes && p.themes[t.id] != null);
+      const cand = [];
+      for (let i = 0; i < works.length; i++) for (let j = i + 1; j < works.length; j++) {
+        const a = works[i], b = works[j];
+        const ps = (ex.passages || []).find(x => x.theme === t.id && x.works.includes(a.id) && x.works.includes(b.id));
+        cand.push({ a: a.id, b: b.id, theme: t.id, facet: t.facet, weight: Math.sqrt(a.themes[t.id] * b.themes[t.id]), grounded: !!ps,
+          evidence: ps ? ps.text : `Both works are tagged “${t.label}” and sit close in the shared image–text embedding space; no retrieved passage links them directly.`,
+          source: ps ? ps.source : { kind: "inferred", ref: "embedding neighbor" } });
+      }
+      // In the product this is a k-nearest-neighbor cutoff per theme; here keep every
+      // grounded edge plus each work's TOP_K strongest inferred partners.
+      const TOP_K = 2, keep = new Set();
+      works.forEach(w => cand.filter(e => e.a === w.id || e.b === w.id).sort((x, y) => y.weight - x.weight).slice(0, TOP_K).forEach(e => keep.add(e)));
+      cand.forEach(e => { if (e.grounded || keep.has(e)) edges.push(e); });
+    });
+    return edges;
+  }
+
+  function loadExample(id) {
+    const ex = EXAMPLES.find(e => e.id === id) || EXAMPLES[0];
+    S.ex = ex; S.P = new Map(ex.paintings.map(p => [p.id, p]));
+    S.edges = deriveEdges(ex);
+    S.exhibit = ex.seedIds.slice();
+    S.proposals = ex.agent.map(a => ({ ...a, status: "proposed" }));
+    S.shown = Math.min(3, S.proposals.length);
+    S.locked = new Set(); S.hoverTheme = null; S.selected = null; S.hover = null; S.spotlight = new Set(); S.replacing = null;
+    S.weights = Object.fromEntries(FACETS.map(f => [f.id, 1]));
+    S.counts = { lock: 0, follow: 0, dismiss: 0, accept: 0, remove: 0, pair: 0 }; S.log = []; S.pair = null;
+    $("#briefText").textContent = ex.brief;
+    $("#poolHint").textContent = `${ex.paintings.length} paintings in the candidate pool · ${S.edges.length} relationships`;
+    positions.clear();
+    logIt("Loaded exhibit brief");
+    renderAll(true);
+  }
+
+  // ---------- derived ----------
+  const inExhibit = id => S.exhibit.includes(id);
+  const themeCount = t => S.ex.paintings.filter(p => p.themes && p.themes[t] != null).length;
+  const present = t => themeCount(t) >= 2;
+  const activeThemes = () => { const s = new Set(S.locked); if (S.hoverTheme) s.add(S.hoverTheme); return s; };
+  const layoutEdges = () => S.locked.size ? S.edges.filter(e => S.locked.has(e.theme)) : S.edges;
+  const edgesFor = id => S.edges.filter(e => e.a === id || e.b === id);
+  function score(id) {
+    const p = S.P.get(id); let s = p.base;
+    edgesFor(id).forEach(e => { if (!S.locked.size || S.locked.has(e.theme)) s += 0.06 * e.weight * S.weights[e.facet]; });
+    return s;
+  }
+
+  // ---------- log & toast ----------
+  function logIt(msg) { const d = new Date(); S.log.unshift({ t: d.toTimeString().slice(0, 5), msg }); if (S.log.length > 40) S.log.pop(); }
+  let toastT;
+  function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("show"), 2200); }
+  document.addEventListener("click", e => { const b = e.target.closest("[data-toast]"); if (b) toast(b.dataset.toast); });
+
+  // ---------- preferences ----------
+  function bump(deltas, reason) {
+    Object.entries(deltas).forEach(([f, d]) => { S.weights[f] = Math.min(2, Math.max(0.25, S.weights[f] + d)); });
+    if (reason) logIt(reason);
+  }
+  function facetDeltasFromNode(id, sign) {
+    const d = {};
+    edgesFor(id).forEach(e => { const other = e.a === id ? e.b : e.a; if (inExhibit(other)) d[e.facet] = (d[e.facet] || 0) + sign * 0.04 * e.weight; });
+    return d;
+  }
+
+  // ---------- actions ----------
+  function addToExhibit(id) {
+    if (inExhibit(id)) return;
+    S.exhibit.push(id); S.spotlight.delete(id); S.counts.accept++;
+    bump(facetDeltasFromNode(id, +1), `Added “${S.P.get(id).title}” to exhibit`);
+    renderAll();
+  }
+  function removeFromExhibit(id) {
+    if (!inExhibit(id)) return;
+    S.exhibit = S.exhibit.filter(x => x !== id); S.counts.remove++;
+    bump(facetDeltasFromNode(id, -0.5), `Removed “${S.P.get(id).title}” from exhibit`);
+    if (S.replacing === id) S.replacing = null;
+    renderAll();
+  }
+  function swap(outId, inId) {
+    const i = S.exhibit.indexOf(outId); if (i < 0) return;
+    S.exhibit[i] = inId; S.spotlight.delete(inId); S.counts.accept++;
+    bump(facetDeltasFromNode(inId, +1), `Replaced “${S.P.get(outId).title}” with “${S.P.get(inId).title}”`);
+    S.selected = inId; S.replacing = null;
+    renderAll();
+  }
+  function setLock(t, on, quiet) {
+    if (!present(t)) return;
+    if (on) S.locked.add(t); else S.locked.delete(t);
+    S.counts.lock++;
+    const f = THEME[t].facet;
+    bump({ [f]: on ? 0.05 : -0.03 }, quiet ? null : `${on ? "Locked" : "Unlocked"} “${THEME[t].label}”`);
+  }
+  function toggleLock(t) { setLock(t, !S.locked.has(t)); renderAll(); }
+  function toggleFacetLock(f) {
+    const ts = THEMES.filter(t => t.facet === f && present(t.id)).map(t => t.id);
+    const allOn = ts.every(t => S.locked.has(t));
+    ts.forEach(t => setLock(t, !allOn, true));
+    logIt(`${allOn ? "Unlocked" : "Locked"} all ${FACET[f].label.toLowerCase()} themes`);
+    renderAll();
+  }
+  function clearLocks() { S.locked.clear(); S.spotlight.clear(); logIt("Cleared locked themes"); renderAll(); }
+  function followProposal(pid) {
+    const p = S.proposals.find(x => x.id === pid); if (!p || p.status === "followed") return;
+    p.status = "followed"; S.counts.follow++;
+    setLock(p.theme, true, true);
+    S.spotlight = new Set(p.candidates.filter(c => !inExhibit(c)));
+    logIt(`Followed “${THEME[p.theme].label}” · ${p.candidates.length} candidates highlighted`);
+    renderAll();
+  }
+  function dismissProposal(pid) {
+    const p = S.proposals.find(x => x.id === pid); if (!p || p.status !== "proposed") return;
+    p.status = "dismissed"; S.counts.dismiss++;
+    bump({ [THEME[p.theme].facet]: -0.06 }, `Dismissed “${THEME[p.theme].label}”`);
+    renderAll();
+  }
+  function askMore() {
+    if (S.shown >= S.proposals.length) return;
+    $("#pane-agent").appendChild(el("div", "thinking", "Agent is reading the current exhibit and looking for an uncovered direction…"));
+    setTimeout(() => { S.shown = Math.min(S.proposals.length, S.shown + 1); logIt("Asked the agent for another direction"); renderAll(); }, 650);
+  }
+  function selectNode(id, switchPane = true) { S.selected = id; if (switchPane) S.pane = "detail"; renderAll(); }
+  function pickPair(win, lose) {
+    S.counts.pair++;
+    const d = {};
+    edgesFor(win).forEach(e => { d[e.facet] = (d[e.facet] || 0) + 0.03 * e.weight; });
+    edgesFor(lose).forEach(e => { d[e.facet] = (d[e.facet] || 0) - 0.015 * e.weight; });
+    bump(d, `Preferred “${S.P.get(win).title}” over “${S.P.get(lose).title}”`);
+    S.pair = null; renderAll();
+  }
+  function newPair() {
+    const pool = S.ex.paintings.map(p => p.id);
+    const a = pool[Math.floor(Math.random() * pool.length)];
+    let b = a, tries = 0; while (b === a && tries++ < 20) b = pool[Math.floor(Math.random() * pool.length)];
+    return b === a ? null : [a, b];
+  }
+
+  // ---------- thumbnails ----------
+  function thumbHTML(p, cls) {
+    const src = imgSrc(p);
+    const miss = !src || missing.has(p.id);
+    return `<div class="thumb ${cls || ""} ${miss ? "missing" : ""}" style="--sw:${grad(p)}">${src ? `<img src="${src}" alt="${esc(p.title)}" loading="lazy" data-img="${p.id}">` : ""}</div>`;
+  }
+  const swStyle = p => `--sw:${missing.has(p.id) || !imgSrc(p) ? grad(p) : `url('${imgSrc(p)}')`}`;
+  document.addEventListener("error", e => {
+    const t = e.target; if (t && t.tagName === "IMG" && t.dataset.img) { missing.add(t.dataset.img); t.closest(".thumb")?.classList.add("missing"); }
+  }, true);
+
+  // ---------- controls ----------
+  function renderControls() {
+    const c = $("#controls"); c.innerHTML = "";
+    if (S.locked.size) {
+      c.appendChild(el("span", "label", "Locked:"));
+      [...S.locked].map(t => THEME[t]).sort((a, b) => a.facet.localeCompare(b.facet)).forEach(t => {
+        const chip = el("span", "lock", `<i></i>${esc(t.label)}`); chip.style.setProperty("--lc", t.color);
+        const x = el("button", null, "×"); x.setAttribute("aria-label", `Unlock ${t.label}`); x.addEventListener("click", () => toggleLock(t.id));
+        chip.appendChild(x); c.appendChild(chip);
+      });
+      const clr = el("button", "clear", "Clear"); clr.addEventListener("click", clearLocks); c.appendChild(clr);
+    } else {
+      c.appendChild(el("span", "label", `No topics locked. All ${S.edges.length} relationships are drawn faintly; hover a dot on the rim to see one topic, click to keep it. ${THEMES.filter(t => present(t.id)).length} of ${THEMES.length} topics are represented in this pool.`));
+    }
+    const ar = el("div", "arrange");
+    [["force", "Cluster"], ["timeline", "Timeline"]].forEach(([k, l]) => {
+      const b = el("button", S.arrange === k ? "on" : "", l);
+      b.addEventListener("click", () => { S.arrange = k; logIt(`Arranged graph as ${l.toLowerCase()}`); renderAll(true); });
+      ar.appendChild(b);
+    });
+    c.appendChild(ar);
+  }
+
+  // ---------- exhibit grid ----------
+  function renderGrid() {
+    const g = $("#grid"); g.innerHTML = "";
+    $("#exhibitCount").textContent = `${S.exhibit.length} paintings`;
+    S.exhibit.forEach((id, i) => {
+      const p = S.P.get(id);
+      const card = el("div", "card" + (S.selected === id ? " selected" : "") + (S.hover === id ? " hot" : ""));
+      card.dataset.id = id;
+      card.innerHTML = `<span class="num">${i + 1}</span>${thumbHTML(p)}
+        <div class="t">${esc(p.title)}</div><div class="a">${esc(p.artist)}</div>
+        <div class="m">${esc(p.dateLabel)}<br>${esc(p.style)}<br>${esc(p.genre)}</div>
+        <div class="actions"><button class="btn small" data-act="connections">Connections</button><button class="btn small" data-act="replace">Replace</button></div>`;
+      card.addEventListener("click", e => {
+        const act = e.target.closest("[data-act]");
+        if (act && act.dataset.act === "replace") S.replacing = id;
+        selectNode(id, true);
+      });
+      card.addEventListener("mouseenter", () => { S.hover = id; styleGraph(); });
+      card.addEventListener("mouseleave", () => { S.hover = null; styleGraph(); });
+      g.appendChild(card);
+    });
+    const n = S.ex.paintings.length - S.exhibit.length;
+    const add = el("div", "card add-card");
+    add.innerHTML = `<b>${n} more in the candidate pool</b><span>Dashed nodes in the graph. Lock a theme or follow an agent direction to see how they connect, then add or swap.</span>`;
+    g.appendChild(add);
+  }
+
+  // ---------- graph + wheel ----------
+  const positions = new Map();
+  let sim = null, geom = null;
+  const svg = d3.select("#graph");
+  const defs = svg.append("defs");
+  const gWheel = svg.append("g").attr("class", "wheel");
+  const gAxis = svg.append("g").attr("class", "axis");
+  const gLinks = svg.append("g").attr("class", "links");
+  const gNodes = svg.append("g").attr("class", "nodes");
+  const tip = $("#tip");
+
+  // Ellipse helpers: points at equal arc length along the ellipse (a, b), inward normals.
+  function ellipsePoints(cx, cy, a, b, n, phase) {
+    const N = 720, pts = [], seg = [0];
+    for (let i = 1; i <= N; i++) { const t0 = (i - 1) / N * 2 * Math.PI, t1 = i / N * 2 * Math.PI; seg.push(seg[i - 1] + Math.hypot(a * (Math.cos(t1) - Math.cos(t0)), b * (Math.sin(t1) - Math.sin(t0)))); }
+    const L = seg[N];
+    return Array.from({ length: n }, (_, k) => {
+      const target = ((k / n) * L + phase * L) % L;
+      let i = seg.findIndex(v => v >= target); if (i < 1) i = 1;
+      const t = ((i - 1) + (target - seg[i - 1]) / (seg[i] - seg[i - 1])) / N * 2 * Math.PI;
+      const x = cx + a * Math.cos(t), y = cy + b * Math.sin(t);
+      let nx = Math.cos(t) / a, ny = Math.sin(t) / b; const nl = Math.hypot(nx, ny); nx /= nl; ny /= nl;
+      return { x, y, nx, ny, t, s: target / L };
+    });
+  }
+  function renderWheel() {
+    const { cx, cy, a, b, W, H } = geom;
+    gWheel.selectAll("*").remove();
+    const bigEnough = W >= 1000 && H >= 620;
+    const slots = THEMES.length + FACETS.length * 1.2; // reserve gaps between facet groups
+    const pts = ellipsePoints(cx, cy, a, b, Math.round(slots * 2), -0.25);
+    // walk slots: each theme takes 2 sample points; each facet gap ~2.4
+    let idx = 0; const dotFor = [];
+    FACETS.forEach(f => {
+      const ts = THEMES.filter(t => t.facet === f.id);
+      const startIdx = idx;
+      ts.forEach(t => { dotFor.push({ t, p: pts[Math.min(pts.length - 1, Math.round(idx))] }); idx += 2; });
+      const endIdx = idx - 2;
+      // facet band: polyline through the samples of this group, drawn behind the dots
+      const band = pts.slice(Math.round(startIdx), Math.round(endIdx) + 1);
+      if (band.length > 1) {
+        gWheel.append("path").attr("class", "facet-band").attr("d", d3.line().x(d => d.x).y(d => d.y).curve(d3.curveCatmullRom)(band))
+          .attr("stroke", f.color).attr("stroke-width", 14).attr("stroke-opacity", 0.14).attr("fill", "none").attr("stroke-linecap", "round")
+          .on("click", () => toggleFacetLock(f.id))
+          .on("mouseenter", ev => showTip(ev, `<b>${esc(f.label)}</b><span class="src">Click to lock or unlock every ${esc(f.label.toLowerCase())} topic</span>`)).on("mousemove", ev => showTip(ev)).on("mouseleave", hideTip);
+        const m = band[Math.floor(band.length / 2)];
+        gWheel.append("text").attr("class", "facet-label").attr("fill", f.color)
+          .attr("x", m.x + m.nx * -26).attr("y", m.y + m.ny * -26).attr("text-anchor", Math.abs(m.nx) > 0.5 ? (m.nx > 0 ? "end" : "start") : "middle").attr("dominant-baseline", "middle").text(f.label);
+      }
+      idx += 2.4;
+    });
+    dotFor.forEach(({ t, p }) => {
+      const isPresent = present(t.id), locked = S.locked.has(t.id);
+      const g = gWheel.append("g").attr("class", "theme-dot" + (isPresent ? "" : " absent") + (locked ? " locked" : "")).attr("data-theme", t.id).attr("transform", `translate(${p.x},${p.y})`);
+      g.append("circle").attr("class", "hit").attr("r", 13).attr("fill", "transparent");
+      g.append("circle").attr("class", "dot").attr("r", locked ? 7 : 5.5).attr("fill", isPresent ? t.color : "var(--surface)").attr("stroke", isPresent ? (locked ? "var(--ink)" : "none") : "var(--line-2)").attr("stroke-width", locked ? 2 : 1);
+      // label: inward along the normal; always for locked, otherwise only when there is room
+      const show = locked || bigEnough;
+      const lbl = t.label.length > 28 ? t.label.slice(0, 26) + "…" : t.label;
+      const off = 11, lx = -p.nx * off, ly = -p.ny * off;
+      const anchor = Math.abs(p.nx) > 0.45 ? (p.nx > 0 ? "end" : "start") : "middle";
+      const base = Math.abs(p.nx) > 0.45 ? "middle" : (p.ny > 0 ? "auto" : "hanging");
+      g.append("text").attr("class", "theme-label" + (isPresent ? "" : " absent") + (locked ? " locked" : "")).attr("x", lx).attr("y", ly + (base === "hanging" ? 2 : base === "auto" ? -2 : 0))
+        .attr("text-anchor", anchor).attr("dominant-baseline", base).style("display", show ? null : "none").text(lbl);
+      if (isPresent) {
+        g.on("mouseenter", ev => { S.hoverTheme = t.id; styleGraph(); styleWheel(); showTip(ev, `<b>${esc(t.label)}</b> · ${FACET[t.facet].label.toLowerCase()} · ${themeCount(t.id)} paintings<br>${esc(t.summary)}<span class="src">${S.locked.has(t.id) ? "Locked · click to unlock" : "Click to lock"}</span>`); })
+          .on("mousemove", ev => showTip(ev)).on("mouseleave", () => { S.hoverTheme = null; styleGraph(); styleWheel(); hideTip(); })
+          .on("click", () => toggleLock(t.id));
+      } else {
+        g.on("mouseenter", ev => showTip(ev, `<b>${esc(t.label)}</b><br>Not represented in this pool (${themeCount(t.id)} tagged). It would light up once a second painting carries the tag.`)).on("mousemove", ev => showTip(ev)).on("mouseleave", hideTip);
+      }
+    });
+  }
+  function styleWheel() {
+    gWheel.selectAll("g.theme-dot:not(.absent)").each(function () {
+      const t = this.dataset.theme, on = S.locked.has(t) || S.hoverTheme === t, locked = S.locked.has(t);
+      const g = d3.select(this);
+      g.select("circle.dot").attr("r", on ? 7.5 : 5.5).attr("stroke", locked ? "var(--ink)" : on ? "var(--ink-2)" : "none").attr("stroke-width", locked ? 2 : 1.5);
+      g.select("text").style("display", (on || locked || (geom.W >= 1000 && geom.H >= 620)) ? null : "none").classed("locked", on);
+    });
+  }
+  function renderGraph(restart) {
+    const wrap = $("#graphWrap");
+    const W = wrap.clientWidth || 640, H = wrap.clientHeight || 560;
+    svg.attr("viewBox", `0 0 ${W} ${H}`);
+    const cx = W / 2, cy = H / 2;
+    const pad = (W >= 1000 && H >= 620) ? 22 : 18;       // dots hug the container edge
+    const a = Math.max(150, W / 2 - pad), b = Math.max(120, H / 2 - pad);
+    const R = Math.min(a, b);
+    geom = { cx, cy, a, b, R, W, H };
+    renderWheel();
+
+    const nodes = S.ex.paintings.map(p => {
+      const prev = positions.get(p.id);
+      const n = { id: p.id, p, seed: inExhibit(p.id), score: score(p.id) };
+      if (prev) { n.x = prev.x; n.y = prev.y; } else { const ang = Math.random() * 6.28, r = Math.random() * 0.6; n.x = cx + r * a * Math.cos(ang); n.y = cy + r * b * Math.sin(ang); }
+      return n;
+    });
+    const byId = new Map(nodes.map(n => [n.id, n]));
+    const big = W >= 1000 && H >= 620; const rScale = d3.scaleSqrt().domain([0.4, 2.4]).range(big ? [12, 26] : [9, 19]).clamp(true);
+    nodes.forEach(n => { n.r = rScale(n.score); });
+
+    const groups = d3.group(S.edges, e => [e.a, e.b].sort().join("|"));
+    const links = S.edges.map(e => {
+      const key = [e.a, e.b].sort().join("|"); const grp = groups.get(key); const i = grp.indexOf(e);
+      return { e, source: byId.get(e.a), target: byId.get(e.b), off: (i - (grp.length - 1) / 2) * 9, key: key + "|" + e.theme };
+    });
+
+    // clip paths for thumbnails
+    defs.selectAll("clipPath").data(nodes, d => d.id).join(enter => { const c = enter.append("clipPath").attr("id", d => "clip-" + d.id); c.append("circle"); return c; })
+      .select("circle").attr("r", d => d.r - 1);
+    defs.selectAll("linearGradient").data(nodes, d => d.id).join(enter => {
+      const lg = enter.append("linearGradient").attr("id", d => "g-" + d.id).attr("x1", "0").attr("y1", "0").attr("x2", "1").attr("y2", "1");
+      lg.append("stop").attr("offset", "0%").attr("stop-color", d => d.p.palette[0]);
+      lg.append("stop").attr("offset", "55%").attr("stop-color", d => d.p.palette[1]);
+      lg.append("stop").attr("offset", "100%").attr("stop-color", d => d.p.palette[2]);
+      return lg;
+    });
+
+    const link = gLinks.selectAll("path.link").data(links, d => d.key).join("path")
+      .attr("class", d => "link" + (d.e.grounded ? "" : " inferred"))
+      .attr("stroke", d => THEME[d.e.theme].color)
+      .attr("stroke-width", d => 0.8 + 2.6 * d.e.weight * Math.min(1.4, S.weights[d.e.facet]))
+      .on("mouseenter", (ev, d) => showTip(ev, linkTip(d.e))).on("mousemove", ev => showTip(ev)).on("mouseleave", hideTip);
+
+    const node = gNodes.selectAll("g.node").data(nodes, d => d.id).join(enter => {
+      const g = enter.append("g").attr("class", "node");
+      g.append("circle").attr("class", "spot").attr("r", 14);
+      g.append("circle").attr("class", "fill").attr("fill", d => `url(#g-${d.id})`);
+      g.append("image").attr("preserveAspectRatio", "xMidYMid slice").attr("clip-path", d => `url(#clip-${d.id})`)
+        .on("error", function (ev, d) { missing.add(d.id); d3.select(this).remove(); });
+      g.append("circle").attr("class", "core");
+      g.append("text").attr("class", "nm"); g.append("text").attr("class", "yr");
+      return g;
+    });
+    node.call(d3.drag().on("start", (ev, d) => { if (sim) sim.alphaTarget(0.25).restart(); d.fx = d.x; d.fy = d.y; })
+        .on("drag", (ev, d) => { d.fx = ev.x; d.fy = ev.y; })
+        .on("end", (ev, d) => { if (sim) sim.alphaTarget(0); if (S.arrange !== "timeline") { d.fx = null; d.fy = null; } else { d.fx = d.tx; d.fy = null; } }))
+      .on("click", (ev, d) => { ev.stopPropagation(); selectNode(d.id, true); })
+      .on("mouseenter", (ev, d) => { S.hover = d.id; styleGraph(); showTip(ev, `<b>${esc(d.p.title)}</b><br>${esc(d.p.artist)}, ${esc(d.p.dateLabel)}<span class="src">${d.seed ? "In exhibit" : "Candidate"} · relevance ${fmt(d.score)} · ${edgesFor(d.id).length} relationships</span>`); markCard(d.id, true); })
+      .on("mousemove", ev => showTip(ev))
+      .on("mouseleave", (ev, d) => { S.hover = null; styleGraph(); hideTip(); markCard(d.id, false); });
+    node.select("circle.fill").attr("r", d => d.r);
+    node.select("image").attr("href", d => imgSrc(d.p) && !missing.has(d.id) ? imgSrc(d.p) : null).attr("x", d => -d.r).attr("y", d => -d.r).attr("width", d => 2 * d.r).attr("height", d => 2 * d.r);
+    node.select("circle.core").attr("r", d => d.r);
+    node.select("text.nm").attr("y", d => d.r + 11).text(d => shortName(d.p.artist));
+    node.select("text.yr").attr("y", d => d.r + 21).text(d => d.p.year);
+
+    gAxis.selectAll("*").remove();
+    let xScale = null;
+    if (S.arrange === "timeline") {
+      const ext = d3.extent(nodes, n => n.p.year);
+      xScale = d3.scaleLinear().domain([ext[0] - 2, ext[1] + 2]).range([cx - a + 90, cx + a - 90]);
+      gAxis.attr("transform", `translate(0,${cy + b - 60})`).call(d3.axisBottom(xScale).ticks(7).tickFormat(d3.format("d")).tickSize(-4));
+    }
+
+    const lay = new Set(layoutEdges().map(e => e.a + "|" + e.b + "|" + e.theme));
+    const strengthOf = d => lay.has(d.e.a + "|" + d.e.b + "|" + d.e.theme) ? (S.locked.size ? 0.25 + 0.6 * d.e.weight : 0.04 + 0.12 * d.e.weight) * Math.min(1.5, S.weights[d.e.facet]) : 0;
+    if (sim) sim.stop();
+    sim = d3.forceSimulation(nodes)
+      .force("link", d3.forceLink(links).id(d => d.id).distance(d => 40 + 80 * (1 - d.e.weight)).strength(strengthOf))
+      .force("charge", d3.forceManyBody().strength(S.arrange === "timeline" ? -90 : -140))
+      .force("collide", d3.forceCollide().radius(d => d.r + 12))
+      .alphaDecay(0.03);
+    if (xScale) {
+      nodes.forEach(n => { n.tx = xScale(n.p.year); n.fx = n.tx; });
+      sim.force("y", d3.forceY(cy).strength(0.05));
+    } else {
+      nodes.forEach(n => { n.fx = null; n.fy = null; delete n.tx; });
+      sim.force("x", d3.forceX(cx).strength(0.05)).force("y", d3.forceY(cy).strength(0.05));
+    }
+    sim.on("tick", () => {
+      const inset = (W >= 1000 && H >= 620) ? 74 : 40;   // keep clear of dots and their labels
+      nodes.forEach(n => {
+        const ea = a - inset - n.r, eb = b - inset - n.r, dx = n.x - cx, dy = n.y - cy;
+        const k = Math.hypot(dx / ea, dy / eb);
+        if (k > 1) { n.x = cx + dx / k; n.y = cy + dy / k; }
+        positions.set(n.id, { x: n.x, y: n.y });
+      });
+      link.attr("d", d => {
+        const dx = d.target.x - d.source.x, dy = d.target.y - d.source.y, L = Math.hypot(dx, dy) || 1;
+        const mx = (d.source.x + d.target.x) / 2 + (-dy / L) * d.off, my = (d.source.y + d.target.y) / 2 + (dx / L) * d.off;
+        return `M${d.source.x},${d.source.y} Q${mx},${my} ${d.target.x},${d.target.y}`;
+      });
+      node.attr("transform", d => `translate(${d.x},${d.y})`);
+    });
+    if (!restart) sim.alpha(0.4);
+    styleGraph();
+  }
+  function linkTip(e) {
+    const t = THEME[e.theme];
+    return `<b>${esc(t.label)}</b> · ${FACET[t.facet].label.toLowerCase()} · ${e.grounded ? "grounded" : "inferred"} · ${e.weight.toFixed(2)}<br>${esc(S.P.get(e.a).title)} ↔ ${esc(S.P.get(e.b).title)}<br>${esc(e.evidence)}<span class="src">${esc(SRC_LABEL[e.source.kind] || e.source.kind)}: ${esc(e.source.ref)}</span>`;
+  }
+  // Visual state that changes on hover/lock/select without re-running the layout
+  function styleGraph() {
+    const active = activeThemes(), focus = S.hover || S.selected;
+    const lit = new Set();
+    gLinks.selectAll("path.link").each(function (d) {
+      const byTheme = active.has(d.e.theme), byFocus = focus && (d.e.a === focus || d.e.b === focus);
+      let op;
+      if (byFocus) op = 0.9;
+      else if (byTheme) op = 0.35 + 0.55 * d.e.weight;
+      else if (!active.size && !focus) op = 0.05;
+      else op = 0.03;
+      if (byFocus || byTheme) { lit.add(d.e.a); lit.add(d.e.b); }
+      d3.select(this).attr("stroke-opacity", op).style("pointer-events", byFocus || byTheme ? "auto" : "none");
+    });
+    gNodes.selectAll("g.node")
+      .classed("sel", d => d.id === S.selected).classed("hot", d => d.id === S.hover).classed("lit", d => lit.has(d.id))
+      .classed("cand", d => !inExhibit(d.id))
+      .classed("dim", d => (active.size || focus) && !lit.has(d.id) && d.id !== focus)
+      .select("circle.spot").style("display", d => S.spotlight.has(d.id) ? null : "none");
+  }
+  function markCard(id, on) { document.querySelectorAll(".card[data-id]").forEach(c => c.classList.toggle("hot", on && c.dataset.id === id)); }
+  function showTip(ev, html) {
+    if (html) tip.innerHTML = html;
+    const r = $("#graphWrap").getBoundingClientRect();
+    let x = ev.clientX - r.left + 12, y = ev.clientY - r.top + 12;
+    if (x + 280 > r.width) x = ev.clientX - r.left - 280; if (y + 110 > r.height) y = ev.clientY - r.top - 100;
+    tip.style.left = Math.max(4, x) + "px"; tip.style.top = Math.max(4, y) + "px"; tip.style.opacity = 1;
+  }
+  function hideTip() { tip.style.opacity = 0; }
+  svg.on("click", () => { if (S.selected || S.replacing) { S.selected = null; S.replacing = null; renderAll(); } });
+
+  // ---------- agent pane ----------
+  function renderAgent() {
+    const pane = $("#pane-agent"); pane.innerHTML = "";
+    const pending = S.proposals.slice(0, S.shown).filter(p => p.status === "proposed").length;
+    $("#agentPill").textContent = pending || "";
+    const intro = el("div", "exhibit-sub", "The agent reads the current exhibit, finds themes that are thin or isolated, and proposes a direction: a theme to lock and candidates worth adding. You decide.");
+    intro.style.marginBottom = "10px"; pane.appendChild(intro);
+    S.proposals.slice(0, S.shown).forEach(p => {
+      const t = THEME[p.theme]; const f = FACET[t.facet];
+      const box = el("div", "prop " + p.status);
+      const grounded = (S.ex.passages || []).filter(x => x.theme === p.theme).length;
+      box.innerHTML = `<div class="row"><span class="dot" style="background:${t.color}"></span><span class="topic">${esc(t.label)}</span><span class="fac">${esc(f.label.toLowerCase())} · ${themeCount(p.theme)} paintings</span></div>
+        <div class="why">${esc(p.rationale)}</div>
+        <div class="chips">${p.candidates.map(c => { const q = S.P.get(c); return `<span class="chip ${inExhibit(c) ? "in" : ""}"><span class="sw" style="${swStyle(q)}"></span><button data-sel="${c}">${esc(shortName(q.artist))}, ${esc(q.title.length > 26 ? q.title.slice(0, 24) + "…" : q.title)}</button>${inExhibit(c) ? " ✓" : ""}</span>`; }).join("")}</div>
+        <div class="foot"><span>${grounded} grounded passage${grounded === 1 ? "" : "s"}</span>
+          ${p.status === "proposed" ? `<button class="btn small primary" data-follow="${p.id}">Follow</button><button class="btn small" data-dismiss="${p.id}">Not this</button>` : p.status === "followed" ? `<span style="margin-left:auto;color:var(--accent)">Locked in graph</span>` : `<span style="margin-left:auto">Dismissed</span>`}
+        </div>`;
+      box.querySelectorAll("[data-sel]").forEach(b => b.addEventListener("click", () => selectNode(b.dataset.sel, true)));
+      box.querySelector("[data-follow]")?.addEventListener("click", () => followProposal(p.id));
+      box.querySelector("[data-dismiss]")?.addEventListener("click", () => dismissProposal(p.id));
+      pane.appendChild(box);
+    });
+    const more = el("div", "agent-more");
+    if (S.shown < S.proposals.length) {
+      const b = el("button", "btn small", "Ask for another direction"); b.addEventListener("click", askMore);
+      more.appendChild(b); more.appendChild(el("span", null, `${S.proposals.length - S.shown} more the agent could surface`));
+    } else more.appendChild(el("span", null, "The agent has no further directions for this exhibit. Add or remove paintings to change that."));
+    pane.appendChild(more);
+  }
+
+  // ---------- detail pane ----------
+  function renderDetail() {
+    const pane = $("#pane-detail"); pane.innerHTML = "";
+    if (!S.selected) { pane.appendChild(el("div", "exhibit-sub", "Select a painting in the exhibit or a node in the graph to see its themes, relationships, sources and actions.")); return; }
+    const id = S.selected, p = S.P.get(id), edges = edgesFor(id), inEx = inExhibit(id);
+    const head = el("div", "top");
+    head.innerHTML = `${thumbHTML(p)}<div><h4>${esc(p.title)}</h4><div class="a">${esc(p.artist)}, ${esc(p.dateLabel)}</div>
+      <div class="m">${esc(p.style)} · ${esc(p.genre)}<br>WikiArt / Painter by Numbers · ${esc(p.file || "")}<br>Relevance ${fmt(score(id))} · ${edges.length} relationships</div>
+      <div style="margin-top:8px"><span class="status ${inEx ? "in" : ""}">${inEx ? `In exhibit as #${S.exhibit.indexOf(id) + 1}` : "Candidate"}</span></div></div>`;
+    pane.appendChild(head);
+    pane.appendChild(el("div", "note", esc(p.note)));
+    const tags = el("div", "tags");
+    Object.entries(p.themes).sort((a, b) => b[1] - a[1]).forEach(([t, w]) => {
+      const th = THEME[t]; const b = el("button", "tag" + (S.locked.has(t) ? " locked" : ""), `${esc(th.label)} <span style="opacity:.75">${w.toFixed(1)}</span>`);
+      b.style.setProperty("--tc", th.color); b.title = (S.locked.has(t) ? "Unlock" : "Lock") + " this theme";
+      if (present(t)) b.addEventListener("click", () => toggleLock(t)); else b.style.opacity = .5;
+      tags.appendChild(b);
+    });
+    pane.appendChild(tags);
+    const acts = el("div", "acts");
+    if (inEx) {
+      const rm = el("button", "btn small", "Remove from exhibit"); rm.addEventListener("click", () => removeFromExhibit(id));
+      const rp = el("button", "btn small" + (S.replacing === id ? " primary" : ""), "Find a replacement"); rp.addEventListener("click", () => { S.replacing = S.replacing === id ? null : id; renderAll(); });
+      acts.append(rm, rp);
+    } else {
+      const ad = el("button", "btn small primary", "Add to exhibit"); ad.addEventListener("click", () => addToExhibit(id)); acts.append(ad);
+      if (S.replacing && S.replacing !== id) { const sw = el("button", "btn small", `Use in place of #${S.exhibit.indexOf(S.replacing) + 1}`); sw.addEventListener("click", () => swap(S.replacing, id)); acts.append(sw); }
+    }
+    pane.appendChild(acts);
+
+    if (inEx && S.replacing === id) {
+      const cands = S.ex.paintings.filter(q => !inExhibit(q.id)).map(q => {
+        const shared = S.edges.filter(e => (e.a === q.id && e.b === id) || (e.b === q.id && e.a === id));
+        const toOthers = S.edges.filter(e => (e.a === q.id && inExhibit(e.b) && e.b !== id) || (e.b === q.id && inExhibit(e.a) && e.a !== id));
+        const lockBoost = e => (S.locked.size && S.locked.has(e.theme)) ? 1.6 : 1;
+        const sc2 = shared.reduce((s, e) => s + e.weight * S.weights[e.facet] * lockBoost(e), 0) * 1.5 + toOthers.reduce((s, e) => s + e.weight * S.weights[e.facet] * lockBoost(e), 0) * 0.4;
+        return { q, sc2, shared, toOthers };
+      }).sort((x, y) => y.sc2 - x.sc2).slice(0, 5);
+      const box = el("div", "conn-group");
+      box.appendChild(el("h5", null, "Replacements ranked by shared themes, locked themes and your facet weights"));
+      const list = el("div", "swap-list");
+      cands.forEach(({ q, sc2, shared, toOthers }) => {
+        const row = el("div", "swap");
+        const why = shared.length ? `shares ${shared.slice(0, 3).map(e => THEME[e.theme].label.toLowerCase()).join(", ")}` : `${toOthers.length} link${toOthers.length === 1 ? "" : "s"} to the rest of the exhibit`;
+        row.innerHTML = `<span class="sw" style="${swStyle(q)}"></span><div><div>${esc(shortName(q.artist))}, <i>${esc(q.title)}</i></div><div class="why">${esc(why)} · fit ${fmt(sc2)}</div></div>`;
+        const b = el("button", "btn small primary", "Replace"); b.addEventListener("click", () => swap(id, q.id));
+        row.appendChild(b); list.appendChild(row);
+      });
+      box.appendChild(list); pane.appendChild(box);
+    }
+
+    const byFacet = d3.group(edges, e => e.facet);
+    FACETS.forEach(f => {
+      const es = byFacet.get(f.id); if (!es) return;
+      const g = el("div", "conn-group");
+      g.innerHTML = `<h5><span class="dot" style="background:${f.color}"></span>${esc(f.label)} <span style="color:var(--muted);font-weight:400">· ${es.length}</span></h5>`;
+      es.sort((a, b) => (b.grounded - a.grounded) || (b.weight - a.weight)).slice(0, 14).forEach(e => {
+        const other = e.a === id ? e.b : e.a; const q = S.P.get(other); const t = THEME[e.theme];
+        const row = el("div", "conn"); row.style.setProperty("--tc", t.color);
+        row.innerHTML = `<div><span class="who"><button data-go="${other}">${esc(shortName(q.artist))}, ${esc(q.title)}</button></span> <span class="tp">${inExhibit(other) ? "in exhibit" : "candidate"}</span><div class="tp"><button data-lock="${e.theme}">${esc(t.label)}</button>${S.locked.has(e.theme) ? " · locked" : ""}</div></div>
+          <div class="wbar" title="strength ${e.weight.toFixed(2)}"><i style="width:${Math.round(e.weight * 100)}%;background:${t.color}"></i></div>
+          <div class="ev">${esc(e.evidence)}</div>
+          <div class="src"><span class="g ${e.grounded ? "" : "inf"}" style="color:${t.color}">${e.grounded ? "grounded" : "inferred"}</span> ${esc(SRC_LABEL[e.source.kind] || e.source.kind)} · ${esc(e.source.ref)}</div>`;
+        row.querySelector("[data-go]").addEventListener("click", () => selectNode(other, true));
+        row.querySelector("[data-lock]").addEventListener("click", () => toggleLock(e.theme));
+        g.appendChild(row);
+      });
+      if (es.length > 14) g.appendChild(el("div", "exhibit-sub", `${es.length - 14} more ${f.label.toLowerCase()} relationships not shown.`));
+      pane.appendChild(g);
+    });
+  }
+
+  // ---------- prefs pane ----------
+  function renderPrefs() {
+    const pane = $("#pane-prefs"); pane.innerHTML = "";
+    const total = Object.values(S.counts).reduce((a, b) => a + b, 0);
+    $("#prefPill").textContent = total || "";
+    pane.appendChild(el("div", "exhibit-sub", "Every choice in this session nudges how much each kind of relationship counts: locking a theme, following or dismissing the agent, adding or removing a work, answering a pair. Weights re-rank candidates and steer the layout; in the product they also become training pairs for the exhibition-relevance model."));
+    const w = el("div", "weights");
+    FACETS.forEach(f => {
+      w.appendChild(el("div", null, `<span class="dot" style="background:${f.color};margin-right:6px"></span>${esc(f.label)}`));
+      const bar = el("div", "bar"); bar.innerHTML = `<i style="width:${Math.round(S.weights[f.id] / 2 * 100)}%;background:${f.color}"></i>`; w.appendChild(bar);
+      w.appendChild(el("div", "v", fmt(S.weights[f.id])));
+    });
+    pane.appendChild(w);
+    if (!S.pair) S.pair = newPair();
+    if (S.pair) {
+      const [a, b] = S.pair; const pa = S.P.get(a), pb = S.P.get(b);
+      const box = el("div", "pair");
+      box.innerHTML = `<div class="q">Quick check: which fits the brief better?</div><div class="ab">
+        <button class="opt" data-w="${a}" data-l="${b}"><span class="sw" style="${swStyle(pa)}"></span><div><b>${esc(pa.title)}</b><span>${esc(shortName(pa.artist))}, ${pa.year}</span></div></button>
+        <button class="opt" data-w="${b}" data-l="${a}"><span class="sw" style="${swStyle(pb)}"></span><div><b>${esc(pb.title)}</b><span>${esc(shortName(pb.artist))}, ${pb.year}</span></div></button></div>
+        <div class="hint">Pairs are sampled from the candidate pool. Each answer is one training example for the pairwise preference model.</div>`;
+      box.querySelectorAll(".opt").forEach(o => o.addEventListener("click", () => pickPair(o.dataset.w, o.dataset.l)));
+      pane.appendChild(box);
+    }
+    const st = el("div", "stats");
+    st.innerHTML = `<span><b>${S.counts.lock}</b> theme locks</span><span><b>${S.counts.follow}</b> followed</span><span><b>${S.counts.dismiss}</b> dismissed</span><span><b>${S.counts.accept}</b> added</span><span><b>${S.counts.remove}</b> removed</span><span><b>${S.counts.pair}</b> pairs</span>`;
+    pane.appendChild(st);
+    const log = el("div", "log");
+    S.log.slice(0, 12).forEach(l => log.appendChild(el("div", null, `<span class="t">${l.t}</span><span>${esc(l.msg)}</span>`)));
+    pane.appendChild(log);
+  }
+
+  // ---------- tabs, theme, selector ----------
+  document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () => { S.pane = t.dataset.pane; renderPanes(); }));
+  function renderPanes() {
+    document.querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t.dataset.pane === S.pane));
+    ["agent", "detail", "prefs"].forEach(p => { $("#pane-" + p).hidden = p !== S.pane; });
+  }
+  $("#themeBtn").addEventListener("click", () => {
+    const r = document.documentElement; const cur = r.dataset.theme;
+    const dark = cur ? cur === "dark" : (window.matchMedia ? matchMedia("(prefers-color-scheme: dark)").matches : false);
+    r.dataset.theme = dark ? "light" : "dark";
+    try { localStorage.setItem("polyhistor-theme", r.dataset.theme); } catch (e) { /* storage unavailable */ }
+  });
+  try { const t = localStorage.getItem("polyhistor-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) { /* ignore */ }
+  const aside = document.querySelector(".concept");
+  function setFull(on) {
+    aside.classList.toggle("full", on);
+    $("#fullBtn").textContent = on ? "Exit full screen" : "Full screen";
+    if (!on) $(".lower").classList.remove("collapsed");
+    logIt(on ? "Expanded graph to full screen" : "Returned graph to panel");
+    setTimeout(() => renderGraph(true), 30);
+  }
+  $("#fullBtn").addEventListener("click", () => setFull(!aside.classList.contains("full")));
+  $("#collapseBtn").addEventListener("click", () => { const l = $(".lower"); l.classList.toggle("collapsed"); $("#collapseBtn").textContent = l.classList.contains("collapsed") ? "Show" : "Hide"; });
+  document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () => { $(".lower").classList.remove("collapsed"); $("#collapseBtn").textContent = "Hide"; }));
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && aside.classList.contains("full")) setFull(false); });
+  const sel = $("#exampleSelect");
+  EXAMPLES.forEach(e => { const o = el("option", null, esc(e.title)); o.value = e.id; sel.appendChild(o); });
+  sel.addEventListener("change", () => loadExample(sel.value));
+  $("#regenBtn").addEventListener("click", () => { loadExample(sel.value); toast("Exhibit regenerated from the brief"); });
+
+  function renderAll(restartLayout) {
+    renderControls(); renderGrid(); renderGraph(restartLayout); renderAgent(); renderDetail(); renderPrefs(); renderPanes();
+  }
+  let rT; window.addEventListener("resize", () => { clearTimeout(rT); rT = setTimeout(() => renderGraph(false), 120); });
+
+  if (!EXAMPLES.length) $("#graphWrap").appendChild(el("div", "exhibit-sub", "No example exhibits loaded."));
+  else loadExample(EXAMPLES[0].id);
+})();
+</script>
+</body>
+</html>

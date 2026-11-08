@@ -12,6 +12,15 @@ A painting can have several chunks; it keeps its best one, which becomes matched
 
 Filters: date_from / date_to apply to the chunk's date_start (the painting's start year). Paintings with no known
 date_start are left out whenever a date filter is set.
+
+Where the text index lives (CHROMA_MODE):
+  http      the ChromaDB server at CHROMA_HOST:CHROMA_PORT, which index-text filled (the default; what compose runs)
+  embedded  no server: the saved vectors index-text wrote next to index_meta.json (chunks.parquet + embeddings.npy)
+            are loaded into memory at startup and searched exactly, with numpy (one matrix product per query;
+            the vectors are normalized, so cosine = dot). For a stateless deployment such as Cloud Run, where there
+            is no ChromaDB container and the data folder is a read-only bucket mount. The API image carries only the
+            HTTP Chroma client, so nothing Chroma-side runs in this mode; the answers are the same (exact instead
+            of HNSW-approximate), in the same Candidate format.
 """
 
 import json
@@ -27,6 +36,7 @@ from sentence_transformers import SentenceTransformer
 from polyhistor_schema import Candidate, SearchFilters, paths
 from polyhistor_schema.logging import duration, log
 
+CHROMA_MODE = os.environ.get("CHROMA_MODE", "http")   # "http" (the chromadb container) or "embedded" (see above)
 CHROMA_HOST = os.environ.get("CHROMA_HOST", "localhost")
 CHROMA_PORT = int(os.environ.get("CHROMA_PORT", "8001"))  # compose maps the chromadb service to localhost:8001
 # Several chunks can belong to one painting, so ask Chroma for more than top_k and keep each painting's best
@@ -57,16 +67,100 @@ def _model() -> SentenceTransformer:
     return SentenceTransformer(meta["embedding_model"], revision=meta.get("embedding_revision"))
 
 
+class SavedVectors:
+    """The saved text vectors searched in memory. Answers `query` the way the Chroma collection does (ids, documents,
+    metadatas, distances, nearest first) for the two filters search_text uses, so search_text needs no branch."""
+
+    def __init__(self, name: str, ids: list[str], texts: list[str], metadatas: list[dict], vectors):
+        import numpy as np
+        self.name, self.ids, self.texts, self.metadatas = name, ids, texts, metadatas
+        norms = np.linalg.norm(vectors, axis=1, keepdims=True)
+        self.vectors = (vectors / np.where(norms == 0, 1, norms)).astype("float32")
+        self.date_start = np.array([m.get("date_start") if m.get("date_start") is not None else np.nan
+                                    for m in metadatas], dtype="float64")
+
+    def count(self) -> int:
+        return len(self.ids)
+
+    def _mask(self, where: dict | None):
+        """Chroma's filter syntax, for what _where() produces: {"date_start": {"$gte": y}} and $and of those.
+        A chunk with no date_start fails every date condition, as in Chroma."""
+        import numpy as np
+        if not where:
+            return np.ones(len(self.ids), dtype=bool)
+        if "$and" in where:
+            mask = np.ones(len(self.ids), dtype=bool)
+            for cond in where["$and"]:
+                mask &= self._mask(cond)
+            return mask
+        (field, ops), = where.items()
+        if field != "date_start":
+            raise ValueError(f"embedded text index: unsupported filter field {field!r}")
+        mask = ~np.isnan(self.date_start)
+        for op, value in ops.items():
+            if op == "$gte":
+                mask &= self.date_start >= value
+            elif op == "$lte":
+                mask &= self.date_start <= value
+            else:
+                raise ValueError(f"embedded text index: unsupported operator {op!r}")
+        return mask
+
+    def query(self, query_embeddings, n_results: int, where: dict | None = None, include=None) -> dict:
+        import numpy as np
+        q = np.asarray(query_embeddings[0], dtype="float32")
+        q = q / (np.linalg.norm(q) or 1.0)
+        scores = self.vectors @ q                       # cosine similarity: both sides are unit vectors
+        scores = np.where(self._mask(where), scores, -np.inf)
+        order = [i for i in np.argsort(-scores)[:n_results] if np.isfinite(scores[i])]
+        return {"ids": [[self.ids[i] for i in order]],
+                "documents": [[self.texts[i] for i in order]],
+                "metadatas": [[self.metadatas[i] for i in order]],
+                "distances": [[float(1.0 - scores[i]) for i in order]]}
+
+
+def _load_saved_vectors(meta: dict) -> SavedVectors:
+    """The files index-text saved beside index_meta.json, checked against it (same count), into memory."""
+    import numpy as np
+    import pandas as pd
+
+    folder = paths.index_dir("text")
+    files = meta.get("files") or {}
+    if not files or not all((folder / f).exists() for f in files.values()):
+        raise RuntimeError(f"CHROMA_MODE=embedded needs the saved vectors next to {paths.show(folder)}/index_meta.json "
+                           f"({', '.join(files.values()) or 'chunks.parquet, embeddings.npy'}): build the text index "
+                           "with index-text, or pull the data version that has them")
+    started = time.time()
+    rows = pd.read_parquet(folder / files["chunks"])
+    vectors = np.load(folder / files["embeddings"])
+    if not len(rows) == len(vectors) == meta["chunks"]:
+        raise RuntimeError(f"Saved text vectors disagree with index_meta.json: {len(rows)} chunks, {vectors.shape} "
+                           f"vectors, meta says {meta['chunks']}")
+    saved = SavedVectors(meta["collection"], rows["chunk_id"].tolist(), rows["text"].tolist(),
+                         [json.loads(m) for m in rows["metadata"]], vectors)
+    log("search_text", "LOADED", f"{saved.count():,} chunks x {vectors.shape[1]} into memory in "
+        f"{duration(time.time() - started)} from the saved vectors in {paths.show(folder)} (exact cosine search)")
+    return saved
+
+
 @lru_cache(maxsize=1)
 def _collection() -> Collection:
     """
-    Load the collection specified in the index metadata.
+    The text index named in index_meta.json: the ChromaDB server's collection (CHROMA_MODE=http), or the saved
+    vectors loaded into memory (CHROMA_MODE=embedded). Both answer .query() the same way.
     """
     meta = _index_meta()
-    client = chromadb.HttpClient(host=CHROMA_HOST, port=CHROMA_PORT, settings=Settings(anonymized_telemetry=False))
-    collection = client.get_collection(meta["collection"])
-    log("search_text", "LOADED", f"text index: ChromaDB collection {meta['collection']} ({collection.count():,} chunks), "
-        f"{meta['embedding_model']} at revision {str(meta.get('embedding_revision'))[:7]}")
+    if CHROMA_MODE == "embedded":
+        collection = _load_saved_vectors(meta)
+        where = "in memory (saved vectors, no server)"
+    elif CHROMA_MODE == "http":
+        client = chromadb.HttpClient(host=CHROMA_HOST, port=CHROMA_PORT, settings=Settings(anonymized_telemetry=False))
+        collection = client.get_collection(meta["collection"])
+        where = f"ChromaDB at {CHROMA_HOST}:{CHROMA_PORT}"
+    else:
+        raise RuntimeError(f"CHROMA_MODE={CHROMA_MODE!r}: use \"http\" or \"embedded\"")
+    log("search_text", "LOADED", f"text index: collection {meta['collection']} ({collection.count():,} chunks) "
+        f"{where}, {meta['embedding_model']} at revision {str(meta.get('embedding_revision'))[:7]}")
     return collection
 
 

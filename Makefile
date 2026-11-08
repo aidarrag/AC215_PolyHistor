@@ -6,8 +6,7 @@ export GIT_COMMIT
 
 .PHONY: run api down pull-data push-data data-status pipeline rebuild fixture rag-example logs test clean lock \
 	test-ingest test-preprocess test-index-images test-index-text test-api test-mcp test-agent tag tag-batch tag-eval describe describe-tidy eda viewer \
-	exhibit exhibit-viewer
-
+	exhibit exhibit-viewer cloud-setup release-data deploy-api test-api-live
 # ---- Run the app ---------------------------------------------------------------------------------------------
 
 ## make run: one command from a fresh clone. First makes data/ match the DVC pointers committed in git (make pull-data:
@@ -44,6 +43,33 @@ push-data:
 data-status:
 	@docker compose --profile tools build --quiet data-versioning
 	docker compose run --rm data-versioning status
+	
+# ---- Cloud Run (the API as a serverless service; deploy/*.sh, settings from .env) -------------------------------
+
+## make cloud-setup: once per GCP project, idempotent: APIs, the Artifact Registry repo, the API's runtime service
+## account (reads the bucket, nothing else), your deployer roles. Needs gcloud auth login and GCP_PROJECT in .env.
+cloud-setup:
+	bash deploy/cloudrun-setup.sh
+
+## make release-data: publish DATA_VERSION to the bucket as plain files (gs://<bucket>/releases/<version>/), the
+## layout the deployed API mounts. Once per data version, after make pull-data.
+release-data:
+	bash deploy/release-data.sh
+
+## make deploy-api: build the API image for linux/amd64, push it, deploy it to Cloud Run with the bucket mounted,
+## smoke-test its URL. After every code change. WARM=1 keeps one instance up (a demo); COLD=1 lets it scale to zero.
+deploy-api:
+	bash deploy/cloudrun-deploy.sh $(if $(WARM),--warm,) $(if $(COLD),--cold,)
+
+## make test-api-live: the API's system tests against a running service (tests run in a container, so the compose
+## API is http://api:8000, not localhost): API_URL=http://api:8000 make test-api-live, or API_URL=https://...run.app
+test-api-live:
+	@test -n "$(API_URL)" || (echo "Set API_URL, e.g. API_URL=http://api:8000 make test-api-live (compose) or the Cloud Run URL"; exit 1)
+	@echo "building the api image if it isn't built yet (the first time takes several minutes)"
+	@docker compose build --progress=plain api 2>&1 | grep -E '^#[0-9]+ (\[|DONE|CACHED|ERROR)' || true
+	@echo; echo "=== api (live: $(API_URL)) ==="
+	@$(TEST_RUN) -e API_URL=$(API_URL) -v ./services/api/tests:/repo/services/api/tests api $(PYTEST) tests/test_live.py
+
 
 # ---- Build data and indexes -------------------------------------------------------------------------------------
 
