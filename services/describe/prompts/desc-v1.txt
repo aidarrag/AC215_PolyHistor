@@ -1,0 +1,1 @@
+Write a museum catalog description of this painting: one paragraph of about 100 words, plain prose, no headings, no title line. Describe what it depicts first and in the most detail, then its composition, colour and mood. {details} Do not state facts that the image and these details don't support.

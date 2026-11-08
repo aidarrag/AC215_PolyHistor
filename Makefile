@@ -5,9 +5,8 @@ GIT_COMMIT := $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
 export GIT_COMMIT
 
 .PHONY: run api down pull-data push-data data-status pipeline rebuild fixture rag-example logs test clean lock \
-	test-ingest test-preprocess test-index-images test-index-text test-api test-mcp test-agent tag tag-batch tag-eval eda viewer \
+	test-ingest test-preprocess test-index-images test-index-text test-api test-mcp test-agent tag tag-batch tag-eval describe describe-tidy eda viewer \
 	exhibit exhibit-viewer cloud-setup release-data deploy-api test-api-live
-
 # ---- Run the app ---------------------------------------------------------------------------------------------
 
 ## make run: one command from a fresh clone. First makes data/ match the DVC pointers committed in git (make pull-data:
@@ -111,6 +110,17 @@ tag-batch:
 RUNS ?= 2
 tag-eval:
 	docker compose run --rm --build --entrypoint "uv run --frozen --no-sync python -m src.evaluate" tag --prompt $(PROMPT) --runs $(RUNS) $(ARGS)
+
+## make describe [ARGS="--limit 20" | ARGS="--dry-run"]: generated descriptions for a 10%-per-style WikiArt sample,
+## written locally by Gemma 4 (Kyle). Runs on your Mac, not in Docker (MLX needs the Apple GPU); stop with Ctrl+C,
+## run again to resume. Output: data/descriptions/desc-v1/. See services/describe/README.md
+describe:
+	cd services/describe && uv run --frozen python src/describe.py $(ARGS)
+
+## make describe-tidy [ARGS="--dry-run"]: after a run, fix the model's garbled words ("somい" -> "somber") and strip
+## markdown italics in data/descriptions/desc-v1/wikiart.jsonl; prints every change
+describe-tidy:
+	cd services/describe && uv run --frozen python src/tidy.py $(ARGS)
 
 ## make eda: profile the raw AIC records and the WikiArt CSV (columns, empty values, frequencies, text, images,
 ## overlap, raw -> catalog audit) into reports/ms3/eda/eda-<DATA_VERSION>.html, in the explore container

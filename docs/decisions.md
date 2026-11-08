@@ -24,6 +24,7 @@ What we chose and why, and what's still open. Settle an open item, then update t
 | Agent framework | The Anthropic Python SDK with our own small tool loop (`services/agent/src/lens.py`); the orchestrator is plain Python (`asyncio`). No agent framework and not the Claude Agent SDK | Each lens is one tool-use loop and the fan-out and merge are fixed steps; the Agent SDK brings a computer-use harness (shell, files, a process per agent) we don't need. Revisit if the orchestrator becomes dynamic (e.g. sending lenses back for more) |
 | Agent tools | An MCP server (`services/mcp`) whose tools call the API: semantic search, exact lookups by field and tag, a painting in full with its image, more-like-this. The agent connects as an MCP client | Matches the course template; one home for every tool (Kyle's web search too); the same tools work in Claude Desktop for testing |
 | Agent instructions | One prompt file per lens (`services/agent/src/prompts/<lens>.md`) after a shared `common.md`; answers validated against the shared format, invented `artwork_id`s dropped | A lens is changed or added by editing a file; the format check keeps every lens's output usable |
+| Web search for the agents | Wikipedia, as one more MCP tool (`search_wikipedia`): one MediaWiki API request returns the top 3 articles with their URL, description and opening section (about 1,000 characters), cached in memory | Free, no key, fast; articles cite as `web` evidence. Anthropic's built-in search (`AGENT_WEB_SEARCH=1`) costs per search; we switch to it if Wikipedia proves too thin |
 
 ## Open
 
@@ -33,5 +34,5 @@ What we chose and why, and what's still open. Settle an open item, then update t
 | Benedict | A shared ChromaDB beyond each machine's own (e.g. one on the VM), and backups |
 | Team | Serving images from cloud storage instead of the API, at deployment |
 | Team | The orchestrator's workflow: how it merges the sub-agents' pools, which links between paintings and themes it adds beyond the ones the sub-agents found, and how it picks the final 10 (an LLM, a scoring rule for coverage and diversity, or both) |
-| Lens owners | Each lens prompt (`services/agent/src/prompts/`): visual, historical and literary are drafts with no owner yet; artist is Moksha's |
-| Kyle | Web search for the agents: our own MCP tool, or Anthropic's built-in one (`AGENT_WEB_SEARCH=1`) |
+| Lens owners | Each lens prompt (`services/agent/src/prompts/`): visual is Andrew's, artist is Moksha's, historical is Kyle's, literary is Benedict's |
+| Benedict | Literary prompt, before `data-v2`: its "The collection" paragraph describes `data-v1` only (the AIC paintings) and repeats `common.md`, so shorten it to "when a reference has no painting here, say so" or cut it; consider trimming the lists of example tags and titles too, which may steer the lens toward those references. Kept for now because the current prompt is tested |
