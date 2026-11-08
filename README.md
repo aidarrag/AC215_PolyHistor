@@ -78,7 +78,7 @@ The skeleton runs end to end; each piece below is a working first draft or place
 | Orchestrator: extra links, picking the exhibit, second rounds | TBD ([open decision](docs/decisions.md#open)) | [services/agent/src/orchestrator.py](services/agent/src/orchestrator.py): `merge` and `choose_exhibit` | A placeholder score |
 | Web search for the agents | Kyle | `search_wikipedia` in [services/mcp/src/server.py](services/mcp/src/server.py) | Done: Wikipedia; Anthropic's own (`AGENT_WEB_SEARCH=1`) if it falls short |
 | Any other tool the agents need | whoever needs it | one `@mcp.tool` per tool in [services/mcp/src/server.py](services/mcp/src/server.py); its API endpoint in [services/api/src/main.py](services/api/src/main.py) | Search, lookups, a painting in full, similar |
-| Generated descriptions for WikiArt | Alex | [services/tag](services/tag/src/main.py) (a `description` field in the prompt) | Not built |
+| Generated descriptions for WikiArt | Kyle | [services/describe](services/describe/README.md): Gemma 4, locally, 10% of each style | Done: `desc-v1`, 10,660 paintings across 137 styles |
 | `data-v2` (AIC + WikiArt) catalog and indexes | Alex (catalog), Andrew (image index), Benedict (text index) | [services/preprocess](services/preprocess/README.md), [services/index_images](services/index_images/README.md), [services/index_text](services/index_text/README.md) | Not built; the agents run on `data-v1` until then |
 | Evaluating exhibits (briefs with expected paintings, an LLM judge) | TBD | a new `services/agent/eval/` | Not built |
 | The shared format (Theme, PaintingLink, LensResult, …) | Moksha; change only after telling everyone | [packages/polyhistor_schema/.../models.py](packages/polyhistor_schema/src/polyhistor_schema/models.py) | Done |
