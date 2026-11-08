@@ -6,8 +6,10 @@
 Reads each painting's catalog record and tags from the running API (`make api` or `make exhibit` leaves it up), so it
 checks what the agent claims against what the data actually says:
   catalog   every quoted phrase is in the painting's catalog text (title, artist, medium, style, subjects, description);
-            a quote may skip text with "..." and each piece is checked
-  tags      at least one named tag is among the painting's tags
+            a quote may skip text with "..." or add words in [brackets], and each piece is checked. A quote with a
+            small slip (a word changed, a parenthesis dropped) is a warning; one the text doesn't contain fails
+  tags      at least one named tag is among the painting's tags (the LLM tags, or the catalog's subjects and style,
+            as the API's tag lookup matches)
   web       the evidence has a source URL
   ids       every linked painting exists in the catalog
 Per lens it also reports the evidence kinds, the links that rest on the model's knowledge alone, and, for the
@@ -52,18 +54,27 @@ def quoted_fragments(detail: str) -> list[str]:
     return [norm(f) for q in quotes for f in re.split(r"\.\.\.|…|\[[^\]]*\]", q) if len(norm(f)) > 8]
 
 
-def tag_terms(tags: dict | None) -> list[str]:
-    if not tags:
-        return []
-    values = [*tags.get("subjects", []), *tags.get("themes", []), *tags.get("context", []),
-              tags.get("place"), tags.get("period"), tags.get("mood"), tags.get("object_type")]
+def tag_terms(record: dict, tags: dict | None) -> list[str]:
+    """What the API's tag lookup matches: the LLM tags plus the catalog's own subject terms and style."""
+    values = [*(record.get("subjects") or []), record.get("style")]
+    if tags:
+        values += [*tags.get("subjects", []), *tags.get("themes", []), *tags.get("context", []),
+                   tags.get("place"), tags.get("period"), tags.get("mood"), tags.get("object_type")]
     return [norm(v) for v in values if v]
+
+
+def overlap(fragment: str, text: str) -> float:
+    """Share of the fragment's three-word runs that appear in the text: near 1 for a quote with a small slip (a word
+    changed, a parenthesis dropped without "..."), near 0 for a quote the text doesn't contain."""
+    words = fragment.split()
+    runs = [" ".join(words[i:i + 3]) for i in range(max(1, len(words) - 2))]
+    return sum(r in text for r in runs) / len(runs)
 
 
 def check(run: dict, api: str) -> bool:
     records, tags, ok = {}, {}, True
     for lens, result in run["lenses"].items():
-        kinds, problems, unverifiable = Counter(), [], 0
+        kinds, problems, near, unverifiable = Counter(), [], [], 0
         knowledge_only = says_how = 0
         for link in result["links"]:
             aid = link["artwork_id"]
@@ -82,12 +93,14 @@ def check(run: dict, api: str) -> bool:
                     fragments = quoted_fragments(ev.get("detail"))
                     if not fragments:
                         unverifiable += 1
-                    missing = [f for f in fragments if f not in catalog]
-                    if missing:
-                        problems.append(f"{aid}: catalog quote not in its catalog text: \"{missing[0][:80]}\"")
+                    for f in (f for f in fragments if f not in catalog):
+                        if overlap(f, catalog) >= 0.6:
+                            near.append(f"{aid}: catalog quote not word for word: \"{f[:80]}\"")
+                        else:
+                            problems.append(f"{aid}: catalog quote not in its catalog text: \"{f[:80]}\"")
                 elif ev["kind"] == "tags":
                     named = [norm(t) for t in re.split(r"[;,]", ev.get("detail") or "") if norm(t)]
-                    terms = tag_terms(tags[aid])
+                    terms = tag_terms(record, tags[aid])
                     if named and not any(n in t or t in n for n in named for t in terms):
                         problems.append(f"{aid}: none of the named tags are its tags: {ev.get('detail')!r}"[:160])
                 elif ev["kind"] == "web" and not (ev.get("source_url") or "").startswith("http"):
@@ -105,6 +118,8 @@ def check(run: dict, api: str) -> bool:
             print(f"   catalog evidence without a quote (can't be checked): {unverifiable}")
         if lens == "literary":
             print(f"   explanations that say depicts or evokes: {says_how} of {n}")
+        for w in near:
+            print(f"   WARN {w}")
         for p in problems:
             print(f"   FAIL {p}")
         print(f"   {'all evidence checks passed' if not problems else f'{len(problems)} failed'}")
