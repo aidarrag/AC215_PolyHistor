@@ -1,0 +1,48 @@
+[1m[32m✔[39;0m[1m Service polyhistor-api in region us-central1[m
+ 
+URL:     https://polyhistor-api-1094849543643.us-central1.run.app
+Ingress: all
+Traffic:
+  100% [1mLATEST (currently polyhistor-api-00002-5bz)[m
+ 
+Scaling:     Auto (Min: 0, Max: 10)
+SSH enabled: false
+ 
+Last updated on 2026-11-08T19:14:10.965436Z by totes.not.a.rus.bot@gmail.com:
+  [1mRevision polyhistor-api-00002-5bz[m
+  Container None
+    Image:           us-central1-docker.pkg.dev/ac-215-project-511620/polyhistor/api:data-v1-fbce95c
+    Port:            8000
+    Memory:          4Gi
+    CPU:             2
+    Env vars:
+      CHROMA_MODE    embedded
+      CLIP_MODEL     ViT-B-32/laion2b_s34b_b79k
+      DATA_DIR       /bucket/releases/data-v1
+      DATA_VERSION   data-v1
+      GIT_COMMIT     fbce95c
+      LOG_FORMAT     json
+      TAGS_VERSION   tags-v2c
+      TEXT_EMBEDDING_MODEL BAAI/bge-base-en-v1.5
+    Volume Mounts:
+      /bucket
+        name:        data
+        type:        cloud-storage
+        bucket:      polyhistor-215-project-data
+    Startup Probe:
+      TCP every 240s
+      Port:          8000
+      Initial delay: 0s
+      Timeout:       240s
+      Failure threshold: 1
+      Type:          Default
+  Service account:   polyhistor-api@ac-215-project-511620.iam.gserviceaccount.com
+  Concurrency:       8
+  Scaling:
+    Max instances:   10
+  Timeout:           120s
+  Volumes:
+    data
+      type:          cloud-storage
+      bucket:        polyhistor-215-project-data
+      read-only:     True

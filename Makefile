@@ -65,7 +65,8 @@ deploy-api:
 ## API is http://api:8000, not localhost): API_URL=http://api:8000 make test-api-live, or API_URL=https://...run.app
 test-api-live:
 	@test -n "$(API_URL)" || (echo "Set API_URL, e.g. API_URL=http://api:8000 make test-api-live (compose) or the Cloud Run URL"; exit 1)
-	@docker compose build --quiet api
+	@echo "building the api image if it isn't built yet (the first time takes several minutes)"
+	@docker compose build --progress=plain api 2>&1 | grep -E '^#[0-9]+ (\[|DONE|CACHED|ERROR)' || true
 	@echo; echo "=== api (live: $(API_URL)) ==="
 	@$(TEST_RUN) -e API_URL=$(API_URL) -v ./services/api/tests:/repo/services/api/tests api $(PYTEST) tests/test_live.py
 

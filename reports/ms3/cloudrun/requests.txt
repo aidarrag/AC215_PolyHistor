@@ -1,0 +1,6 @@
+200 0.514113s  crowds on a boulevard at night
+200 0.398111s  a woman reading by a window
+200 0.588823s  ships in a storm
+200 0.600089s  a quiet village in winter
+200 0.557870s  dancers rehearsing
+200 0.555697s  a still life with fruit

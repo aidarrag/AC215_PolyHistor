@@ -46,7 +46,7 @@ gcloud run deploy "$API_SERVICE" --image "$IMAGE" --region "$GCP_REGION" --proje
   --service-account "$RUNTIME_SA" \
   --add-volume "name=data,type=cloud-storage,bucket=$GCS_BUCKET,readonly=true" \
   --add-volume-mount "volume=data,mount-path=/bucket" \
-  --set-env-vars "DATA_DIR=/bucket/releases/$DATA_VERSION,DATA_VERSION=$DATA_VERSION,TAGS_VERSION=$TAGS_VERSION,CHROMA_MODE=embedded,LOG_FORMAT=json,GIT_COMMIT=$GIT_COMMIT" \
+  --set-env-vars "DATA_DIR=/bucket/releases/$DATA_VERSION,DATA_VERSION=$DATA_VERSION,TAGS_VERSION=$TAGS_VERSION,CHROMA_MODE=embedded,LOG_FORMAT=json,GIT_COMMIT=$GIT_COMMIT,CLIP_MODEL=${CLIP_MODEL:-ViT-B-32/laion2b_s34b_b79k},TEXT_EMBEDDING_MODEL=${TEXT_EMBEDDING_MODEL:-BAAI/bge-base-en-v1.5}" \
   --port 8000 --memory 4Gi --cpu 2 --cpu-boost --timeout 120 --concurrency 8 --allow-unauthenticated \
   ${MIN_INSTANCES:+--min-instances "$MIN_INSTANCES"} --quiet
 
