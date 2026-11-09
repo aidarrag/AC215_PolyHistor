@@ -159,12 +159,24 @@ async def curate(brief: str, size: int, lenses: dict[str, LensResult], graph: Co
     raise RuntimeError(f"curator broke the rules twice: {'; '.join(errors)[:300]}")
 
 
+def unique_pairs(pairs: list[Pair]) -> list[Pair]:
+    """One pair per two paintings and type, in either order: the first proposal wins (the lenses come first, so a
+    curator pair repeating a lens's is dropped). The same two paintings with a different type is another relation."""
+    seen, out = set(), []
+    for p in pairs:
+        key = (frozenset((p.a, p.b)), p.type)
+        if key not in seen:
+            seen.add(key)
+            out.append(p)
+    return out
+
+
 def pairs_shown(curation: Curation, lenses: dict[str, LensResult]) -> list[Pair]:
-    """The lenses' pairs and the curator's, among the exhibit and the bench."""
+    """The lenses' pairs and the curator's, among the exhibit and the bench, without repeats."""
     shown = {p.artwork_id for p in curation.picks} | {a for b in curation.bench for a in b.artwork_ids}
     lens_pairs = [p for r in lenses.values() for p in r.pairs if p.a in shown and p.b in shown]
-    return lens_pairs + [Pair(**{**p.model_dump(), "evidence": p.evidence or [Evidence(kind="knowledge", detail=p.explanation)]},
-                              proposed_by="curator") for p in curation.pairs]
+    return unique_pairs(lens_pairs + [Pair(**{**p.model_dump(), "evidence": p.evidence or [Evidence(kind="knowledge", detail=p.explanation)]},
+                                           proposed_by="curator") for p in curation.pairs])
 
 
 def normalized(weights: dict[str, float], lenses: list[str]) -> dict[str, float]:

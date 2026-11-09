@@ -128,7 +128,7 @@ async def build_exhibit(req: ExhibitRequest, connect=McpTools.connect, client=No
     else:
         exhibit = selection.choose(graph, paintings, req.exhibit_size)
         result = ExhibitResponse(**response, curated_by="rule", exhibit=exhibit,
-                                 pairs=[p for r in lenses.values() for p in r.pairs])
+                                 pairs=curator.unique_pairs([p for r in lenses.values() for p in r.pairs]))
 
     log("agent", "EXHIBIT", f"\"{req.brief}\" -> {len(graph.themes)} themes · {len(graph.artwork_ids)} candidates · "
         f"{len(graph.links)} links ({sum(l.added_by == 'orchestrator' for l in graph.links)} cross-linked) · "

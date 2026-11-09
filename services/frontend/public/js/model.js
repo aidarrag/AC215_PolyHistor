@@ -121,7 +121,10 @@ export function buildModel(resp, allLenses = [], cssVars = {}) {
   const sections = (resp.sections || []).map((s) => ({ id: s.section_id, title: s.title, idea: s.idea, rating: s.rating,
     themeIds: s.theme_ids, slots: s.slots, why: s.why }));
   const pickOf = new Map((resp.picks || []).map((p) => [p.artwork_id, p]));
+  // One pair per two paintings and type, in either order (older responses could repeat a lens's pair as the curator's)
+  const seenPair = new Set();
   const pairs = (resp.pairs || []).filter((p) => paintings.has(p.a) && paintings.has(p.b))
+    .filter((p) => { const k = [p.a, p.b].sort().join("|") + "|" + p.type; return !seenPair.has(k) && seenPair.add(k); })
     .map((p) => ({ ...p, lens: p.type.split(":")[0], label: p.type.split(":")[1] || p.type }));
 
   return { brief: resp.brief, exhibit: [...(resp.exhibit || [])], lenses, LENS: Object.fromEntries(lenses.map((l) => [l.id, l])),

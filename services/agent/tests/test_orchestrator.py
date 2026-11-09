@@ -195,3 +195,11 @@ def test_a_curator_pair_without_evidence_is_kept_as_its_own_knowledge():
     assert curator.check(c, dossier(), PAINTINGS) == []
     pair = [p for p in curator.pairs_shown(c, LENSES) if p.proposed_by == "curator"][0]
     assert pair.evidence[0].kind == "knowledge" and pair.evidence[0].detail == "both wet"
+
+
+def test_a_pair_is_shown_once_whoever_proposed_it_and_in_whatever_order():
+    repeat = curation(pairs=[{"a": "p2", "b": "p1", "type": "historical:counterpoint", "explanation": "again"},      # the lens's, reversed
+                             {"a": "p1", "b": "p2", "type": "artist:circle", "explanation": "another relation"}])
+    c = curator.Curation(**{**repeat, "bench": [{"section_id": "s1", "artwork_ids": ["p2"]}]})
+    shown = [(p.type, p.proposed_by) for p in curator.pairs_shown(c, LENSES)]
+    assert shown == [("historical:counterpoint", "historical"), ("artist:circle", "curator")]
