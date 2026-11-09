@@ -157,7 +157,8 @@ function load(resp) {
   graph.clear(); missing.clear();
   $("#brief").value = resp.brief;
   $("#graphEmpty").hidden = true;
-  $("#exhibitSub").textContent = "The paintings in the checklist, in the orchestrator's order. Select one to see why it belongs; the concept graph on the right holds the whole candidate pool.";
+  $("#exhibitSub").textContent = S.M.argument
+    || "The paintings in the checklist, in the orchestrator's order. Select one to see why it belongs; the concept graph on the right holds the whole candidate pool.";
   setStep(2); logIt("Exhibit generated"); renderAll(true);
 }
 
@@ -191,12 +192,31 @@ function renderGrid() {
   const g = $("#grid"); g.replaceChildren();
   $("#exhibitCount").textContent = S.M ? `${S.exhibit.length} paintings` : "";
   if (!S.M) return;
-  S.exhibit.forEach((id, i) => {
-    const p = P(id);
+  const cards = S.exhibit.map((id, i) => [id, i]);
+  const groups = S.M.sections.length
+    ? [...S.M.sections.map((s) => ({ s, items: cards.filter(([id]) => S.M.pickOf.get(id)?.section_id === s.id) })),
+       { s: null, items: cards.filter(([id]) => !S.M.sections.some((s) => S.M.pickOf.get(id)?.section_id === s.id)) }]
+    : [{ s: null, items: cards }];
+  groups.forEach(({ s, items }) => {
+    if (S.M.sections.length && (s || items.length)) {
+      const h = el("div", "section-head");
+      h.innerHTML = s ? `<h3>${esc(s.title)}<span class="rating">${esc(s.rating)} · ${items.length} of ${s.slots}</span></h3><div class="idea">${esc(s.idea)}</div>`
+        : `<h3>Added by you</h3>`;
+      g.appendChild(h);
+    }
+    items.forEach(([id, i]) => renderCard(g, id, i));
+  });
+  const n = S.M.paintings.size - S.exhibit.length;
+  const add = el("div", "card add-card");
+  add.innerHTML = `<b>${n} more in the candidate pool</b><span>Dashed nodes in the graph. Lock a theme to see how they connect, then add or swap.</span>`;
+  g.appendChild(add);
+}
+function renderCard(g, id, i) {
+    const p = P(id), role = S.M.pickOf.get(id)?.role;
     const card = el("div", "card" + (S.selected === id ? " selected" : "") + (S.hover === id ? " hot" : ""));
     card.dataset.id = id;
     card.innerHTML = `<span class="num">${i + 1}</span>${thumbHTML(id)}
-      <div class="t">${esc(p.title)}</div><div class="a">${esc(p.artist || "Unknown artist")}</div>
+      ${role ? `<div class="role">${esc(role)}</div>` : ""}<div class="t">${esc(p.title)}</div><div class="a">${esc(p.artist || "Unknown artist")}</div>
       <div class="m"><span>${esc(p.date || "")}</span><span title="orchestrator score">${fmt(p.score)}</span></div>
       <div class="lenses">${lensesOf(S.M, id).map((l) => `<span class="dot" style="--lc:${l.color}" title="found by the ${esc(l.label.toLowerCase())} lens"></span>`).join("")}</div>
       <div class="actions"><button class="btn small" data-act="connections">Connections</button><button class="btn small" data-act="replace">Replace</button></div>`;
@@ -204,11 +224,6 @@ function renderGrid() {
     card.addEventListener("mouseenter", () => { S.hover = id; graph.style(gstate()); });
     card.addEventListener("mouseleave", () => { S.hover = null; graph.style(gstate()); });
     g.appendChild(card);
-  });
-  const n = S.M.paintings.size - S.exhibit.length;
-  const add = el("div", "card add-card");
-  add.innerHTML = `<b>${n} more in the candidate pool</b><span>Dashed nodes in the graph. Lock a theme to see how they connect, then add or swap.</span>`;
-  g.appendChild(add);
 }
 function markCard(id, on) { document.querySelectorAll(".card[data-id]").forEach((c) => c.classList.toggle("hot", on && c.dataset.id === id)); }
 
@@ -266,6 +281,20 @@ function renderDetail() {
     <div class="m">${rec ? `${esc([rec.medium, rec.place_of_origin, rec.style].filter(Boolean).join(" · "))}<br>` : ""}Score ${fmt(p.score)} · found by ${lensesOf(S.M, id).map((l) => esc(l.label.toLowerCase())).join(", ")} · ${edges.length} relationship${edges.length === 1 ? "" : "s"}${rec?.source_url ? `<br><a href="${esc(rec.source_url)}" target="_blank" rel="noopener">View the catalog record</a>` : ""}</div>
     <div style="margin-top:8px"><span class="status-chip ${inEx ? "in" : ""}">${inEx ? `In exhibit as #${S.exhibit.indexOf(id) + 1}` : "Candidate"}</span></div></div>`;
   pane.appendChild(head);
+  const pick = S.M.pickOf.get(id), section = pick && S.M.sections.find((s) => s.id === pick.section_id);
+  if (pick) pane.appendChild(el("div", "exhibit-sub", `<b>${esc(pick.role)}</b> in <b>${esc(section?.title || pick.section_id)}</b>: ${esc(pick.reason)}`));
+  const myPairs = S.M.pairs.filter((x) => x.a === id || x.b === id);
+  if (myPairs.length) {
+    const g = el("div", "conn-group"); g.innerHTML = `<h5>Pairs <span style="color:var(--muted);font-weight:400">· ${myPairs.length}</span></h5>`;
+    myPairs.forEach((x) => {
+      const other = x.a === id ? x.b : x.a, q = P(other), lc = S.M.LENS[x.lens]?.color || "#888"; const row = el("div", "conn"); row.style.setProperty("--tc", lc);
+      row.innerHTML = `<div><span class="who"><button data-go="${esc(other)}">${esc(shortName(q.artist))}, ${esc(q.title)}</button></span> <span class="tp">${esc(x.type)} · by ${esc(x.proposed_by)} · ${inExhibit(other) ? "in exhibit" : "candidate"}</span></div>
+        <div class="ev">${esc(x.explanation)}</div>`;
+      row.querySelector("[data-go]").addEventListener("click", () => selectNode(other, true));
+      g.appendChild(row);
+    });
+    pane.appendChild(g);
+  }
   if (rec === undefined) { fetchRecord(id).then(() => { if (S.selected === id) renderDetail(); }); }
   if (rec?.description) {
     const d = el("div", "desc", esc(rec.description)); pane.appendChild(d);
@@ -294,11 +323,15 @@ function renderDetail() {
       const shared = S.M.edges.filter((e) => (e.a === q.id && e.b === id) || (e.b === q.id && e.a === id));
       const toOthers = S.M.edges.filter((e) => (e.a === q.id && inExhibit(e.b) && e.b !== id) || (e.b === q.id && inExhibit(e.a) && e.a !== id));
       const w = (e) => e.weight * (S.weights[e.lens] ?? 0.25) * 4 * ((S.locked.size && S.locked.has(e.theme)) ? 1.6 : 1);
-      const fit = q.score * 0.3 + shared.reduce((s, e) => s + w(e), 0) * 1.5 + toOthers.reduce((s, e) => s + w(e), 0) * 0.4;
+      // The curator's bench for the outgoing painting's section counts first; pairs with the rest of the exhibit next
+      const sec = S.M.pickOf.get(id)?.section_id, bench = sec ? S.M.bench[sec] || [] : [];
+      const pairsIn = S.M.pairs.filter((x) => (x.a === q.id && inExhibit(x.b) && x.b !== id) || (x.b === q.id && inExhibit(x.a) && x.a !== id)).length;
+      const fit = q.score * 0.3 + shared.reduce((s, e) => s + w(e), 0) * 1.5 + toOthers.reduce((s, e) => s + w(e), 0) * 0.4
+        + (bench.includes(q.id) ? 1.5 : 0) + 0.5 * pairsIn;
       return { q, fit, shared, toOthers };
     }).sort((x, y) => y.fit - x.fit).slice(0, 5);
     const box = el("div", "conn-group");
-    box.appendChild(el("h5", null, "Replacements, ranked by shared themes, locked themes and your lens weights"));
+    box.appendChild(el("h5", null, "Replacements, ranked by the section's bench, shared themes, pairs, locked themes and your lens weights"));
     const list = el("div", "swap-list");
     cands.forEach(({ q, fit, shared, toOthers }) => {
       const row = el("div", "swap");

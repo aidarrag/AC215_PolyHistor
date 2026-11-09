@@ -5,7 +5,8 @@
 
 Reads each painting's catalog record and tags from the running API (`make api` or `make exhibit` leaves it up), so it
 checks what the agent claims against what the data actually says:
-  catalog   every quoted phrase is in the painting's catalog text (title, artist, medium, style, subjects, description);
+  catalog   (and generated: a model-written description, which must be cited as such) every quoted phrase is in the
+            painting's catalog text (title, artist, medium, style, subjects, description);
             a quote may skip text with "..." or add words in [brackets], and each piece is checked. A quote with a
             small slip (a word changed, a parenthesis dropped) is a warning; one the text doesn't contain fails
   tags      at least one named tag is among the painting's tags (the LLM tags, or the catalog's subjects and style,
@@ -89,7 +90,10 @@ def check(run: dict, api: str) -> bool:
                            + " " + " ".join(record.get("subjects") or []))
             for ev in link["evidence"]:
                 kinds[ev["kind"]] += 1
-                if ev["kind"] == "catalog":
+                if ev["kind"] in ("catalog", "generated"):   # both quote the painting's description
+                    if (record.get("description_source") or "catalog") != ev["kind"]:
+                        problems.append(f"{aid}: {ev['kind']} evidence, but its description is "
+                                        f"{record.get('description_source') or 'missing'}")
                     fragments = quoted_fragments(ev.get("detail"))
                     if not fragments:
                         unverifiable += 1

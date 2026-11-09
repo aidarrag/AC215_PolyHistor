@@ -6,6 +6,7 @@ Endpoints
   GET  /artworks/{id}           one full Artwork record
   GET  /artworks/{id}/tags      its LLM tags (404 if it has none)
   GET  /artworks/{id}/similar   paintings that look like it (CLIP) -> list[SearchResult]
+  POST /artworks/neighbours     {artwork_ids, k}: for each, the k most alike among them (CLIP) (the agents' orchestrator)
   POST /search                  SearchRequest -> list[SearchResult]
   GET  /images/<id>.jpg         the painting images from the dataset (an Artwork's image_local_path, under /)
 
@@ -31,6 +32,7 @@ from polyhistor_schema import (Artwork, ArtworkWithTags, Candidate, PaintingTags
                                SearchResult, Versions, paths)
 from polyhistor_schema.logging import duration, log, versions
 from polyhistor_search import search_combined, search_images, search_text
+from polyhistor_search.images import neighbours as image_neighbours
 from polyhistor_search.images import warm_up as warm_up_images
 from polyhistor_search.text import warm_up as warm_up_text
 
@@ -142,6 +144,19 @@ def get_tags(artwork_id: str) -> PaintingTags:
     if artwork_id not in TAGS:
         raise HTTPException(status_code=404, detail=f"{artwork_id} has no tags in {paths.show(paths.tags_dir())}")
     return TAGS[artwork_id]
+
+
+@app.post("/artworks/neighbours")
+def artwork_neighbours(body: dict = Body(examples=[{"artwork_ids": ["aic:20684", "aic:81551", "aic:16571"], "k": 2}])
+                       ) -> dict[str, list[tuple[str, float]]]:
+    """For each painting, the k others in the list whose images look most alike: {id: [[other_id, cosine], ...]}."""
+    ids, k = body.get("artwork_ids") or [], int(body.get("k", 3))
+    if not isinstance(ids, list) or not 1 <= k <= 20 or len(ids) > 200:
+        raise HTTPException(status_code=422, detail="artwork_ids: a list of up to 200 ids; k: 1 to 20")
+    try:
+        return image_neighbours(ids, k)
+    except RuntimeError as err:   # no image index built for DATA_VERSION
+        raise HTTPException(status_code=503, detail=str(err))
 
 
 @app.get("/artworks/{artwork_id}/similar", response_model=list[SearchResult])

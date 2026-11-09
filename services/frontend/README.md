@@ -23,7 +23,11 @@ request, one module per component, one state object. Every string from the API o
 1. **Generate.** The brief, the lenses to run (from `GET /agent/lenses`; a lens marked *fake* answers from the
    fixture, see `AGENT_FAKE` below), the exhibit size, optional years and *Trace* go to `POST /agent/exhibits`.
    The response is kept in `localStorage`, so a reload shows the last exhibit instead of running the agents again.
-2. **Review.** The exhibit grid shows the orchestrator's order with each painting's score and the lenses that found
+2. **Review.** When the orchestrator's curator chose the exhibit (`curated_by: "curator"`), the grid is grouped by its
+   **sections** (title, rating, idea) with each painting's **role** (anchor, support, bridge), the opening text is its
+   **argument**, the Selected painting tab shows why the curator chose it and its **pairs**, and the graph draws
+   **pairs** as solid lines in the proposing lens's color (hover for the type and why). Otherwise (the rule's choice)
+   the grid is a flat list as before. The exhibit grid shows the orchestrator's order with each painting's score and the lenses that found
    it. The concept graph puts every theme on the rim (one colored band per lens) and every candidate inside:
    solid edges where two paintings share a theme on grounded evidence, dashed where the evidence is the image or
    the model's knowledge; solid rings are the exhibit, dashed rings the rest of the pool. Hover a theme dot to see
@@ -32,9 +36,9 @@ request, one module per component, one state object. Every string from the API o
    The **Selected painting** tab shows the catalog record (fetched on demand), the painting's themes with their
    strength, and every lens's explanation with the kind of evidence behind it (catalog record, LLM tags, web
    source, seen in the image, art-historical knowledge).
-3. **Refine.** Remove a painting, add one from the pool, or *Find a replacement*: candidates ranked by shared
-   themes, locked themes and the session's lens weights. The **Session** tab holds the lens weights (the
-   orchestrator's when it sends them, equal otherwise; draggable), a preference pair, and the log. Nothing is saved
+3. **Refine.** Remove a painting, add one from the pool, or *Find a replacement*: candidates ranked by the curator's
+   bench for that section, shared themes, pairs with the rest of the exhibit, locked themes and the session's lens weights. The **Session** tab holds the lens weights (the
+   orchestrator's curator sends them, equal otherwise; draggable), a preference pair, and the log. Nothing is saved
    yet: saved exhibits and preference pairs need user accounts (Milestone 4). *Export JSON* downloads the response
    plus the session's edits.
 
@@ -50,3 +54,5 @@ The page loads without the API or the agents and says so in the sidebar; `/agent
 
 No tests: one static page with no build step. `js/model.js` is pure and is the first thing to test when the React
 version arrives.
+
+**Changes for the curator (Moksha, Nov 2026):** `js/model.js` reads `sections`, `picks`, `bench`, `pairs`, `argument`, `curated_by` and the new evidence kind `generated` (counted as grounded, as in models.py); `js/app.js` groups the grid by section, shows roles, the pick's reason and pairs in the Selected painting tab, and adds the bench and pairs to the replacement ranking; `js/graph.js` draws pairs as their own solid edges (`path.pair`, styles in `css/app.css`). A response without these fields renders exactly as before.

@@ -137,15 +137,16 @@ class ArtworkWithTags(Artwork):
 # Lens sub-agents each return a LensResult; the orchestrator merges them into a ConceptGraph and an exhibit.
 # Lenses are named by their prompt files (services/agent/src/prompts/<lens>.md), so a new lens is a new file.
 
-EvidenceKind = Literal["catalog", "tags", "web", "image", "knowledge"]
+EvidenceKind = Literal["catalog", "generated", "tags", "web", "image", "knowledge"]
 
 
 class Evidence(BaseModel):
     """Why a painting belongs to a theme, and where that comes from."""
 
-    kind: EvidenceKind = Field(description="catalog: the catalog description · tags: the painting's LLM tags · "
-                                           "web: a web source · image: what the agent saw in the image · "
-                                           "knowledge: the model's own art-historical knowledge")
+    kind: EvidenceKind = Field(description="catalog: a curator-written catalog description (AIC) · generated: a "
+                                           "model-written description (WikiArt, description_source=\"generated\") · "
+                                           "tags: the painting's LLM tags · web: a web source · image: what the agent "
+                                           "saw in the image · knowledge: the model's own art-historical knowledge")
     detail: str = Field(description="The quote, the tags, or the observation")
     source_url: str | None = None
 
@@ -168,13 +169,17 @@ class PaintingLink(BaseModel):
     strength: float = Field(ge=0, le=1, description="How strongly the painting expresses the theme")
     explanation: str
     evidence: list[Evidence] = Field(min_length=1)
+    added_by: Literal["lens", "orchestrator"] = Field(
+        default="lens", description="lens: the lens that made the theme · orchestrator: cross-linked afterwards")
 
     @property
     def support(self) -> Literal["grounded", "web", "inferred"]:
-        """grounded: the catalog text or tags say so · web: a web source does · inferred: only the image or the
-        model's knowledge (the dashed lines in the wireframe)."""
+        """grounded: something in our data says so (the catalog text, a generated description, the tags) · web: a web
+        source does · inferred: only the image or the model's knowledge (the dashed lines in the wireframe).
+        Generated descriptions count as grounded like the tags (both are in the data and checkable); the orchestrator's
+        criteria still rank them below a curator's text (src/selection.py EVIDENCE_RANK)."""
         kinds = {e.kind for e in self.evidence}
-        return "grounded" if kinds & {"catalog", "tags"} else "web" if "web" in kinds else "inferred"
+        return "grounded" if kinds & {"catalog", "generated", "tags"} else "web" if "web" in kinds else "inferred"
 
 
 class ToolCall(BaseModel):
@@ -196,7 +201,20 @@ class LensResult(BaseModel):
                                                    "chose these themes, and what the collection lacked")
     themes: list[Theme]
     links: list[PaintingLink]
+    pairs: list["Pair"] = Field(default_factory=list, description="Its strongest painting-to-painting relations")
     tool_calls: list[ToolCall] = Field(default_factory=list)
+
+
+class Pair(BaseModel):
+    """Two paintings that say something together: an edge between paintings, typed by a lens's vocabulary
+    ("artist:influence", "historical:counterpoint", "visual:echo", ...; each lens's prompt file lists its types)."""
+
+    a: str = Field(description="artwork_id")
+    b: str = Field(description="artwork_id")
+    type: str = Field(description='"<lens>:<relation>", a type from that lens\'s list')
+    explanation: str = Field(description="One sentence: what the two say together")
+    evidence: list[Evidence] = Field(min_length=1)
+    proposed_by: str = Field(default="", description="The lens that proposed it, or \"curator\"")
 
 
 class ExhibitRequest(BaseModel):
@@ -234,6 +252,38 @@ class TraceTurn(BaseModel):
     calls: list[dict] = Field(default_factory=list, description="name, arguments, is_error, result (shortened)")
 
 
+class PaintingCriteria(BaseModel):
+    """Facts about a candidate, computed by code before the curator chooses (and shown so its choice can be checked)."""
+
+    fit: float = Field(description="Its strongest link's strength")
+    evidence: str = Field(description="Its best evidence kind: catalog > web > generated > tags > image > knowledge")
+    agreement: int = Field(description="How many lenses link to it (after cross-linking)")
+    neighbours: list[str] = Field(default_factory=list, description="Its most image-similar paintings in the pool")
+
+
+class Section(BaseModel):
+    """One idea of the exhibit: themes from several lenses, rated by how central it is to the brief."""
+
+    section_id: str = Field(description='"s1", "s2", ...')
+    title: str
+    idea: str = Field(description="Two or three sentences: the idea, as a wall text")
+    rating: Literal["core", "supporting"]
+    theme_ids: list[str]
+    slots: int = Field(description="How many exhibit paintings it gets")
+    why: str = Field(description="Why this rating and this many slots")
+
+
+class Pick(BaseModel):
+    """A painting in the exhibit: its section, its role there, and why the curator chose it."""
+
+    artwork_id: str
+    section_id: str
+    role: Literal["anchor", "support", "bridge"] = Field(description="anchor: best states the section's idea (one "
+                                                                     "per section) · support · bridge: also ties to "
+                                                                     "another section")
+    reason: str
+
+
 class ExhibitResponse(BaseModel):
     """What POST /exhibits returns."""
 
@@ -248,4 +298,17 @@ class ExhibitResponse(BaseModel):
                                       "the brain node exists")
     scores: dict[str, float] = Field(default_factory=dict, description="The orchestrator's fused score per painting in "
                                      "the pool (what ordered the exhibit), so the page can rank and explain")
+    # The curator's structure (services/agent/src/curator.py). curated_by "rule" means the curator call was skipped or
+    # failed and the exhibit is the rule's choice (src/selection.py): then sections and picks are empty
+    curated_by: Literal["curator", "rule"] = "rule"
+    argument: str = Field(default="", description="How the brief was read and organised: the exhibit's opening text")
+    sections: list[Section] = Field(default_factory=list)
+    picks: list[Pick] = Field(default_factory=list, description="One per exhibit painting, in exhibit order")
+    bench: dict[str, list[str]] = Field(default_factory=dict, description="Per section_id: alternates, best first")
+    pairs: list[Pair] = Field(default_factory=list, description="Painting-to-painting edges among the exhibit and bench "
+                                                              "(the lenses' and the curator's)")
+    criteria: dict[str, PaintingCriteria] = Field(default_factory=dict, description="Per painting in the pool")
     traces: dict[str, list[TraceTurn]] | None = Field(default=None, description="Only with debug: each lens, turn by turn")
+
+
+LensResult.model_rebuild()   # LensResult names Pair, defined after it

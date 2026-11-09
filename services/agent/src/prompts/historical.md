@@ -15,3 +15,6 @@ forces the brief touches, e.g. for "the modern city": "Haussmann's rebuilding of
 - Explanations should connect the specific painting to the specific history ("painted on one of the new boulevards
   cut through the old city"). Historical facts are `knowledge` evidence unless the catalog says them or a Wikipedia
   article confirms them (`web`).
+
+**Pair types** (for `pairs`, see the shared instructions; a first list by Moksha, the lens owner refines it):
+`historical:same-event-or-place` (both record the same event, place or institution) · `historical:counterpoint` (two sides of the same history: leisure and labour, rich and poor, before and after)

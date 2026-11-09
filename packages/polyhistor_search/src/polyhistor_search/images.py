@@ -133,3 +133,21 @@ def search_images(
     log("search_images", "FAISS", f"{len(results)} nearest images among {searched} ({duration(time.time() - started)})\n"
         "best: " + " · ".join(f"{idx['titles'].get(c.artwork_id, c.artwork_id)} {c.score:.2f}" for c in results[:3]))
     return results
+
+
+def neighbours(artwork_ids: list[str], k: int = 3) -> dict[str, list[tuple[str, float]]]:
+    """For each painting, the k others among `artwork_ids` whose images are most alike (cosine of the CLIP image
+    vectors), best first. Paintings without an image vector are left out. Used by the agents' orchestrator to check
+    "these two look alike" claims (visual echoes) against the images."""
+    idx = _index()
+    ids = [a for a in dict.fromkeys(artwork_ids) if a in idx["row_of"]]
+    if len(ids) < 2:
+        return {}
+    vectors = idx["vectors"][[idx["row_of"][a] for a in ids]].astype("float32")
+    sims = vectors @ vectors.T                     # normalized vectors: dot product = cosine
+    np.fill_diagonal(sims, -np.inf)
+    out = {}
+    for i, a in enumerate(ids):
+        best = np.argsort(-sims[i])[:k]
+        out[a] = [(ids[j], round(float(sims[i, j]), 4)) for j in best]
+    return out

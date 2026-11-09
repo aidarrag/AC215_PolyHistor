@@ -61,7 +61,7 @@ brief ─► lens sub-agents, in parallel (visual · artist · historical · lit
 ```
 
 - **Sub-agents** take the brief, come up with themes in their lens (e.g. "Haussmann's boulevards", "Gaslight"), and search for each theme several times. Their tools: the existing text and image search, each painting's catalog description and LLM tags (themes, subjects, context, period, place), and a web-search tool for more context on a painting (Kyle). Every sub-agent returns the same format, so the orchestrator treats them alike and new lenses can be added.
-- **The orchestrator** takes their explanations and candidate pools, builds the graph and chooses the exhibit. How it does that is still open ([decisions](docs/decisions.md#open)).
+- **The orchestrator** joins their work into one graph (cross-linking paintings to other lenses' themes), then one curator call organises the exhibit into 3-5 sections (ideas that combine the lenses), picks the paintings for each with a role and a reason, and adds pairs: paintings that say something together. The page shows it by section and lets the curator swap any painting. Details: [services/agent](services/agent/README.md#the-orchestrator).
 - **Built so far** (the skeleton): four lenses (visual, artist and artist relations, historical context, subjects and literary references), each a prompt file; the tools in an MCP server; the shared format in `polyhistor_schema`; a placeholder orchestrator. Try it with `make exhibit BRIEF="..."` (needs `ANTHROPIC_API_KEY`). Details: [services/agent](services/agent/README.md).
 
 ### Where your code goes
@@ -75,7 +75,8 @@ The skeleton runs end to end; each piece below is a working first draft or place
 | Historical context lens | Kyle | [services/agent/src/prompts/historical.md](services/agent/src/prompts/historical.md) | A first-draft prompt |
 | Subjects and literary references lens | Benedict | [services/agent/src/prompts/literary.md](services/agent/src/prompts/literary.md) | A first-draft prompt |
 | Rules shared by every lens (evidence kinds, output) | Moksha; changes agreed with the lens owners | [services/agent/src/prompts/common.md](services/agent/src/prompts/common.md) | Done |
-| Orchestrator: extra links, picking the exhibit, second rounds | TBD ([open decision](docs/decisions.md#open)) | [services/agent/src/orchestrator.py](services/agent/src/orchestrator.py): `merge` and `choose_exhibit` | A placeholder score |
+| Orchestrator: cross-linking, the curator (sections, picks, pairs), the fallback rule | Moksha | [orchestrator.py](services/agent/src/orchestrator.py), [curator.py](services/agent/src/curator.py), [crosslink.py](services/agent/src/crosslink.py), [selection.py](services/agent/src/selection.py) | Done (v1); evaluation next |
+| Pair types of each lens | each lens owner | the "**Pair types**" paragraph at the end of the lens's prompt file | A first list by Moksha |
 | Web search for the agents | Kyle | `search_wikipedia` in [services/mcp/src/server.py](services/mcp/src/server.py) | Done: Wikipedia; Anthropic's own (`AGENT_WEB_SEARCH=1`) if it falls short |
 | Any other tool the agents need | whoever needs it | one `@mcp.tool` per tool in [services/mcp/src/server.py](services/mcp/src/server.py); its API endpoint in [services/api/src/main.py](services/api/src/main.py) | Search, lookups, a painting in full, similar |
 | Generated descriptions for WikiArt | Kyle | [services/describe](services/describe/README.md): Gemma 4, locally, 10% of each style | Done: `desc-v1`, 10,660 paintings across 137 styles |

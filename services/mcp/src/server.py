@@ -11,12 +11,16 @@ Tools
   similar_paintings  paintings that look like a given one (CLIP image vectors)
   search_wikipedia   background research on Wikipedia: artists, movements, events, places (Kyle; the one tool that
                      doesn't call our API)
+  get_records        several paintings' records and tags at once, no images  } for the orchestrator only; the
+  image_neighbours   which of a set of paintings look most alike (CLIP)      } lenses don't see them
+                                                                               (services/agent/src/lens.py)
 
 Results are compact JSON: the agent reads every token, so only what helps it decide is included.
 
 Run:  docker compose up mcp     (streamable HTTP on port 8000 inside the network; MCP endpoint /mcp)
 """
 
+import asyncio
 import io
 import json
 import logging
@@ -82,8 +86,12 @@ def _raise_for_status(response: httpx.Response) -> None:
 
 
 def _id(artwork_id: str) -> str:
-    """Agents sometimes drop the source prefix ("20684" for "aic:20684"); accept that rather than fail the call."""
-    return artwork_id if ":" in artwork_id else f"aic:{artwork_id}"
+    """Ids carry their collection ("aic:20684", "wikiart:12345"), and the numbers of the two collections overlap, so a
+    bare number can't be resolved safely: the agent gets an error that tells it how to fix the call."""
+    if ":" not in artwork_id:
+        raise ValueError(f'"{artwork_id}" has no collection prefix: use the artwork_id exactly as a tool returned it, '
+                         'e.g. "aic:20684" or "wikiart:12345"')
+    return artwork_id
 
 
 def _hit(result: dict) -> dict:
@@ -146,8 +154,9 @@ async def find_paintings(artist: str | None = None, title: str | None = None, st
 @mcp.tool(structured_output=False)
 async def get_painting(artwork_id: str) -> list:
     """Read one painting in full before deciding whether it belongs: its catalog record (title, artist, date,
-    medium, place, style, the full catalog description), its tags, and the image itself, so you can see what it
-    actually shows. Always look at the image."""
+    medium, place, style, the full description), its tags, and the image itself, so you can see what it actually
+    shows. Always look at the image. description_source says who wrote the description: "catalog" (a museum curator)
+    or "generated" (a model, from the image and metadata: cite it as `generated` evidence, not `catalog`)."""
     artwork_id = _id(artwork_id)
     a = await _get(f"/artworks/{artwork_id}")
     try:
@@ -155,7 +164,8 @@ async def get_painting(artwork_id: str) -> list:
     except ValueError:  # no tags for this painting
         tags = None
     record = {k: a.get(k) for k in ("artwork_id", "title", "artist", "date_display", "medium", "place_of_origin",
-                                    "style", "subjects", "description", "source_url", "rights_status")}
+                                    "style", "subjects", "description", "description_source", "source_url",
+                                    "rights_status")}
     record["tags"] = _tags(tags)
     content: list = [json.dumps(record, ensure_ascii=False)]
     if a.get("image_local_path"):
@@ -178,6 +188,44 @@ async def similar_paintings(artwork_id: str, top_k: int = 10) -> str:
     hits = [_hit(r) for r in response.json()]
     log("mcp", "TOOL", f"similar_paintings {artwork_id} -> {len(hits)} paintings")
     return json.dumps(hits, ensure_ascii=False)
+
+
+# ---------------------------------------------------------------------------- orchestrator-only tools
+@mcp.tool(structured_output=False)
+async def get_records(artwork_ids: list[str]) -> str:
+    """Several paintings' catalog records and tags at once, without images: title, artist, date, style, medium,
+    place, the description (cut to 800 characters) and who wrote it, and tags. For checking many paintings against
+    themes."""
+    ids = [a for a in artwork_ids if ":" in a][:100]
+
+    async def one(artwork_id: str) -> dict | None:
+        try:
+            a = await _get(f"/artworks/{artwork_id}")
+        except ValueError:
+            return None
+        try:
+            tags = await _get(f"/artworks/{artwork_id}/tags")
+        except ValueError:
+            tags = None
+        return {"artwork_id": a["artwork_id"], "title": a["title"], "artist": a.get("artist"),
+                "date": a.get("date_display"), "style": a.get("style"), "medium": a.get("medium"),
+                "place": a.get("place_of_origin"), "description": (a.get("description") or "")[:800] or None,
+                "description_source": a.get("description_source"), "tags": _tags(tags)}
+
+    records = [r for r in await asyncio.gather(*(one(a) for a in ids)) if r]
+    log("mcp", "TOOL", f"get_records {len(ids)} paintings -> {len(records)} records")
+    return json.dumps(records, ensure_ascii=False)
+
+
+@mcp.tool(structured_output=False)
+async def image_neighbours(artwork_ids: list[str], k: int = 3) -> str:
+    """For each of these paintings, the k others *among them* whose images look most alike (CLIP cosine similarity):
+    {"aic:1": [["aic:2", 0.91], ...], ...}. Paintings without an image vector are left out."""
+    response = await api().post("/artworks/neighbours", json={"artwork_ids": artwork_ids, "k": k})
+    _raise_for_status(response)
+    neighbours = response.json()
+    log("mcp", "TOOL", f"image_neighbours {len(artwork_ids)} paintings, k={k} -> {len(neighbours)} with neighbours")
+    return json.dumps(neighbours, ensure_ascii=False)
 
 
 _wiki_client: httpx.AsyncClient | None = None

@@ -47,10 +47,22 @@ def main() -> None:
         for t in r.themes:
             n = sum(1 for l in r.links if l.theme_id == t.theme_id)
             print(f"  · {t.name} ({n} paintings): {t.rationale}")
-    print(f"\nExhibit ({len(result.exhibit)} of {len(result.graph.artwork_ids)} candidates):")
-    for i, artwork_id in enumerate(result.exhibit, start=1):
-        best = max((l for l in result.graph.links if l.artwork_id == artwork_id), key=lambda l: l.strength)
-        print(f"  {i:>2}. {name(artwork_id)}  [{best.support}]\n      {best.explanation}")
+    crosslinked = sum(l.added_by == "orchestrator" for l in result.graph.links)
+    print(f"\nGraph: {len(result.graph.themes)} themes · {len(result.graph.artwork_ids)} paintings · "
+          f"{len(result.graph.links)} links ({crosslinked} cross-linked) · {len(result.pairs)} pairs")
+    print(f"\nExhibit ({len(result.exhibit)} of {len(result.graph.artwork_ids)} candidates, chosen by the "
+          f"{result.curated_by}):")
+    if result.argument:
+        print(result.argument)
+    for s in result.sections:
+        print(f"\n  [{s.rating}] {s.title} ({s.slots}): {s.idea}")
+        for p in (p for p in result.picks if p.section_id == s.section_id):
+            print(f"     · {name(p.artwork_id)} ({p.role}): {p.reason}")
+    if not result.sections:   # the rule's exhibit: no sections
+        for i, artwork_id in enumerate(result.exhibit, start=1):
+            print(f"  {i:>2}. {name(artwork_id)}  (score {result.scores.get(artwork_id, 0)})")
+    for p in result.pairs:
+        print(f"  ↔ {name(p.a)} / {name(p.b)} [{p.type}, {p.proposed_by}]: {p.explanation}")
     if result.failed_lenses:
         print(f"\nFailed lenses: {result.failed_lenses}")
     print(f"\nSaved {out.relative_to('/repo')}. See every step: open services/agent/viewer/index.html "

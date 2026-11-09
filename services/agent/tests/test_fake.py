@@ -70,7 +70,9 @@ def test_orchestrator_builds_an_exhibit_from_fake_lenses_without_tools_or_a_mode
     assert len(response.exhibit) == 10
     assert set(response.exhibit) <= set(response.graph.artwork_ids) <= set(response.paintings)
     assert set(response.scores) == set(response.graph.artwork_ids)
-    assert response.exhibit == list(response.scores)[:10], "the exhibit is the top of the scores"
+    # Without a model the exhibit is the rule's choice (src/selection.py): coverage of themes, not simply the top 10
+    # scores, so it starts with the painting worth most on its own and then adds what the exhibit lacks
+    assert response.curated_by == "rule" and response.exhibit[0] == list(response.scores)[0]
     top = response.exhibit[0]
     lens_of = {t.theme_id: t.lens for t in response.graph.themes}
     found_by = {lens_of[l.theme_id] for l in response.graph.links if l.artwork_id == top}
@@ -91,7 +93,9 @@ def test_mixed_fake_and_real_lenses(monkeypatch):
             return False
 
     response = asyncio.run(build_exhibit(REQ, connect=lambda: Boom(), client=object()))
-    assert asked == ["artist"], "only the real lens tried the tools"
+    # The real lens connects; so do the orchestrator's own model steps (cross-linking, image neighbours), which run
+    # because a real lens and a client are present. The fake lenses never connect.
+    assert asked == ["artist"] * 3
     assert set(response.lenses) == {"visual", "historical", "literary"}
     assert "artist" in response.failed_lenses
 

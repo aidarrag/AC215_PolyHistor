@@ -143,6 +143,13 @@ export class ConceptGraph {
       .attr("stroke-width", (d) => 0.8 + 2.6 * d.e.weight * Math.min(1.4, 0.5 + (state.weights[d.e.lens] ?? 0.25) * 2))
       .on("mouseenter", (ev, d) => this.showTip(ev, this.linkTip(d.e))).on("mousemove", (ev) => this.showTip(ev)).on("mouseleave", () => this.hideTip());
 
+    // Pairs: typed painting<->painting relations (lenses' and curator's), solid in the lens's color, always shown
+    const pairData = (model.pairs || []).map((p) => ({ p, source: byId.get(p.a), target: byId.get(p.b), key: `${p.a}|${p.b}|${p.type}` }))
+      .filter((d) => d.source && d.target);
+    const pair = this.gLinks.selectAll("path.pair").data(pairData, (d) => d.key).join("path")
+      .attr("class", "pair").attr("stroke", (d) => model.LENS[d.p.lens]?.color || "#888")
+      .on("mouseenter", (ev, d) => this.showTip(ev, this.pairTip(d.p))).on("mousemove", (ev) => this.showTip(ev)).on("mouseleave", () => this.hideTip());
+
     const self = this;
     const node = this.gNodes.selectAll("g.node").data(nodes, (d) => d.id).join((enter) => {
       const g = enter.append("g").attr("class", "node");
@@ -204,10 +211,16 @@ export class ConceptGraph {
         const mx = (d.source.x + d.target.x) / 2 + (-dy / L) * d.off, my = (d.source.y + d.target.y) / 2 + (dx / L) * d.off;
         return `M${d.source.x},${d.source.y} Q${mx},${my} ${d.target.x},${d.target.y}`;
       });
+      pair.attr("d", (d) => `M${d.source.x},${d.source.y} L${d.target.x},${d.target.y}`);
       node.attr("transform", (d) => `translate(${d.x},${d.y})`);
     });
     if (!restart) this.sim.alpha(0.4);
     this.style(state);
+  }
+
+  pairTip(p) {
+    const A = this.model.paintings.get(p.a), B = this.model.paintings.get(p.b);
+    return `<b>${esc(p.label)}</b> · ${esc(this.model.LENS[p.lens]?.label.toLowerCase() || p.lens)} pair · proposed by ${esc(p.proposed_by)}<br>${esc(A?.title)} ↔ ${esc(B?.title)}<br>${esc(p.explanation)}`;
   }
 
   linkTip(e) {
@@ -226,6 +239,11 @@ export class ConceptGraph {
       if (byFocus) op = 0.9; else if (byTheme) op = 0.35 + 0.55 * d.e.weight; else if (!active.size && !focus) op = 0.07; else op = 0.03;
       if (byFocus || byTheme) { lit.add(d.e.a); lit.add(d.e.b); }
       d3.select(this).attr("stroke-opacity", op).style("pointer-events", byFocus || byTheme ? "auto" : "none");
+    });
+    this.gLinks.selectAll("path.pair").each(function (d) {
+      const byFocus = focus && (d.p.a === focus || d.p.b === focus);
+      if (byFocus) { lit.add(d.p.a); lit.add(d.p.b); }
+      d3.select(this).attr("stroke-opacity", byFocus ? 0.95 : focus || active.size ? 0.12 : 0.6);
     });
     this.gNodes.selectAll("g.node")
       .classed("sel", (d) => d.id === state.selected).classed("hot", (d) => d.id === state.hover).classed("lit", (d) => lit.has(d.id))

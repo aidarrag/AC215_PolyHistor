@@ -39,6 +39,9 @@ def fake_api(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json=TAGS)
     if path == "/images/1.jpg":
         return httpx.Response(200, content=_jpeg())
+    if path == "/artworks/neighbours":
+        assert json.loads(request.content) == {"artwork_ids": ["aic:1", "aic:2"], "k": 1}
+        return httpx.Response(200, json={"aic:1": [["aic:2", 0.9]], "aic:2": [["aic:1", 0.9]]})
     return httpx.Response(404, json={"detail": f"{path.rsplit('/', 1)[-1]} is not in the catalog"})
 
 
@@ -56,7 +59,7 @@ def test_tools_are_listed_with_descriptions():
             return (await session.list_tools()).tools
     tools = {t.name: t for t in asyncio.run(go())}
     assert set(tools) == {"search_paintings", "find_paintings", "get_painting", "similar_paintings",
-                          "search_wikipedia"}
+                          "search_wikipedia", "get_records", "image_neighbours"}
     assert all(t.description and t.inputSchema["properties"] for t in tools.values())
 
 
@@ -84,9 +87,22 @@ def test_get_painting_returns_record_tags_and_a_small_image():
         assert max(im.size) == server.IMAGE_MAX_SIDE
 
 
-def test_an_id_without_its_prefix_still_works():
-    record = json.loads(call("get_painting", {"artwork_id": "1"}).content[0].text)
-    assert record["artwork_id"] == "aic:1"
+def test_an_id_without_its_collection_is_refused_with_a_fix():
+    # AIC and WikiArt numbers overlap: guessing "aic:" could silently return a different painting
+    result = call("get_painting", {"artwork_id": "1"})
+    assert result.isError and 'e.g. "aic:20684" or "wikiart:12345"' in result.content[0].text
+
+
+def test_get_painting_says_who_wrote_the_description():
+    record = json.loads(call("get_painting", {"artwork_id": "aic:1"}).content[0].text)
+    assert "description_source" in record
+
+
+def test_orchestrator_tools_read_records_and_image_neighbours():
+    records = json.loads(call("get_records", {"artwork_ids": ["aic:1", "aic:404", "5"]}).content[0].text)
+    assert [r["artwork_id"] for r in records] == ["aic:1"]          # unknown and unprefixed ids are skipped
+    assert json.loads(call("image_neighbours", {"artwork_ids": ["aic:1", "aic:2"], "k": 1}).content[0].text) == {
+        "aic:1": [["aic:2", 0.9]], "aic:2": [["aic:1", 0.9]]}
 
 
 def test_api_errors_reach_the_agent_as_tool_errors():

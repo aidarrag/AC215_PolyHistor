@@ -194,3 +194,16 @@ def test_exhibits_endpoint_without_api_key_answers_503(monkeypatch):
     assert c.get("/lenses").json() == available_lenses()
     response = c.post("/exhibits", json={"brief": "The modern city"})
     assert response.status_code == 503 and "ANTHROPIC_API_KEY" in response.json()["detail"]
+
+
+def test_lens_pairs_must_join_its_own_links_and_use_its_own_types():
+    sub = submission([("aic:1", 0.9), ("aic:2", 0.8)])
+    pair = {"explanation": "x", "evidence": [{"kind": "knowledge", "detail": "d"}]}
+    sub["pairs"] = [{**pair, "a": "aic:1", "b": "aic:2", "type": "historical:counterpoint"},   # kept
+                    {**pair, "a": "aic:1", "b": "aic:2", "type": "artist:influence"},          # another lens's type
+                    {**pair, "a": "aic:1", "b": "aic:9", "type": "historical:counterpoint"}]    # aic:9 not linked
+    claude = FakeClaude(reply(tool_use("search_paintings", {"query": "q"})),
+                        reply(tool_use("submit_result", sub, id="s")))
+    result = run(run_lens("historical", REQ, FakeTools(), client=claude, model="fake")).result
+    assert [(p.a, p.b, p.type, p.proposed_by) for p in result.pairs] == [
+        ("aic:1", "aic:2", "historical:counterpoint", "historical")]

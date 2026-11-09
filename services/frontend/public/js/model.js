@@ -6,19 +6,23 @@
 //               two paintings linked to the same theme are an edge on that theme, grounded when both links are
 //               (catalog or tags evidence), inferred otherwise (web, image, the model's knowledge)
 //   exhibit   -> the ordered checklist; scores -> relevance; weights -> how much each lens counts
+//   sections, picks, bench, argument (the orchestrator's curator, when curated_by is "curator") -> the exhibit's
+//               ideas, each painting's section and role, alternates per section, the opening text
+//   pairs     -> typed painting<->painting relations ("artist:influence", ...) from the lenses and the curator: drawn
+//               as their own solid edges, separate from the shared-theme edges
 //
 // Pure functions: no DOM, no fetch. The React version imports this file unchanged.
 
 const LENS_VARS = { visual: "--lens-visual", artist: "--lens-artist", historical: "--lens-historical", literary: "--lens-literary" };
 const EXTRA_VARS = ["--lens-5", "--lens-6", "--lens-7", "--lens-8"];
 const LENS_LABELS = { visual: "Visual", artist: "Artists", historical: "Historical", literary: "Literary" };
-export const EVIDENCE_LABEL = { catalog: "catalog record", tags: "LLM tags", web: "web source", image: "seen in the image", knowledge: "art-historical knowledge" };
+export const EVIDENCE_LABEL = { catalog: "catalog record", generated: "generated description", tags: "LLM tags", web: "web source", image: "seen in the image", knowledge: "art-historical knowledge" };
 
-/** grounded: the catalog text or tags say so · web: a web source does · inferred: only the image or the model's
- *  knowledge. The same rule as PaintingLink.support in models.py (a property, so not in the JSON). */
+/** grounded: our data says so (catalog text, a generated description, tags) · web: a web source does · inferred:
+ *  only the image or the model's knowledge. The same rule as PaintingLink.support in models.py (not in the JSON). */
 export function support(link) {
   const kinds = new Set((link.evidence || []).map((e) => e.kind));
-  return kinds.has("catalog") || kinds.has("tags") ? "grounded" : kinds.has("web") ? "web" : "inferred";
+  return kinds.has("catalog") || kinds.has("generated") || kinds.has("tags") ? "grounded" : kinds.has("web") ? "web" : "inferred";
 }
 
 /** The first four-digit year in a date string ("1884–86, border added 1888–89" -> 1884), or null. */
@@ -113,8 +117,17 @@ export function buildModel(resp, allLenses = [], cssVars = {}) {
   themes.forEach((t) => { t.count = [...paintings.values()].filter((p) => p.themes[t.id]).length; });
   const edges = deriveEdges(themes, paintings);
 
+  // The curator's structure (empty when the rule chose the exhibit) and the typed pairs
+  const sections = (resp.sections || []).map((s) => ({ id: s.section_id, title: s.title, idea: s.idea, rating: s.rating,
+    themeIds: s.theme_ids, slots: s.slots, why: s.why }));
+  const pickOf = new Map((resp.picks || []).map((p) => [p.artwork_id, p]));
+  const pairs = (resp.pairs || []).filter((p) => paintings.has(p.a) && paintings.has(p.b))
+    .map((p) => ({ ...p, lens: p.type.split(":")[0], label: p.type.split(":")[1] || p.type }));
+
   return { brief: resp.brief, exhibit: [...(resp.exhibit || [])], lenses, LENS: Object.fromEntries(lenses.map((l) => [l.id, l])),
-    themes, THEME, paintings, links, edges, scores, weights: { ...weights } };
+    themes, THEME, paintings, links, edges, scores, weights: { ...weights },
+    curatedBy: resp.curated_by || "rule", argument: resp.argument || "", sections, pickOf, bench: resp.bench || {},
+    pairs, criteria: resp.criteria || {} };
 }
 
 /** The lenses that found a painting, in a stable order. */

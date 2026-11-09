@@ -48,19 +48,26 @@ understand how you worked.
 - For each theme: a `name` a museum visitor would understand, a `description` of what it is, and a `rationale`:
   why this theme answers the brief, from your lens.
 - `summary`: two or three sentences on what you found.
+- `pairs` (up to 5, only strong ones; none is fine): two of the paintings you linked that say something *together*,
+  which a curator might hang side by side. Each pair has a `type` from your lens's list ("Pair types" in your lens
+  instructions, written `<lens>:<type>`, e.g. `artist:influence`), one sentence on what the two say together, and
+  evidence like a link. Both paintings must be among your links.
 
 ## Links and evidence
 
 Every link needs an `explanation` a curator could put on a wall label (one or two sentences, specific to the
 painting) and at least one piece of `evidence`, each with the `kind` it comes from:
 
-- `catalog`: the catalog description says so (quote the phrase in `detail`)
+- `catalog`: a curator's catalog description says so (quote the phrase in `detail`); only when `get_painting` shows
+  `description_source: "catalog"`
+- `generated`: a model-written description says so (`description_source: "generated"`, the WikiArt paintings); quote
+  it the same way. It was written from the image, so it is weaker than a curator's text
 - `tags`: the painting's tags say so (name the tags)
 - `web`: a web source says so, such as a Wikipedia article from `search_wikipedia` (put its `url` in `source_url`)
 - `image`: you saw it in the image (describe what you saw)
 - `knowledge`: your own art-historical knowledge (state the fact)
 
-Be honest about the kind: never mark something `catalog` unless the catalog text actually says it. `strength` is how
+Be honest about the kind: never mark something `catalog` unless a curator's catalog text actually says it. `strength` is how
 strongly the painting expresses the theme: 1 = it embodies it, 0.5 = a clear connection, 0.3 = a loose one.
 
 Prefer evidence a curator can check. Before submitting a link that rests on `knowledge`, look the fact up with
