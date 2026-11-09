@@ -3,7 +3,7 @@
 //                     pairs (two paintings that say something together) are lines in the proposing lens's colour.
 //   lens              what did this lens see? Its themes on a ring, every painting linked to them inside (the
 //                     exhibit's large, the rest small), a line from each painting to its themes (solid: the lens
-//                     found it; dashed: the orchestrator's cross-check), and the pairs among them.
+//                     found it; dashed: the orchestrator's cross-check), and that lens's kind of pairs among them.
 //   theme             what is on this angle? The theme in the middle, all its paintings around it, and their pairs.
 // Selecting a painting keeps the layout and lights up its lines and pairs. Clicking a line (a pair, or a painting's
 // line to a theme) fades everything but what it connects; clicking it again or the background clears it. Paintings
@@ -69,7 +69,9 @@ export class ExhibitMap {
                r: inExhibit.has(id) ? 19 : 13 };
     });
     const byId = new Map(nodes.map((d) => [d.id, d]));
-    const pairs = M.pairs.filter((p) => byId.has(p.a) && byId.has(p.b)).map((p) => ({ p, source: byId.get(p.a), target: byId.get(p.b) }));
+    // In the lens layout only that lens's kind of pair (proposed by the lens, or by the curator with its types)
+    const pairs = M.pairs.filter((p) => byId.has(p.a) && byId.has(p.b) && (view.mode !== "lens" || p.lens === view.lens))
+      .map((p) => ({ p, source: byId.get(p.a), target: byId.get(p.b) }));
     const lineData = links.filter((l) => byId.has(l.artwork_id)).map((l) => ({ l, node: byId.get(l.artwork_id), theme: themes.find((d) => d.t.id === l.theme_id) }));
 
     // ---- regions (ideas layout only) ----
