@@ -131,10 +131,10 @@ function renderExhibit() {
     const angles = el("div", "angles"); idea.themes.forEach((t) => angles.appendChild(angleChip(t))); sec.appendChild(angles);
     const cards = el("div", "cards");
     ids.forEach((id) => {
-      const p = P(id), role = roleLabel(id);
+      const p = P(id);
       const card = el("div", "card" + (S.selected === id ? " selected" : ""), `<img alt="" loading="lazy"><div class="body">
         <div class="t">${esc(p.title)}</div><div class="a">${esc(p.artist || "Unknown artist")}</div>
-        ${p.date ? `<div class="d">${esc(p.date)}</div>` : ""}${role ? `<div class="role">${esc(role)}</div>` : ""}</div>`);
+        ${p.date ? `<div class="d">${esc(p.date)}</div>` : ""}</div>`);   // the role is in the painting panel, not on the card
       const img = card.querySelector("img"); img.src = DataService.imageUrl(id); img.onerror = () => { img.style.visibility = "hidden"; };
       card.addEventListener("click", () => select(id));
       cards.appendChild(card);

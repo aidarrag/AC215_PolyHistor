@@ -10,7 +10,7 @@ One structure everywhere: **ideas → angles → paintings**, with the **lens as
 
 - **Ideas** are the curator agent's sections (`ExhibitResponse.sections`): 3 to 5 ideas. Its core/supporting rating isn't shown (it set how many paintings each idea got); core ideas are listed first.
 - **Angles** are the lenses' themes that an idea joins (`section.theme_ids`), shown as chips coloured by the lens that saw them (visual, artists, historical, literary). Themes no idea uses are listed faintly at the end, "Also found by the lenses".
-- **Paintings** are the picks. The curator's role for each is shown in plain words: its anchor as **Key work**, a bridge as **Also: <the other idea>**, a support with no label.
+- **Paintings** are the picks. Cards show only title, artist and date; the curator's role is in the painting panel, in plain words ("The key work in …", "Also: <the other idea>").
 
 | Region | What it shows | From |
 | --- | --- | --- |
