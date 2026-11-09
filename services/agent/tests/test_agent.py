@@ -156,29 +156,6 @@ def test_orchestrator_runs_lenses_reports_failures_and_prefers_agreement():
     assert {t.lens for t in out.graph.themes} == {"artist", "historical"}
 
 
-def test_mcp_tools_become_claude_tools_and_images_stay_images():
-    from mcp.server.fastmcp import FastMCP, Image
-    from mcp.shared.memory import create_connected_server_and_client_session
-
-    from src.tools import McpTools
-
-    server = FastMCP("test")
-
-    @server.tool(structured_output=False)
-    def get_painting(artwork_id: str) -> list:
-        """Read one painting."""
-        return [json.dumps({"artwork_id": artwork_id}), Image(data=b"\xff\xd8jpeg", format="jpeg")]
-
-    async def go():
-        async with create_connected_server_and_client_session(server._mcp_server) as session:
-            tools = McpTools(session, (await session.list_tools()).tools)
-            return tools.definitions(), await tools.call("get_painting", {"artwork_id": "aic:1"})
-    definitions, (content, failed) = run(go())
-    assert definitions[0]["name"] == "get_painting" and "artwork_id" in definitions[0]["input_schema"]["properties"]
-    assert not failed and content[0] == {"type": "text", "text": '{"artwork_id": "aic:1"}'}
-    assert content[1]["type"] == "image" and content[1]["source"]["media_type"] == "image/jpeg"
-
-
 def test_unknown_lens_is_refused():
     with pytest.raises(ValueError, match="unknown lens"):
         run(build_exhibit(ExhibitRequest(brief="x", lenses=["astrology"]), connect=None, client=None))

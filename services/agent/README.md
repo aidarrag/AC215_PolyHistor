@@ -9,14 +9,14 @@ POST /exhibits {"brief": "The modern city, 1860-1930"}
   └─ orchestrator: every lens at once
        ├─ visual       ┐  each lens is Claude in a loop: think of themes → call tools (search, exact lookups,
        ├─ artist       │  read paintings and look at their images) → judge → call submit_result
-       ├─ historical   │  tools come from the mcp service; answers are checked against the shared format
+       ├─ historical   │  tools: src/tools.py, which call the API; answers are checked against the shared format
        └─ literary     ┘
   └─ merge into one graph → cross-link → criteria → the curator: sections, picks, pairs, bench → ExhibitResponse
 ```
 
 - **The instructions are prompt files.** Each lens gets [`src/prompts/common.md`](src/prompts/common.md) (rules every lens follows: how to work, the evidence kinds, the output) followed by its own file: [`visual.md`](src/prompts/visual.md), [`artist.md`](src/prompts/artist.md), [`historical.md`](src/prompts/historical.md), [`literary.md`](src/prompts/literary.md). **A new lens is a new `.md` file**: no code changes.
 - **The loop** ([`src/lens.py`](src/lens.py)) uses the Anthropic Python SDK directly: Claude asks for tools, we run them (several at once if it asks for several) and send back the results, until it calls `submit_result`. A submission that doesn't match the format goes back to Claude with the errors. Links to a painting no tool ever returned (an invented `artwork_id`) are dropped. After 12 turns it must submit. Each turn resends the whole conversation, so the unchanged start of it (tools, instructions, earlier turns) is **prompt-cached**: in a test run 77% of the input came from the cache, at about a tenth of the price.
-- **The tools** ([`src/tools.py`](src/tools.py)) come from the [mcp service](../mcp/README.md); images reach Claude as images, so it can look at the paintings.
+- **The tools** ([`src/tools.py`](src/tools.py)) are Python functions that call the API: `search_paintings`, `find_paintings`, `get_painting` (with the image, so Claude can look), `similar_paintings`, `search_wikipedia`, and, for the orchestrator only, `get_records` and `image_neighbours`. Claude sees them through each request's `tools` list, built from each function's docstring and signature. **Adding a tool** is one more `@tool` function there.
 - **The output** is the shared format in [`polyhistor_schema`](../../packages/polyhistor_schema/src/polyhistor_schema/models.py): `LensResult` per lens (themes, and `PaintingLink`s with an explanation and evidence of a kind: catalog, generated, tags, web, image, knowledge; and typed `pairs`), merged into a `ConceptGraph`, returned as an `ExhibitResponse` with the curator's `sections`, `picks`, `pairs`, `bench`, `argument`, `weights` and each painting's `criteria`. Evidence `generated` is a quote from a model-written description (the WikiArt paintings, `description_source: "generated"`): checkable like `catalog`, but weaker than a curator's text.
 - **The orchestrator**: see below.
 
@@ -43,9 +43,9 @@ Settings: `AGENT_CROSSLINK` (1/0), `AGENT_CROSSLINK_MODEL`, `AGENT_CURATOR_MODEL
 
 | | |
 | --- | --- |
-| Reads | the mcp service (`MCP_URL`), Claude (`ANTHROPIC_API_KEY`) |
+| Reads | the API (`API_URL`), Claude (`ANTHROPIC_API_KEY`), Wikipedia |
 | Serves | port 8000: `localhost:8002`, or `localhost:3000/agent/...` through nginx |
-| Settings | `ANTHROPIC_API_KEY`, `AGENT_MODEL` (default `claude-sonnet-5-5`), `AGENT_WEB_SEARCH` (Anthropic's web search, off by default), `AGENT_FAKE` (fake lenses, below), `MCP_URL` |
+| Settings | `ANTHROPIC_API_KEY`, `AGENT_MODEL` (default `claude-sonnet-5-5`), `AGENT_WEB_SEARCH` (Anthropic's web search, off by default), `AGENT_FAKE` (fake lenses, below), `API_URL` |
 | Errors | 422 unknown lens · 503 no API key · 502 every lens failed |
 
 | Endpoint | |

@@ -5,7 +5,7 @@ Endpoints
   GET  /lenses     the lenses available (one per prompt file in src/prompts/)
   GET  /health     model, lenses, where the tools are
 
-The lenses call the MCP server's tools (MCP_URL), which call the API. Through the web page's address it is
+The lenses' tools (src/tools.py) call the API (API_URL). Through the web page's address it is
 http://localhost:3000/agent/... (nginx); directly, http://localhost:8002/docs.
 """
 
@@ -17,11 +17,11 @@ from src import llm
 from src.fake import fake_lenses
 from src.lens import available_lenses
 from src.orchestrator import build_exhibit
-from src.tools import MCP_URL
+from src.tools import API_URL
 
 app = FastAPI(title="PolyHistor agents", version="0.1.0")
 FAKE = fake_lenses(available_lenses())   # AGENT_FAKE: lenses that answer from the fixture, no model, no tools
-log("agent", "READY", f"lenses: {', '.join(available_lenses())} · model {llm.MODEL} · tools at {MCP_URL}"
+log("agent", "READY", f"lenses: {', '.join(available_lenses())} · model {llm.MODEL} · tools call the API at {API_URL}"
     + ("" if llm.WEB_SEARCH else " · web search off")
     + (f" · FAKE lenses: {', '.join(sorted(FAKE))} (AGENT_FAKE)" if FAKE else ""))
 
@@ -29,7 +29,7 @@ log("agent", "READY", f"lenses: {', '.join(available_lenses())} · model {llm.MO
 @app.get("/health")
 def health() -> dict:
     return {"status": "ok", "model": llm.MODEL, "lenses": available_lenses(), "fake_lenses": sorted(FAKE),
-            "mcp_url": MCP_URL, "web_search": llm.WEB_SEARCH}
+            "api_url": API_URL, "web_search": llm.WEB_SEARCH}
 
 
 @app.get("/lenses")

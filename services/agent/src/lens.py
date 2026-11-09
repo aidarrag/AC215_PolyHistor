@@ -31,7 +31,7 @@ from src import llm
 
 PROMPTS = Path(__file__).parent / "prompts"
 SHARED_PROMPTS = {"common", "orchestrator", "crosslink", "curator"}   # prompt files that aren't lenses
-ORCHESTRATOR_TOOLS = {"get_records", "image_neighbours"}   # MCP tools only the orchestrator uses; lenses don't see them
+ORCHESTRATOR_TOOLS = {"get_records", "image_neighbours"}   # tools only the orchestrator uses; lenses don't see them
 MAX_TURNS = 12
 TRACE_RESULT_CHARS = 3000                      # a tool result as kept in the trace
 
@@ -157,7 +157,7 @@ def to_result(lens: str, sub: Submission, seen: dict, calls: list[ToolCall]) -> 
 # ---------------------------------------------------------------------------- the loop
 async def run_lens(lens: str, req: ExhibitRequest, tools, client=None, model: str = llm.MODEL,
                    max_turns: int = MAX_TURNS) -> LensRun:
-    """tools: anything with definitions() and async call(name, args) (McpTools, or a fake in tests)."""
+    """tools: anything with definitions() and async call(name, args) (src.tools.Tools, or a fake in tests)."""
     client = client or llm.client()
     system = system_prompt(lens, req)
     tool_defs = ([t for t in tools.definitions() if t["name"] not in ORCHESTRATOR_TOOLS]

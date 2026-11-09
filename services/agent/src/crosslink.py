@@ -46,7 +46,7 @@ SUBMIT = {"name": "submit_links", "description": "Submit every new painting-them
 
 
 async def crosslink(brief: str, graph: ConceptGraph, tools, client=None, model: str = MODEL) -> list[PaintingLink]:
-    """New links between the graph's paintings and themes; tools must offer get_records (the MCP server does)."""
+    """New links between the graph's paintings and themes; tools must offer get_records (src/tools.py does)."""
     client = client or llm.client()
     content, failed = await tools.call("get_records", {"artwork_ids": graph.artwork_ids})
     if failed:

@@ -22,10 +22,10 @@ from src import crosslink as crosslinking
 from src import curator, llm, selection
 from src.fake import fake_lenses, fake_run
 from src.lens import LensRun, available_lenses, run_lens
-from src.tools import McpTools
+from src.tools import Tools
 
 
-async def run_lenses(req: ExhibitRequest, connect=McpTools.connect, client=None) -> tuple[dict, dict]:
+async def run_lenses(req: ExhibitRequest, connect=Tools.connect, client=None) -> tuple[dict, dict]:
     """Every requested lens at once, each with its own tool connection. Returns ({lens: LensRun}, {lens: error})."""
     lenses = req.lenses or available_lenses()
     unknown = sorted(set(lenses) - set(available_lenses()))
@@ -79,7 +79,7 @@ async def neighbours(graph: ConceptGraph, connect) -> dict[str, list]:
     return found if isinstance(found, dict) else {}
 
 
-async def build_exhibit(req: ExhibitRequest, connect=McpTools.connect, client=None,
+async def build_exhibit(req: ExhibitRequest, connect=Tools.connect, client=None,
                         crosslink_client=None) -> ExhibitResponse:
     started = time.time()
     runs, failed = await run_lenses(req, connect=connect, client=client)
