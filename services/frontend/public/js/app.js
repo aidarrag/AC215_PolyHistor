@@ -9,6 +9,7 @@ import { EVIDENCE_LABEL, bestIdea, buildModel, ideasOf, support, unusedThemes } 
 import { ExhibitMap } from "./map.js";
 
 const LAST_KEY = "polyhistor-last-exhibit";   // the last response, so a reload doesn't re-run the agents
+const JOB_KEY = "polyhistor-job";              // a run in progress, so a reload picks it up again
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
@@ -351,22 +352,42 @@ function renderLensPicks() {
 }
 const num = (sel) => { const v = $(sel).value.trim(); return v === "" ? null : Number(v); };
 
+// A run is a job in the agent (2–3 minutes): start it, then ask for it every 2 s and show each stage as it finishes
+const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+function showProgress(job) {
+  const s = $("#status"); s.className = "status progress"; s.replaceChildren();
+  s.appendChild(el("div", "now", `<span class="spin"></span>Making “${esc(job.brief)}” · ${mmss(job.seconds)} · usually 2–3 minutes`));
+  job.progress.forEach((p, i) => s.appendChild(el("div", i === job.progress.length - 1 ? "step current" : "step done",
+    `<span class="t">${mmss(p.seconds)}</span>${esc(p.message)}`)));
+}
+async function follow(id) {
+  S.busy = true; $("#go").disabled = true;
+  try {
+    for (;;) {
+      const job = await DataService.job(id);
+      if (job.status === "running") { showProgress(job); await new Promise((r) => setTimeout(r, 2000)); continue; }
+      if (job.status === "failed") throw new Error(job.error);
+      try { localStorage.setItem(LAST_KEY, JSON.stringify(job.result)); } catch { /* storage unavailable */ }
+      load(job.result); setStatus("");
+      return;
+    }
+  } catch (err) {
+    setStatus(`Couldn't make the exhibit: ${err.message}`, "error");
+  } finally {
+    try { localStorage.removeItem(JOB_KEY); } catch { /* storage unavailable */ }
+    S.busy = false; $("#go").disabled = false;
+  }
+}
 $("#briefForm").addEventListener("submit", async (e) => {
   e.preventDefault(); if (S.busy) return;
   const lenses = [...document.querySelectorAll("#lensPicks input:checked")].map((i) => i.value);
   const req = { brief: $("#brief").value.trim(), lenses: lenses.length ? lenses : null, exhibit_size: num("#size") || 10,
                 filters: { date_from: num("#from"), date_to: num("#to") } };
-  S.busy = true; $("#go").disabled = true;
-  const started = Date.now();
-  const tick = () => { const s = Math.round((Date.now() - started) / 1000); setStatus(`Researching: ${lenses.length || "all"} lenses are reading the collection, then a curator organises what they found. This usually takes 2–3 minutes. ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`); };
-  tick(); const timer = setInterval(tick, 1000);
   try {
-    const resp = await DataService.exhibits(req);
-    try { localStorage.setItem(LAST_KEY, JSON.stringify(resp)); } catch { /* storage unavailable */ }
-    load(resp); setStatus("");
-  } catch (err) {
-    setStatus(`Couldn't make the exhibit: ${err.message}`, "error");
-  } finally { clearInterval(timer); S.busy = false; $("#go").disabled = false; }
+    const { id } = await DataService.startExhibit(req);
+    try { localStorage.setItem(JOB_KEY, id); } catch { /* storage unavailable */ }
+    follow(id);
+  } catch (err) { setStatus(`Couldn't start the exhibit: ${err.message}`, "error"); }
 });
 window.addEventListener("resize", () => S.M && render());
 
@@ -376,5 +397,7 @@ async function boot() {
   catch { S.lenses = ["artist", "historical", "literary", "visual"]; setStatus("The agents aren't reachable yet: they start once the API has loaded its indexes.", "error"); }
   renderLensPicks();
   try { const last = localStorage.getItem(LAST_KEY); if (last) load(JSON.parse(last)); } catch { /* nothing saved */ }
+  let running = null; try { running = localStorage.getItem(JOB_KEY); } catch { /* storage unavailable */ }
+  if (running) follow(running);   // a run was in progress when the page was closed or reloaded
 }
 boot();

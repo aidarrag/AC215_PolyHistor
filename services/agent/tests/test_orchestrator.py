@@ -165,7 +165,7 @@ def test_build_exhibit_uses_the_curator_and_falls_back_to_the_rule(monkeypatch):
     runs = {k: LensRun(result=r, trace=[], paintings={a: PAINTINGS[a] for a in {l.artwork_id for l in r.links}})
             for k, r in LENSES.items()}
 
-    async def fake_run_lenses(req, connect=None, client=None):
+    async def fake_run_lenses(req, connect=None, client=None, progress=None):
         return runs, {}
     monkeypatch.setattr(orchestrator, "run_lenses", fake_run_lenses)
 

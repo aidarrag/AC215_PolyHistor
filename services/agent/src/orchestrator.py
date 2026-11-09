@@ -25,7 +25,11 @@ from src.lens import LensRun, available_lenses, run_lens
 from src.tools import Tools
 
 
-async def run_lenses(req: ExhibitRequest, connect=Tools.connect, client=None) -> tuple[dict, dict]:
+def _quiet(message: str) -> None:
+    """The default progress reporter: nothing (POST /exhibits and the CLI don't stream progress)."""
+
+
+async def run_lenses(req: ExhibitRequest, connect=Tools.connect, client=None, progress=_quiet) -> tuple[dict, dict]:
     """Every requested lens at once, each with its own tool connection. Returns ({lens: LensRun}, {lens: error})."""
     lenses = req.lenses or available_lenses()
     unknown = sorted(set(lenses) - set(available_lenses()))
@@ -35,10 +39,18 @@ async def run_lenses(req: ExhibitRequest, connect=Tools.connect, client=None) ->
     fake = fake_lenses(available_lenses())   # AGENT_FAKE (src/fake.py): these lenses answer from the fixture
 
     async def one(lens: str) -> LensRun:
-        if lens in fake:
-            return fake_run(lens, req)
-        async with connect() as tools:
-            return await run_lens(lens, req, tools, client=client)
+        try:
+            if lens in fake:
+                run = fake_run(lens, req)
+            else:
+                async with connect() as tools:
+                    run = await run_lens(lens, req, tools, client=client)
+        except Exception:
+            progress(f"The {lens} lens failed; the others carry on")
+            raise
+        found = len({l.artwork_id for l in run.result.links})
+        progress(f"The {lens} lens is done: {len(run.result.themes)} angles, {found} paintings")
+        return run
 
     outcomes = await asyncio.gather(*(one(lens) for lens in lenses), return_exceptions=True)
     results = {lens: r for lens, r in zip(lenses, outcomes) if isinstance(r, LensRun)}
@@ -80,9 +92,12 @@ async def neighbours(graph: ConceptGraph, connect) -> dict[str, list]:
 
 
 async def build_exhibit(req: ExhibitRequest, connect=Tools.connect, client=None,
-                        crosslink_client=None) -> ExhibitResponse:
+                        crosslink_client=None, progress=_quiet) -> ExhibitResponse:
+    """progress(message) is called as each stage finishes (src/jobs.py shows it on the page)."""
     started = time.time()
-    runs, failed = await run_lenses(req, connect=connect, client=client)
+    lens_names = req.lenses or available_lenses()
+    progress(f"{len(lens_names)} lenses are reading the collection: {', '.join(lens_names)}")
+    runs, failed = await run_lenses(req, connect=connect, client=client, progress=progress)
     if not runs:
         raise RuntimeError("every lens failed: " + "; ".join(f"{k}: {v}" for k, v in failed.items()))
     lenses = {k: r.result for k, r in runs.items()}
@@ -93,6 +108,7 @@ async def build_exhibit(req: ExhibitRequest, connect=Tools.connect, client=None,
     # 2. Connect: each step improves the exhibit but isn't required for one, so a failure is logged, not raised
     if use_models and len(graph.themes) > 1 and crosslinking.ENABLED:
         try:
+            progress("Checking which paintings also fit the other lenses' angles")
             async with connect() as tools:
                 graph.links += await crosslinking.crosslink(req.brief, graph, tools, client=crosslink_client or client)
         except Exception as err:
@@ -112,6 +128,7 @@ async def build_exhibit(req: ExhibitRequest, connect=Tools.connect, client=None,
                     traces={k: r.trace for k, r in runs.items()} if req.debug else None)
     curation = None
     if use_models:
+        progress(f"The curator is organising {len(graph.artwork_ids)} paintings into ideas and choosing {req.exhibit_size}")
         try:
             curation = await curator.curate(req.brief, req.exhibit_size, lenses, graph, paintings, criteria, scores,
                                             client=client)

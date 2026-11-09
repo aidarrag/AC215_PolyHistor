@@ -65,6 +65,14 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visib
 .status { padding: 0 24px; color: var(--muted); font-size: 13px; }
 .status:not(:empty) { padding: 8px 24px; border-bottom: 1px solid var(--line); }
 .status.error { color: var(--bad); }
+.status.progress { display: grid; gap: 3px; }
+.status .now { color: var(--ink); font-weight: 500; display: flex; align-items: center; gap: 8px; }
+.status .step { padding-left: 22px; }
+.status .step .t { display: inline-block; width: 42px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.status .step.done { color: var(--muted); }
+.status .step.current { color: var(--ink-2); }
+.spin { width: 12px; height: 12px; border: 2px solid var(--line-2); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
 
 /* ---- layout: the exhibit (left) · the map and the painting panel (right) ---- */
 .layout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(380px, 1fr); height: calc(100vh - 64px); }

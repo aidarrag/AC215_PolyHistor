@@ -21,12 +21,14 @@ const post = (url, body) => request(url, { method: "POST", headers: { "Content-T
 
 export const DataService = {
   // ---- the agents (services/agent) ----
-  /** GET /agent/health -> {status, model, lenses, fake_lenses, mcp_url, web_search} */
+  /** GET /agent/health -> {status, model, lenses, fake_lenses, api_url, web_search} */
   agentHealth: () => request(`${AGENT}/health`),
   /** GET /agent/lenses -> ["artist", "historical", ...] */
   lenses: () => request(`${AGENT}/lenses`),
-  /** POST /agent/exhibits: ExhibitRequest -> ExhibitResponse (30 s to a few minutes with real lenses) */
-  exhibits: (req) => post(`${AGENT}/exhibits`, req),
+  /** POST /agent/exhibits/jobs: ExhibitRequest -> {id}; the run continues in the background (2–3 minutes) */
+  startExhibit: (req) => post(`${AGENT}/exhibits/jobs`, req),
+  /** GET /agent/exhibits/jobs/{id} -> {status: running|done|failed, progress: [{seconds, message}], result, error} */
+  job: (id) => request(`${AGENT}/exhibits/jobs/${encodeURIComponent(id)}`),
 
   // ---- the API (services/api) ----
   /** GET /api/health -> {status, catalog_size, versions: {...}} */

@@ -50,7 +50,9 @@ Settings: `AGENT_CROSSLINK` (1/0), `AGENT_CROSSLINK_MODEL`, `AGENT_CURATOR_MODEL
 
 | Endpoint | |
 | --- | --- |
-| `POST /exhibits` | `{"brief", "lenses": [...] (all by default), "exhibit_size": 10, "filters": {"date_from", "date_to"}}` → `ExhibitResponse` |
+| `POST /exhibits/jobs` | the same body → `{id}`: the run continues in the background ([`src/jobs.py`](src/jobs.py)) |
+| `GET /exhibits/jobs/{id}` | `{status: running/done/failed, progress: [{seconds, message}], result: ExhibitResponse, error}`: the page polls this |
+| `POST /exhibits` | `{"brief", "lenses": [...] (all by default), "exhibit_size": 10, "filters": {"date_from", "date_to"}}` → `ExhibitResponse` in one request (`make exhibit`, scripts) |
 | `GET /lenses` | the lenses available |
 | `GET /health` | model, lenses, fake lenses, tools address |
 
