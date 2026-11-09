@@ -96,22 +96,28 @@ export class ExhibitMap {
     return M.LENS[lens]?.color || "var(--line-2)";
   }
 
-  /** The lens filter: dim paintings that lens didn't link, and pairs it didn't propose; mark the selection. */
+  /** The resting state: the selected painting (if any) stands out with its pairs and partners, the rest fade;
+   *  the lens filter then dims what that lens didn't see. */
   applyLens() {
     const { M, view } = this; if (!M) return;
-    const sees = (id) => !view.lens || Object.values(M.paintings.get(id)?.themes || {}).some((l) => l.lens === view.lens);
-    this.gNodes.selectAll("g.node").classed("dim", (d) => !sees(d.id)).classed("sel", (d) => d.id === view.selected);
-    this.gPairs.selectAll("path.pair").classed("dim", (d) => view.lens && d.p.lens !== view.lens)
-      .attr("stroke-opacity", (d) => (view.selected && (d.p.a === view.selected || d.p.b === view.selected) ? 1 : 0.7));
+    this.highlight(view.selected);
   }
 
-  /** Hover: light up a painting's pairs and partners, fade the rest. */
-  focus(id) {
-    if (!id) { this.applyLens(); return; }
-    const partners = new Set([id, ...this.M.pairs.filter((p) => p.a === id || p.b === id).flatMap((p) => [p.a, p.b])]);
-    this.gNodes.selectAll("g.node").classed("dim", (d) => !partners.has(d.id));
-    this.gPairs.selectAll("path.pair").classed("dim", (d) => d.p.a !== id && d.p.b !== id);
+  /** Light up one painting (the selected one, or the one under the pointer): its pairs and the paintings it pairs
+   *  with stay bright, everything else fades. With no painting, only the lens filter applies. */
+  highlight(id) {
+    const { M, view } = this; if (!M) return;
+    const sees = (pid) => !view.lens || Object.values(M.paintings.get(pid)?.themes || {}).some((l) => l.lens === view.lens);
+    const mine = (p) => id && (p.a === id || p.b === id);
+    const partners = id ? new Set([id, ...M.pairs.filter(mine).flatMap((p) => [p.a, p.b])]) : null;
+    this.gNodes.selectAll("g.node").classed("sel", (d) => d.id === view.selected)
+      .classed("dim", (d) => (partners ? !partners.has(d.id) : false) || !sees(d.id));
+    this.gPairs.selectAll("path.pair").classed("lit", (d) => mine(d.p))
+      .classed("dim", (d) => (id ? !mine(d.p) : false) || (view.lens && d.p.lens !== view.lens));
   }
+
+  /** Hover shows a painting's pairs; leaving returns to the selection. */
+  focus(id) { this.highlight(id || this.view?.selected); }
 
   showTip(ev, html) {
     if (html != null) this.tip.innerHTML = html;

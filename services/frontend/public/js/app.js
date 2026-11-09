@@ -191,7 +191,9 @@ function renderPanel() {
 
   pane.appendChild(el("h4", null, "Why it's here"));
   const best = Object.values(p.themes).sort((a, b) => b.strength - a.strength)[0];
-  pane.appendChild(el("p", "why", esc(pick?.reason || best?.explanation || "")));
+  // Older curations named sections by id ("ties it to s2"): show their titles instead
+  const titled = (pick?.reason || best?.explanation || "").replace(/\bs(\d+)\b/g, (m) => (ideaById(m) ? `"${ideaById(m).title}"` : m));
+  pane.appendChild(el("p", "why", esc(titled)));
 
   const links = Object.values(p.themes).sort((a, b) => b.strength - a.strength);
   if (links.length) {

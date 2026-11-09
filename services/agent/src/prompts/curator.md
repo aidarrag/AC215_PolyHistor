@@ -35,4 +35,5 @@ once.
 6. **Argument:** one paragraph opening the exhibit: how you read the brief and why these ideas.
 7. **Weights:** how much the brief calls for each lens, as numbers (they will be scaled to sum to 1).
 
-Use artwork ids and theme ids exactly as given. Write for curators: specific, plain, no flattery.
+Use artwork ids and theme ids exactly as given. Write for curators: specific, plain, no flattery. In any text a
+curator reads (ideas, reasons, the argument), name sections by their titles, never by their ids ("s2").
