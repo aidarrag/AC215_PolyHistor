@@ -24,6 +24,8 @@ One structure everywhere: **ideas → angles → paintings**, with the **lens as
 - **A lens** (above the map): its summary, how it read the brief and what the collection lacked, its angles, and every painting it found itself (outlined: in the exhibit). The map filters to that lens.
 - **A painting** adds **Looks like** (its image neighbours among the paintings found, from `criteria.neighbours`) and **More by** the same artist. Opened from an angle or a lens, it has a *Back* link.
 
+**Refining:** under the opening text, tell the curator what to change ("drop the war idea, more Dutch painters") and *Refine*: only the curator runs again (under a minute) on the same research. Paintings you swapped in, added, or marked *Keep* (in the painting panel) stay in.
+
 **Swapping:** select a painting, *Swap*, then *Use* on one of the five suggestions (the curator's alternates for that idea first, then paintings linked to the idea's angles, then ones that pair with the rest of the exhibit), or *Browse all candidates* for any painting the lenses found (they appear faded on the map). The new painting takes the old one's place and role in its idea. A candidate opened from the map can be *added*: it joins the idea it fits best. *Export* downloads the exhibit as JSON.
 
 When the curator didn't choose (no API key, fake lenses, or its checks failed: `curated_by: "rule"`), the page shows one unnamed group of paintings with the angles they link to; everything else works the same.

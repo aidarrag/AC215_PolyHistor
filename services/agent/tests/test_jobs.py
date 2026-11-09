@@ -10,21 +10,21 @@ from src import jobs
 REQ = ExhibitRequest(brief="The modern city")
 
 
-async def fake_run(req, progress):
+async def fake_run(progress, req=REQ):
     progress("4 lenses are reading the collection")
     await asyncio.sleep(0.01)
     progress("The visual lens is done: 4 angles, 15 paintings")
     return ExhibitResponse(brief=req.brief, exhibit=["aic:1"], graph=ConceptGraph(themes=[], artwork_ids=["aic:1"], links=[]))
 
 
-async def failing_run(req, progress):
+async def failing_run(progress):
     progress("4 lenses are reading the collection")
     raise RuntimeError("every lens failed")
 
 
 def run_to_end(run):
     async def go():
-        job = jobs.start(REQ, run=run)
+        job = jobs.start(REQ.brief, run)
         assert job.status == "running"
         while job.status == "running":
             await asyncio.sleep(0.005)

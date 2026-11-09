@@ -57,9 +57,11 @@ SUBMIT = {"name": "submit_exhibit", "description": "Submit the sectioned exhibit
 
 def dossier(brief: str, size: int, lenses: dict[str, LensResult], graph: ConceptGraph,
             paintings: dict[str, PaintingSummary], criteria: dict[str, PaintingCriteria],
-            scores: dict[str, float]) -> dict:
-    """What the curator reads: compact, so ~40 candidates fit in a few thousand tokens."""
-    candidates = list(scores)[:MAX_CANDIDATES]
+            scores: dict[str, float], refine: dict | None = None) -> dict:
+    """What the curator reads: compact, so ~40 candidates fit in a few thousand tokens. refine, when the user asks for
+    changes: {"feedback", "keep", "current"} (kept and current paintings are always among the candidates)."""
+    must = list(dict.fromkeys((refine or {}).get("keep", []) + (refine or {}).get("current", [])))
+    candidates = list(dict.fromkeys(must + list(scores)))[:max(MAX_CANDIDATES, len(must))]
     links: dict[str, list] = {}
     for l in graph.links:
         links.setdefault(l.artwork_id, []).append([l.theme_id, l.strength, l.support])
@@ -82,6 +84,7 @@ def dossier(brief: str, size: int, lenses: dict[str, LensResult], graph: Concept
                        for a in candidates if a in criteria],
         "lens_pairs": [{"a": p.a, "b": p.b, "type": p.type, "explanation": p.explanation}
                        for r in lenses.values() for p in r.pairs if p.a in candidates and p.b in candidates],
+        **({"refine": refine} if refine else {}),
     }
 
 
@@ -125,15 +128,17 @@ def check(c: Curation, d: dict, paintings: dict[str, PaintingSummary]) -> list[s
         if p.type == "visual:echo" and p.b not in neighbours.get(p.a, set()) and p.a not in neighbours.get(p.b, set()):
             errors.append(f"visual:echo {p.a} ↔ {p.b}: they are not image neighbours")
     errors += [f"bench {b.section_id}: {a} is not a candidate" for b in c.bench for a in b.artwork_ids if a not in ids]
+    errors += [f"{a} must stay in the exhibit (the user kept it)" for a in (d.get("refine") or {}).get("keep", [])
+               if a not in picked]
     return errors
 
 
 async def curate(brief: str, size: int, lenses: dict[str, LensResult], graph: ConceptGraph,
                  paintings: dict[str, PaintingSummary], criteria: dict[str, PaintingCriteria],
-                 scores: dict[str, float], client=None, model: str = MODEL) -> Curation:
+                 scores: dict[str, float], client=None, model: str = MODEL, refine: dict | None = None) -> Curation:
     """The checked curation; raises RuntimeError if it still breaks the rules after one retry."""
     client = client or llm.client()
-    d = dossier(brief, size, lenses, graph, paintings, criteria, scores)
+    d = dossier(brief, size, lenses, graph, paintings, criteria, scores, refine)
     system = PROMPT.read_text().replace("{{exhibit_size}}", str(size))
     messages = [{"role": "user", "content": json.dumps(d, ensure_ascii=False)}]
     for attempt in (1, 2):

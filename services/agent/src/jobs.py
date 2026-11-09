@@ -14,9 +14,8 @@ import time
 import uuid
 from dataclasses import dataclass, field
 
-from polyhistor_schema import ExhibitRequest, ExhibitResponse
+from polyhistor_schema import ExhibitResponse
 from polyhistor_schema.logging import log
-from src.orchestrator import build_exhibit
 
 KEEP = 50   # finished jobs kept in memory (the oldest are dropped)
 
@@ -41,8 +40,9 @@ JOBS: dict[str, Job] = {}
 _tasks: set[asyncio.Task] = set()   # held so running jobs aren't garbage-collected
 
 
-def start(req: ExhibitRequest, run=build_exhibit) -> Job:
-    job = Job(id=uuid.uuid4().hex[:12], brief=req.brief)
+def start(brief: str, run) -> Job:
+    """Start run(progress) in the background: a full exhibit (orchestrator.build_exhibit) or a refinement (refine)."""
+    job = Job(id=uuid.uuid4().hex[:12], brief=brief)
     JOBS[job.id] = job
     for old in list(JOBS)[:-KEEP]:
         if JOBS[old].status != "running":
@@ -53,7 +53,7 @@ def start(req: ExhibitRequest, run=build_exhibit) -> Job:
 
     async def go() -> None:
         try:
-            job.result = await run(req, progress=progress)
+            job.result = await run(progress)
             job.status = "done"
         except Exception as err:   # every lens failed, an unknown lens, the API down...
             job.status, job.error = "failed", f"{type(err).__name__}: {err}"

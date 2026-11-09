@@ -29,6 +29,8 @@ export const DataService = {
   startExhibit: (req) => post(`${AGENT}/exhibits/jobs`, req),
   /** GET /agent/exhibits/jobs/{id} -> {status: running|done|failed, progress: [{seconds, message}], result, error} */
   job: (id) => request(`${AGENT}/exhibits/jobs/${encodeURIComponent(id)}`),
+  /** POST /agent/exhibits/refine/jobs: {exhibit, feedback, keep} -> {id}; only the curator again (~40 s), polled like a job */
+  refine: (body) => post(`${AGENT}/exhibits/refine/jobs`, body),
 
   // ---- the API (services/api) ----
   /** GET /api/health -> {status, catalog_size, versions: {...}} */

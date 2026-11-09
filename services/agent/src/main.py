@@ -3,6 +3,7 @@
 Endpoints
   POST /exhibits/jobs        ExhibitRequest -> {id}: the run starts in the background (src/jobs.py)
   GET  /exhibits/jobs/{id}   its status, progress so far, and the ExhibitResponse when done (the page polls this)
+  POST /exhibits/refine/jobs RefineRequest -> {id}: only the curator again, with the user's feedback (~40 s)
   POST /exhibits             ExhibitRequest -> ExhibitResponse in one request (make exhibit, scripts, tests)
   GET  /lenses     the lenses available (one per prompt file in src/prompts/)
   GET  /health     model, lenses, where the tools are
@@ -13,12 +14,12 @@ http://localhost:3000/agent/... (nginx); directly, http://localhost:8002/docs.
 
 from fastapi import FastAPI, HTTPException
 
-from polyhistor_schema import ExhibitRequest, ExhibitResponse
+from polyhistor_schema import ExhibitRequest, ExhibitResponse, RefineRequest
 from polyhistor_schema.logging import log
 from src import jobs, llm
 from src.fake import fake_lenses
 from src.lens import available_lenses
-from src.orchestrator import build_exhibit
+from src.orchestrator import build_exhibit, refine
 from src.tools import API_URL
 
 app = FastAPI(title="PolyHistor agents", version="0.1.0")
@@ -56,7 +57,17 @@ def check_request(req: ExhibitRequest, route: str) -> None:
 @app.post("/exhibits/jobs")
 async def start_job(req: ExhibitRequest) -> dict:
     check_request(req, "POST /exhibits/jobs")
-    return {"id": jobs.start(req).id}
+    return {"id": jobs.start(req.brief, lambda progress: build_exhibit(req, progress=progress)).id}
+
+
+@app.post("/exhibits/refine/jobs")
+async def start_refine(req: RefineRequest) -> dict:
+    log("agent", "REQUEST", f"POST /exhibits/refine/jobs \"{req.exhibit.brief}\" · \"{req.feedback}\" · {len(req.keep)} kept")
+    try:
+        llm.client()
+    except RuntimeError as err:          # no API key: the curator needs one
+        raise HTTPException(status_code=503, detail=str(err))
+    return {"id": jobs.start(req.exhibit.brief, lambda progress: refine(req, progress=progress)).id}
 
 
 @app.get("/exhibits/jobs/{job_id}")

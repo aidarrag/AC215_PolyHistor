@@ -211,3 +211,19 @@ def test_a_pair_is_shown_once_whoever_proposed_it_and_in_whatever_order():
     c = curator.Curation(**{**repeat, "bench": [{"section_id": "s1", "artwork_ids": ["p2"]}]})
     shown = [(p.type, p.proposed_by) for p in curator.pairs_shown(c, LENSES)]
     assert shown == [("historical:counterpoint", "historical"), ("artist:circle", "curator")]
+
+
+def test_refine_reruns_only_the_curator_with_the_feedback_and_keeps_the_users_paintings():
+    from polyhistor_schema import ExhibitResponse, RefineRequest
+    prev = ExhibitResponse(brief="The modern city", exhibit=["p1", "p4", "p3"], graph=GRAPH, lenses=LENSES,
+                           paintings=PAINTINGS, criteria=selection.criteria(GRAPH, {"p1": [["p3", 0.9]], "p3": [["p1", 0.9]]}))
+    keeps_p2 = curation(picks=[{"artwork_id": "p2", "section_id": "s1", "role": "anchor", "reason": "r"},
+                               {"artwork_id": "p4", "section_id": "s1", "role": "bridge", "reason": "r"},
+                               {"artwork_id": "p3", "section_id": "s2", "role": "anchor", "reason": "r"}], bench=[], pairs=[])
+    drops_p2 = curation(bench=[], pairs=[])                       # p1, p4, p3: leaves out the kept p2
+    claude = ScriptedClaude(drops_p2, keeps_p2)
+    out = asyncio.run(orchestrator.refine(RefineRequest(exhibit=prev, feedback="fewer boulevards", keep=["p2"]), client=claude))
+    sent = json.loads(claude.requests[0]["messages"][0]["content"])
+    assert sent["refine"] == {"feedback": "fewer boulevards", "keep": ["p2"], "current": ["p1", "p4", "p3"]}
+    assert "p2 must stay in the exhibit" in claude.requests[1]["messages"][-1]["content"][0]["content"]
+    assert out.curated_by == "curator" and "p2" in out.exhibit and out.lenses == prev.lenses

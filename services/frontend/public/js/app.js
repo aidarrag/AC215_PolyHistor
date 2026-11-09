@@ -21,6 +21,7 @@ const S = {
   exhibit: [], selected: null, swapping: false, browsing: false, lens: null,
   theme: null,   // the panel shows: a painting (selected) > a theme (clicked angle) > a lens (clicked in the filter)
   lenses: [], records: new Map(), busy: false,
+  keep: new Set(),   // paintings the user chose (swapped in, added, or marked Keep): a refinement keeps them
 };
 const map = new ExhibitMap($("#map"), $("#mapWrap"), $("#tip"), { select: (id) => select(id), openTheme: (t) => openTheme(t) }, DataService.imageUrl);
 const P = (id) => S.M.paintings.get(id);
@@ -48,6 +49,7 @@ function load(resp) {
   S.ideas = ideasOf(S.M);
   S.ideaOf = new Map([...S.M.paintings.keys()].map((id) => [id, bestIdea(S.M, S.ideas, id)]));
   S.exhibit = [...resp.exhibit]; S.selected = null; S.swapping = false; S.browsing = false; S.lens = null; S.theme = null;
+  S.keep = new Set();
   $("#brief").value = resp.brief;
   render();
 }
@@ -60,17 +62,17 @@ function back() { S.selected = null; S.swapping = false; S.browsing = false; ren
 const themeLinks = (themeId) => S.M.links.filter((l) => l.theme_id === themeId).sort((a, b) => b.strength - a.strength);
 /** The paintings a lens found itself (not its cross-links). */
 const lensPaintings = (lens) => [...new Set(S.M.links.filter((l) => l.lens === lens && l.added_by !== "orchestrator").sort((a, b) => b.strength - a.strength).map((l) => l.artwork_id))];
-function remove(id) { S.exhibit = S.exhibit.filter((x) => x !== id); S.selected = null; render(); }
+function remove(id) { S.exhibit = S.exhibit.filter((x) => x !== id); S.keep.delete(id); S.selected = null; render(); }
 function add(id) {
   if (inExhibit(id)) return;
-  S.exhibit.push(id);
+  S.exhibit.push(id); S.keep.add(id);
   S.M.pickOf.set(id, { artwork_id: id, section_id: S.ideaOf.get(id), role: "support", reason: "Added by you." });
   S.browsing = false; render();
 }
 /** The incoming painting takes the outgoing one's place, idea and role, so the exhibit keeps its shape. */
 function swap(outId, inId) {
   const i = S.exhibit.indexOf(outId); if (i < 0) return;
-  S.exhibit[i] = inId;
+  S.exhibit[i] = inId; S.keep.delete(outId); S.keep.add(inId);
   const pick = S.M.pickOf.get(outId);
   S.ideaOf.set(inId, S.ideaOf.get(outId));
   S.M.pickOf.set(inId, { artwork_id: inId, section_id: S.ideaOf.get(outId), role: pick?.role || "support",
@@ -154,9 +156,13 @@ function renderExhibit() {
     const a = el("p", "argument", esc(S.M.argument)); a.title = "Click to read it all";
     a.addEventListener("click", () => a.classList.toggle("open")); box.appendChild(a);
   }
-  const bar = el("div", "toolbar");
-  const exp = el("button", "btn small", "Export"); exp.addEventListener("click", exportJson); bar.appendChild(exp);
-  box.appendChild(bar);
+  // Refine: only the curator runs again (~40 s) on the same research, with the user's instruction
+  const refineBox = el("form", "refine", `<input name="feedback" placeholder="Tell the curator what to change, e.g. drop the war idea, more Dutch painters" autocomplete="off" required>
+    <button class="btn small primary" type="submit">Refine</button><button class="btn small" type="button" data-export>Export</button>
+    <div class="k">${S.keep.size ? `${S.keep.size} painting${S.keep.size > 1 ? "s" : ""} you chose will stay in. ` : ""}Paintings you swap in, add or mark Keep stay in.</div>`);
+  refineBox.querySelector("[data-export]").addEventListener("click", exportJson);
+  refineBox.addEventListener("submit", (e) => { e.preventDefault(); refineExhibit(refineBox.feedback.value.trim()); });
+  box.appendChild(refineBox);
 
   S.ideas.forEach((idea) => {
     const ids = S.exhibit.filter((id) => (S.ideaOf.get(id) || S.ideas[0].id) === idea.id);
@@ -225,7 +231,10 @@ function renderPanel() {
   if (inExhibit(id)) {
     const sw = el("button", "btn small" + (S.swapping ? " primary" : ""), "Swap"); sw.addEventListener("click", () => { S.swapping = !S.swapping; S.browsing = false; render(); });
     const rm = el("button", "btn small", "Remove"); rm.addEventListener("click", () => remove(id));
-    acts.append(sw, rm);
+    const kp = el("button", "btn small" + (S.keep.has(id) ? " primary" : ""), S.keep.has(id) ? "Kept" : "Keep");
+    kp.title = "A refinement keeps this painting";
+    kp.addEventListener("click", () => { S.keep.has(id) ? S.keep.delete(id) : S.keep.add(id); render(); });
+    acts.append(sw, rm, kp);
   } else {
     const ad = el("button", "btn small primary", "Add to the exhibit"); ad.addEventListener("click", () => add(id)); acts.append(ad);
   }
@@ -356,7 +365,8 @@ const num = (sel) => { const v = $(sel).value.trim(); return v === "" ? null : N
 const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 function showProgress(job) {
   const s = $("#status"); s.className = "status progress"; s.replaceChildren();
-  s.appendChild(el("div", "now", `<span class="spin"></span>Making “${esc(job.brief)}” · ${mmss(job.seconds)} · usually 2–3 minutes`));
+  const refining = job.progress[0]?.message.startsWith("The curator is reworking");
+  s.appendChild(el("div", "now", `<span class="spin"></span>${refining ? "Refining" : "Making"} “${esc(job.brief)}” · ${mmss(job.seconds)} · usually ${refining ? "under a minute" : "2–3 minutes"}`));
   job.progress.forEach((p, i) => s.appendChild(el("div", i === job.progress.length - 1 ? "step current" : "step done",
     `<span class="t">${mmss(p.seconds)}</span>${esc(p.message)}`)));
 }
@@ -377,6 +387,15 @@ async function follow(id) {
     try { localStorage.removeItem(JOB_KEY); } catch { /* storage unavailable */ }
     S.busy = false; $("#go").disabled = false;
   }
+}
+async function refineExhibit(feedback) {
+  if (!feedback || S.busy) return;
+  try {
+    const { id } = await DataService.refine({ exhibit: { ...S.resp, exhibit: S.exhibit }, feedback,
+                                              keep: [...S.keep].filter(inExhibit) });
+    try { localStorage.setItem(JOB_KEY, id); } catch { /* storage unavailable */ }
+    follow(id);
+  } catch (err) { setStatus(`Couldn't refine the exhibit: ${err.message}`, "error"); }
 }
 $("#briefForm").addEventListener("submit", async (e) => {
   e.preventDefault(); if (S.busy) return;

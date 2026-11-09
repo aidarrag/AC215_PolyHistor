@@ -16,7 +16,7 @@ import asyncio
 import json
 import time
 
-from polyhistor_schema import ConceptGraph, ExhibitRequest, ExhibitResponse, LensResult, PaintingLink
+from polyhistor_schema import ConceptGraph, ExhibitRequest, ExhibitResponse, LensResult, PaintingLink, RefineRequest
 from polyhistor_schema.logging import duration, log
 from src import crosslink as crosslinking
 from src import curator, llm, selection
@@ -91,6 +91,36 @@ async def neighbours(graph: ConceptGraph, connect) -> dict[str, list]:
     return found if isinstance(found, dict) else {}
 
 
+def curated(response: dict, curation, lenses: dict[str, LensResult]) -> ExhibitResponse:
+    """The response with the curator's structure: picks in section order (anchor first), bench, pairs, argument."""
+    order = {s.section_id: i for i, s in enumerate(curation.sections)}
+    picks = sorted(curation.picks, key=lambda p: (order[p.section_id], p.role != "anchor"))
+    return ExhibitResponse(**response, curated_by="curator", exhibit=[p.artwork_id for p in picks],
+                           argument=curation.argument, sections=curation.sections, picks=picks,
+                           bench={b.section_id: b.artwork_ids for b in curation.bench},
+                           pairs=curator.pairs_shown(curation, lenses),
+                           weights=curator.normalized(curation.weights, list(lenses)))
+
+
+async def refine(req: RefineRequest, client=None, progress=_quiet) -> ExhibitResponse:
+    """Re-run only the curator on an exhibit's existing research (no lenses, no cross-check: about 40 s), following
+    the user's feedback and keeping the paintings they chose. Fails rather than falling back: the user asked for this."""
+    prev = req.exhibit
+    size = req.exhibit_size or len(prev.exhibit)
+    keep = [a for a in dict.fromkeys(req.keep) if a in prev.graph.artwork_ids]
+    if len(keep) > size:
+        raise ValueError(f"{len(keep)} paintings kept but the exhibit holds {size}")
+    progress(f"The curator is reworking the exhibit: \"{req.feedback}\"")
+    criteria = prev.criteria or selection.criteria(prev.graph)
+    curation = await curator.curate(prev.brief, size, prev.lenses, prev.graph, prev.paintings, criteria,
+                                    selection.scores(prev.graph), client=client,
+                                    refine={"feedback": req.feedback, "keep": keep, "current": prev.exhibit})
+    base = dict(brief=prev.brief, graph=prev.graph, lenses=prev.lenses, paintings=prev.paintings,
+                failed_lenses=prev.failed_lenses, scores=prev.scores, criteria=criteria, traces=None)
+    log("agent", "REFINE", f"\"{req.feedback}\" · {len(keep)} kept -> {len(curation.sections)} ideas")
+    return curated(base, curation, prev.lenses)
+
+
 async def build_exhibit(req: ExhibitRequest, connect=Tools.connect, client=None,
                         crosslink_client=None, progress=_quiet) -> ExhibitResponse:
     """progress(message) is called as each stage finishes (src/jobs.py shows it on the page)."""
@@ -135,13 +165,7 @@ async def build_exhibit(req: ExhibitRequest, connect=Tools.connect, client=None,
         except Exception as err:
             log("agent", "CURATOR", f"falling back to the rule: {type(err).__name__}: {err}", level="warning")
     if curation:
-        order = {s.section_id: i for i, s in enumerate(curation.sections)}
-        picks = sorted(curation.picks, key=lambda p: (order[p.section_id], p.role != "anchor"))
-        result = ExhibitResponse(**response, curated_by="curator", exhibit=[p.artwork_id for p in picks],
-                                 argument=curation.argument, sections=curation.sections, picks=picks,
-                                 bench={b.section_id: b.artwork_ids for b in curation.bench},
-                                 pairs=curator.pairs_shown(curation, lenses),
-                                 weights=curator.normalized(curation.weights, list(lenses)))
+        result = curated(response, curation, lenses)
     else:
         exhibit = selection.choose(graph, paintings, req.exhibit_size)
         result = ExhibitResponse(**response, curated_by="rule", exhibit=exhibit,

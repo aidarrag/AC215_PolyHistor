@@ -311,4 +311,14 @@ class ExhibitResponse(BaseModel):
     traces: dict[str, list[TraceTurn]] | None = Field(default=None, description="Only with debug: each lens, turn by turn")
 
 
+class RefineRequest(BaseModel):
+    """Body of POST /exhibits/refine/jobs: re-run only the curator on an exhibit's existing research, with the user's
+    instruction, keeping the paintings they chose."""
+
+    exhibit: "ExhibitResponse" = Field(description="The exhibit as the page has it (its exhibit list after the user's edits)")
+    feedback: str = Field(min_length=1, description='What to change, e.g. "drop the war idea, more Dutch painters"')
+    keep: list[str] = Field(default_factory=list, description="Paintings that must stay in")
+    exhibit_size: int | None = Field(default=None, ge=1, le=30, description="Default: the current exhibit's size")
+
+
 LensResult.model_rebuild()   # LensResult names Pair, defined after it
