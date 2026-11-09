@@ -140,7 +140,9 @@ export const lensesOf = (model, id) => model.lenses.filter((l) => model.painting
  *  exhibit's paintings link to, so the page has a single shape either way. */
 export function ideasOf(M) {
   if (M.sections.length) {
-    return M.sections.map((s) => ({ ...s, themes: s.themeIds.map((t) => M.THEME[t]).filter(Boolean) }));
+    const rank = (s) => (s.rating === "core" ? 0 : 1);   // core ideas first, otherwise the curator's order
+    return [...M.sections].sort((a, b) => rank(a) - rank(b))
+      .map((s) => ({ ...s, themes: s.themeIds.map((t) => M.THEME[t]).filter(Boolean) }));
   }
   const used = new Set(M.links.filter((l) => M.exhibit.includes(l.artwork_id)).map((l) => l.theme_id));
   return [{ id: "all", title: "The exhibit", idea: "", rating: null, slots: M.exhibit.length, why: "",

@@ -8,7 +8,7 @@ Plain HTML and ES modules served by nginx, no build step: the course's `frontend
 
 One structure everywhere: **ideas → angles → paintings**, with the **lens as a colour**.
 
-- **Ideas** are the curator agent's sections (`ExhibitResponse.sections`): 3 to 5 ideas, each rated core or supporting.
+- **Ideas** are the curator agent's sections (`ExhibitResponse.sections`): 3 to 5 ideas. Its core/supporting rating isn't shown (it set how many paintings each idea got); core ideas are listed first.
 - **Angles** are the lenses' themes that an idea joins (`section.theme_ids`), shown as chips coloured by the lens that saw them (visual, artists, historical, literary). Themes no idea uses are listed faintly at the end, "Also found by the lenses".
 - **Paintings** are the picks. The curator's role for each is shown in plain words: its anchor as **Key work**, a bridge as **Also: <the other idea>**, a support with no label.
 

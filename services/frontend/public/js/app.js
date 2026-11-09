@@ -124,7 +124,9 @@ function renderExhibit() {
     const ids = S.exhibit.filter((id) => (S.ideaOf.get(id) || S.ideas[0].id) === idea.id);
     if (!ids.length && S.ideas.length > 1) return;
     const sec = el("section", "idea");
-    if (S.ideas.length > 1 || idea.idea) sec.appendChild(el("h2", null, `${esc(idea.title)}${idea.rating ? `<span class="rating">${esc(idea.rating)}</span>` : ""}`));
+    // The curator's core/supporting rating isn't shown: it set how many paintings each idea got, and the ideas are
+    // listed core first, so the page already says it
+    if (S.ideas.length > 1 || idea.idea) sec.appendChild(el("h2", null, esc(idea.title)));
     if (idea.idea) sec.appendChild(el("p", "text", esc(idea.idea)));
     const angles = el("div", "angles"); idea.themes.forEach((t) => angles.appendChild(angleChip(t))); sec.appendChild(angles);
     const cards = el("div", "cards");
