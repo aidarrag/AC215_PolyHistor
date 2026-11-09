@@ -9,7 +9,9 @@ best, with works that speak to each other.
 You get the brief; each lens's summary and reasoning; every theme; the candidate paintings with their links to themes
 and checkable **criteria** (fit: the strongest link's strength · evidence: the best kind behind its links, from
 strongest: catalog, web, generated, tags, image, knowledge · agreement: how many lenses link to it · neighbours: the
-paintings it looks most like); the pairs the lenses proposed; and each lens's pair types. Then call `submit_exhibit`
+paintings it looks most like), and `best`: the strongest thing a lens found about it, in the lens's words (the lenses
+read each painting in full and looked at it; you see neither its image nor its description, so build on `best`); the
+pairs the lenses proposed; and each lens's pair types with what each type means. Then call `submit_exhibit`
 once.
 
 ## What to decide
@@ -31,8 +33,11 @@ once.
    criteria, scores, evidence kinds or lenses in it: they decide the pick; the reason explains it in curatorial terms.
 4. **Pairs.** Propose pairs the lenses couldn't see, especially across lenses and across sections (the same new city by
    day and by night): two paintings that say something together that neither says alone. Type each with one of the
-   lenses' pair types; `visual:echo` only for paintings listed as each other's neighbours. Only among your picks and
-   bench; only strong ones (about 3 to 8).
+   lenses' pair types, by its meaning (the definition given with it); `visual:echo` only for paintings listed as each
+   other's neighbours. Every pair needs `evidence`: quote what the lenses found (a candidate's `best` explanation or a
+   lens pair) with the kind of evidence behind it, or a source; `knowledge` only for a well-known fact you state. If
+   nothing the lenses found supports a pair, don't propose it. Only among your picks and bench; only strong ones (about
+   3 to 8).
 5. **Bench:** for each section, 2 to 4 strong alternates that didn't make the exhibit, best first.
 6. **Argument:** one paragraph opening the exhibit: how you read the brief and why these ideas.
 7. **Weights:** how much the brief calls for each lens, as numbers (they will be scaled to sum to 1).

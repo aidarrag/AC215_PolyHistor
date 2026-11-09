@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field, ValidationError
 from polyhistor_schema import ConceptGraph, Evidence, LensResult, Pair, PaintingCriteria, PaintingSummary, Pick, Section
 from polyhistor_schema.logging import log
 from src import llm
-from src.lens import _inline_refs, pair_types
+from src.lens import _inline_refs, pair_type_definitions, pair_types
 from src.selection import MAX_PER_ARTIST
 
 MODEL = os.environ.get("AGENT_CURATOR_MODEL", "claude-opus-5-5")
@@ -38,8 +38,8 @@ class SubmittedPair(BaseModel):
     b: str
     type: str = Field(description="One of the lenses' pair types, e.g. \"historical:counterpoint\"")
     explanation: str
-    evidence: list[Evidence] = Field(default_factory=list, description="Optional; without it the pair is recorded "
-                                                                        "as the curator's own knowledge")
+    evidence: list[Evidence] = Field(min_length=1, description="What supports it: what the lenses found (a candidate's "
+                                     "`best` explanation, quoted, with its kind), a source, or a fact you state")
 
 
 class Curation(BaseModel):
@@ -63,16 +63,22 @@ def dossier(brief: str, size: int, lenses: dict[str, LensResult], graph: Concept
     links: dict[str, list] = {}
     for l in graph.links:
         links.setdefault(l.artwork_id, []).append([l.theme_id, l.strength, l.support])
+    # Each candidate's strongest link that a lens made itself (it researched the painting and looked at the image):
+    # what the curator builds its reasons and pairs on, since it sees no images or descriptions itself
+    best = {}
+    for l in sorted((l for l in graph.links if l.added_by == "lens"), key=lambda l: -l.strength):
+        best.setdefault(l.artwork_id, {"theme_id": l.theme_id, "explanation": l.explanation,
+                                       "evidence": sorted({e.kind for e in l.evidence})})
     return {
         "brief": brief, "exhibit_size": size,
         "lenses": {k: {"summary": r.summary, "reasoning": r.reasoning} for k, r in lenses.items()},
-        "pair_types": {k: pair_types(k) for k in lenses},
+        "pair_types": {k: pair_type_definitions(k) for k in lenses},
         "themes": [{"theme_id": t.theme_id, "lens": t.lens, "name": t.name, "description": t.description}
                    for t in graph.themes],
         "candidates": [{"artwork_id": a, "title": paintings[a].title if a in paintings else a,
                         "artist": paintings[a].artist if a in paintings else None,
                         "date": paintings[a].date if a in paintings else None,
-                        "links": links.get(a, []), "criteria": criteria[a].model_dump()}
+                        "links": links.get(a, []), "best": best.get(a), "criteria": criteria[a].model_dump()}
                        for a in candidates if a in criteria],
         "lens_pairs": [{"a": p.a, "b": p.b, "type": p.type, "explanation": p.explanation}
                        for r in lenses.values() for p in r.pairs if p.a in candidates and p.b in candidates],
@@ -84,7 +90,7 @@ def check(c: Curation, d: dict, paintings: dict[str, PaintingSummary]) -> list[s
     errors = []
     size, ids = d["exhibit_size"], {x["artwork_id"] for x in d["candidates"]}
     themes = {t["theme_id"] for t in d["themes"]}
-    types = {t for ts in d["pair_types"].values() for t in ts}
+    types = {t for ts in d["pair_types"].values() for t in ts}   # the type names (keys) of every lens's list
     neighbours = {x["artwork_id"]: set(x["criteria"]["neighbours"]) for x in d["candidates"]}
     sections = {s.section_id: s for s in c.sections}
     picked = [p.artwork_id for p in c.picks]
@@ -175,8 +181,7 @@ def pairs_shown(curation: Curation, lenses: dict[str, LensResult]) -> list[Pair]
     """The lenses' pairs and the curator's, among the exhibit and the bench, without repeats."""
     shown = {p.artwork_id for p in curation.picks} | {a for b in curation.bench for a in b.artwork_ids}
     lens_pairs = [p for r in lenses.values() for p in r.pairs if p.a in shown and p.b in shown]
-    return unique_pairs(lens_pairs + [Pair(**{**p.model_dump(), "evidence": p.evidence or [Evidence(kind="knowledge", detail=p.explanation)]},
-                                           proposed_by="curator") for p in curation.pairs])
+    return unique_pairs(lens_pairs + [Pair(**p.model_dump(), proposed_by="curator") for p in curation.pairs])
 
 
 def normalized(weights: dict[str, float], lenses: list[str]) -> dict[str, float]:

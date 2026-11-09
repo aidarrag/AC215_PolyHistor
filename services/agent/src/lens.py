@@ -41,12 +41,18 @@ def available_lenses() -> list[str]:
     return sorted(p.stem for p in PROMPTS.glob("*.md") if p.stem not in SHARED_PROMPTS)
 
 
-def pair_types(lens: str) -> list[str]:
+def pair_type_definitions(lens: str) -> dict[str, str]:
     """The lens's painting-pair vocabulary, from the "**Pair types**" paragraph of its prompt file (its owner edits it):
-    every `<lens>:<type>` named there. The curator types cross-lens pairs from the same lists."""
+    each `<lens>:<type>` named there, with the definition in brackets after it. The curator types cross-lens pairs
+    from the same lists, definitions included."""
     text = (PROMPTS / f"{lens}.md").read_text()
     section = text.split("**Pair types**", 1)[1] if "**Pair types**" in text else ""
-    return list(dict.fromkeys(re.findall(rf"`({re.escape(lens)}:[a-z-]+)`", section)))
+    found = re.findall(rf"`({re.escape(lens)}:[a-z-]+)`\s*(?:\(([^)]*)\))?", section)
+    return {t: d.strip() for t, d in dict(reversed(found)).items()} if found else {}
+
+
+def pair_types(lens: str) -> list[str]:
+    return list(pair_type_definitions(lens))
 
 
 def system_prompt(lens: str, req: ExhibitRequest) -> str:

@@ -190,16 +190,24 @@ def test_build_exhibit_uses_the_curator_and_falls_back_to_the_rule(monkeypatch):
     assert out.curated_by == "rule" and len(out.exhibit) == 3 and out.sections == []
 
 
-def test_a_curator_pair_without_evidence_is_kept_as_its_own_knowledge():
-    c = curator.Curation(**curation(pairs=[{"a": "p1", "b": "p3", "type": "visual:echo", "explanation": "both wet"}]))
-    assert curator.check(c, dossier(), PAINTINGS) == []
-    pair = [p for p in curator.pairs_shown(c, LENSES) if p.proposed_by == "curator"][0]
-    assert pair.evidence[0].kind == "knowledge" and pair.evidence[0].detail == "both wet"
+def test_a_curator_pair_needs_evidence():
+    import pytest
+    from pydantic import ValidationError
+    with pytest.raises(ValidationError, match="evidence"):
+        curator.Curation(**curation(pairs=[{"a": "p1", "b": "p3", "type": "visual:echo", "explanation": "both wet"}]))
+
+
+def test_the_curator_gets_type_definitions_and_each_candidates_best_lens_finding():
+    d = dossier()
+    assert "historical:counterpoint" in d["pair_types"]["historical"] and d["pair_types"]["historical"]["historical:counterpoint"]
+    best = {c["artwork_id"]: c["best"] for c in d["candidates"]}
+    assert best["p1"]["explanation"] == "x" and best["p1"]["evidence"] == ["catalog"]
 
 
 def test_a_pair_is_shown_once_whoever_proposed_it_and_in_whatever_order():
-    repeat = curation(pairs=[{"a": "p2", "b": "p1", "type": "historical:counterpoint", "explanation": "again"},      # the lens's, reversed
-                             {"a": "p1", "b": "p2", "type": "artist:circle", "explanation": "another relation"}])
+    ev = [{"kind": "knowledge", "detail": "d"}]
+    repeat = curation(pairs=[{"a": "p2", "b": "p1", "type": "historical:counterpoint", "explanation": "again", "evidence": ev},   # the lens's, reversed
+                             {"a": "p1", "b": "p2", "type": "artist:circle", "explanation": "another relation", "evidence": ev}])
     c = curator.Curation(**{**repeat, "bench": [{"section_id": "s1", "artwork_ids": ["p2"]}]})
     shown = [(p.type, p.proposed_by) for p in curator.pairs_shown(c, LENSES)]
     assert shown == [("historical:counterpoint", "historical"), ("artist:circle", "curator")]
