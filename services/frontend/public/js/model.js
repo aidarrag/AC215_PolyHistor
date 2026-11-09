@@ -132,3 +132,38 @@ export function buildModel(resp, allLenses = [], cssVars = {}) {
 
 /** The lenses that found a painting, in a stable order. */
 export const lensesOf = (model, id) => model.lenses.filter((l) => model.paintings.get(id)?.lenses.has(l.id));
+
+
+// ---- the exhibit as the curator sees it: ideas (sections) -> angles (themes, coloured by lens) -> paintings ----
+
+/** The ideas to show. With the curator: its sections. Without (the rule chose): one idea holding every theme the
+ *  exhibit's paintings link to, so the page has a single shape either way. */
+export function ideasOf(M) {
+  if (M.sections.length) {
+    return M.sections.map((s) => ({ ...s, themes: s.themeIds.map((t) => M.THEME[t]).filter(Boolean) }));
+  }
+  const used = new Set(M.links.filter((l) => M.exhibit.includes(l.artwork_id)).map((l) => l.theme_id));
+  return [{ id: "all", title: "The exhibit", idea: "", rating: null, slots: M.exhibit.length, why: "",
+            themes: M.themes.filter((t) => used.has(t.id)) }];
+}
+
+/** Themes no idea uses: shown faintly as "Also found", so nothing a lens saw is lost. */
+export function unusedThemes(M) {
+  if (!M.sections.length) return [];
+  const used = new Set(M.sections.flatMap((s) => s.themeIds));
+  return M.themes.filter((t) => !used.has(t.id));
+}
+
+/** The idea a painting belongs to: the curator's choice if it made one, else the idea whose themes it links to
+ *  most strongly (for paintings the user adds), else the first idea. */
+export function bestIdea(M, ideas, id) {
+  const pick = M.pickOf.get(id);
+  if (pick) return pick.section_id;
+  const p = M.paintings.get(id);
+  let best = ideas[0]?.id, top = 0;
+  ideas.forEach((idea) => {
+    const s = idea.themes.reduce((sum, t) => sum + (p?.themes[t.id]?.strength || 0), 0);
+    if (s > top) { top = s; best = idea.id; }
+  });
+  return best;
+}
