@@ -5,8 +5,9 @@
 //                     exhibit's large, the rest small), a line from each painting to its themes (solid: the lens
 //                     found it; dashed: the orchestrator's cross-check), and the pairs among them.
 //   theme             what is on this angle? The theme in the middle, all its paintings around it, and their pairs.
-// Selecting a painting keeps the layout and lights up its lines and pairs. Paintings keep their positions between
-// layouts, so a switch doesn't jump.
+// Selecting a painting keeps the layout and lights up its lines and pairs. Clicking a line (a pair, or a painting's
+// line to a theme) fades everything but what it connects; clicking it again or the background clears it. Paintings
+// keep their positions between layouts, so a switch doesn't jump.
 //
 // Usage: const m = new ExhibitMap(svgEl, wrapEl, tipEl, { select(id), openTheme(id) }, imageUrl); m.render(model, view)
 //   view: { mode: "ideas" | "lens" | "theme", lens, theme, ideas: [{id, title}], ideaOf: Map(id -> idea id),
@@ -20,15 +21,18 @@ export class ExhibitMap {
   constructor(svgEl, wrapEl, tipEl, handlers, imageUrl) {
     this.svg = d3.select(svgEl); this.wrap = wrapEl; this.tip = tipEl; this.h = handlers; this.imageUrl = imageUrl;
     this.defs = this.svg.append("defs");
+    this.bg = this.svg.append("rect").attr("fill", "transparent").on("click", () => this.clickEdge(null));
     this.gRegions = this.svg.append("g"); this.gLinks = this.svg.append("g"); this.gPairs = this.svg.append("g");
+    this.gHits = this.svg.append("g");   // invisible, wider copies of every line: easy to click
     this.gThemes = this.svg.append("g"); this.gNodes = this.svg.append("g");
     this.positions = new Map();   // keep paintings where they were between renders and layouts
   }
 
   render(M, view) {
     const W = this.wrap.clientWidth || 600, H = this.wrap.clientHeight || 360, cx = W / 2, cy = H / 2;
-    this.svg.attr("viewBox", `0 0 ${W} ${H}`);
+    this.svg.attr("viewBox", `0 0 ${W} ${H}`); this.bg.attr("width", W).attr("height", H);
     const inExhibit = new Set(view.exhibit);
+    if (this.edge && this.view && (this.view.mode !== view.mode || this.view.lens !== view.lens || this.view.theme !== view.theme)) this.edge = null;
 
     // ---- what each layout draws: its paintings, theme dots (fixed), and painting -> theme lines ----
     let ids, themes = [], links = [], target;
@@ -92,9 +96,16 @@ export class ExhibitMap {
       .attr("class", (d) => "tlink" + (d.l.added_by === "orchestrator" ? " cross" : "")).attr("stroke", (d) => M.LENS[d.l.lens]?.color || "#888");
 
     // ---- pairs ----
+    const pairTip = (d) => `<b>${esc(d.p.label.replace(/-/g, " "))}</b> <span class="k">· ${esc(M.LENS[d.p.lens]?.label || d.p.lens)} · proposed by ${esc(d.p.proposed_by)}</span><br>${esc(d.source.p.title)} ↔ ${esc(d.target.p.title)}<br>${esc(d.p.explanation)}`;
+    const linkTip = (d) => `<b>${esc(d.node.p.title)}</b> → ${esc(d.theme.t.label)}<br><span class="k">${d.l.added_by === "orchestrator" ? "connected in the cross-check" : "found by the lens"}</span><br>${esc(d.l.explanation)}`;
     const pair = this.gPairs.selectAll("path.pair").data(pairs, (d) => `${d.p.a}|${d.p.b}|${d.p.type}`).join("path")
-      .attr("class", "pair").attr("stroke", (d) => M.LENS[d.p.lens]?.color || "#888")
-      .on("mouseenter", (ev, d) => this.showTip(ev, `<b>${esc(d.p.label.replace(/-/g, " "))}</b> <span class="k">· ${esc(M.LENS[d.p.lens]?.label || d.p.lens)}</span><br>${esc(d.source.p.title)} ↔ ${esc(d.target.p.title)}<br>${esc(d.p.explanation)}`))
+      .attr("class", "pair").attr("stroke", (d) => M.LENS[d.p.lens]?.color || "#888");
+    // the click targets: one wide invisible stroke per pair and per painting -> theme line
+    const hits = [...pairs.map((d) => ({ kind: "pair", key: `p|${d.p.a}|${d.p.b}|${d.p.type}`, d, ends: [d.p.a, d.p.b] })),
+                  ...lineData.map((d) => ({ kind: "link", key: `l|${d.l.artwork_id}|${d.l.theme_id}`, d, ends: [d.l.artwork_id], theme: d.l.theme_id }))];
+    const hit = this.gHits.selectAll("path.hit").data(hits, (h) => h.key).join("path").attr("class", "hit")
+      .on("click", (ev, h) => { ev.stopPropagation(); this.clickEdge(h); })
+      .on("mouseenter", (ev, h) => this.showTip(ev, h.kind === "pair" ? pairTip(h.d) : linkTip(h.d)))
       .on("mousemove", (ev) => this.showTip(ev)).on("mouseleave", () => this.hideTip());
 
     // ---- paintings ----
@@ -124,6 +135,7 @@ export class ExhibitMap {
       nodes.forEach((d) => { d.x = Math.max(d.r, Math.min(W - d.r, d.x)); d.y = Math.max(d.r + 16, Math.min(H - d.r - 14, d.y)); this.positions.set(d.id, { x: d.x, y: d.y }); });
       node.attr("transform", (d) => `translate(${d.x},${d.y})`);
       pair.attr("d", (d) => `M${d.source.x},${d.source.y} L${d.target.x},${d.target.y}`);
+      hit.attr("d", (h) => (h.kind === "pair" ? `M${h.d.source.x},${h.d.source.y} L${h.d.target.x},${h.d.target.y}` : `M${h.d.node.x},${h.d.node.y} L${h.d.theme.x},${h.d.theme.y}`));
       line.attr("x1", (d) => d.node.x).attr("y1", (d) => d.node.y).attr("x2", (d) => d.theme.x).attr("y2", (d) => d.theme.y);
       region.each(function (idea) {
         const mine = nodes.filter((d) => view.ideaOf.get(d.id) === idea.id);
@@ -143,10 +155,27 @@ export class ExhibitMap {
     return M.LENS[links[0]?.lens]?.color || "var(--line-2)";
   }
 
+  /** Click a line: only what it connects stays bright (again, or the background: back to normal). */
+  clickEdge(h) {
+    this.edge = !h || this.edge?.key === h.key ? null : h;
+    this.highlight(this.view?.selected);
+  }
+
   /** Light up one painting (selected, or under the pointer): its pairs, its partners and its lines to themes stay
-   *  bright, the rest fades. With none, everything is shown evenly. */
+   *  bright, the rest fades. With none, everything is shown evenly. A clicked line overrides both. */
   highlight(id) {
     const { M, view } = this; if (!M) return;
+    if (this.edge) {
+      const e = this.edge, ends = new Set(e.ends);
+      const isPair = (d) => e.kind === "pair" && `p|${d.p.a}|${d.p.b}|${d.p.type}` === e.key;
+      const isLink = (d) => e.kind === "link" && `l|${d.l.artwork_id}|${d.l.theme_id}` === e.key;
+      this.gNodes.selectAll("g.node").classed("sel", (d) => d.id === view.selected).classed("dim", (d) => !ends.has(d.id));
+      this.gPairs.selectAll("path.pair").classed("lit", isPair).classed("dim", (d) => !isPair(d));
+      this.gLinks.selectAll("line.tlink").classed("lit", isLink).classed("dim", (d) => !isLink(d));
+      this.gThemes.selectAll("g.theme").classed("dim", (d) => e.kind === "link" ? d.t.id !== e.theme : false);
+      return;
+    }
+    this.gThemes.selectAll("g.theme").classed("dim", false);
     const mine = (p) => id && (p.a === id || p.b === id);
     const partners = id ? new Set([id, ...M.pairs.filter(mine).flatMap((p) => [p.a, p.b])]) : null;
     this.gNodes.selectAll("g.node").classed("sel", (d) => d.id === view.selected).classed("dim", (d) => (partners ? !partners.has(d.id) : false));
