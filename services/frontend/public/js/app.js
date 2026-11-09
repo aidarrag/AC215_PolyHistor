@@ -25,6 +25,19 @@ const P = (id) => S.M.paintings.get(id);
 const inExhibit = (id) => S.exhibit.includes(id);
 const ideaById = (id) => S.ideas.find((i) => i.id === id);
 
+/** The curator's role (anchor / support / bridge) in words a curator reads, or "" when it adds nothing:
+ *  an anchor is the idea's key work; a bridge also ties to another idea, named; a support needs no label. */
+function roleLabel(id) {
+  const role = S.M.pickOf.get(id)?.role;
+  if (role === "anchor") return "Key work";
+  if (role !== "bridge") return "";
+  const own = S.ideaOf.get(id), themes = P(id).themes;
+  const other = S.ideas.filter((i) => i.id !== own)
+    .map((i) => ({ i, s: i.themes.reduce((sum, t) => sum + (themes[t.id]?.strength || 0), 0) }))
+    .sort((a, b) => b.s - a.s)[0];
+  return other && other.s > 0 ? `Also: ${other.i.title}` : "";
+}
+
 function setStatus(msg, kind) { const s = $("#status"); s.textContent = msg || ""; s.className = "status" + (kind === "error" ? " error" : ""); }
 
 // ---------- load a response ----------
@@ -116,8 +129,10 @@ function renderExhibit() {
     const angles = el("div", "angles"); idea.themes.forEach((t) => angles.appendChild(angleChip(t))); sec.appendChild(angles);
     const cards = el("div", "cards");
     ids.forEach((id) => {
-      const p = P(id), role = S.M.pickOf.get(id)?.role;
-      const card = el("div", "card" + (S.selected === id ? " selected" : ""), `<img alt="" loading="lazy"><div class="body">${role ? `<div class="role">${esc(role)}</div>` : ""}<div class="t">${esc(p.title)}</div><div class="a">${esc(byline(p))}</div></div>`);
+      const p = P(id), role = roleLabel(id);
+      const card = el("div", "card" + (S.selected === id ? " selected" : ""), `<img alt="" loading="lazy"><div class="body">
+        <div class="t">${esc(p.title)}</div><div class="a">${esc(p.artist || "Unknown artist")}</div>
+        ${p.date ? `<div class="d">${esc(p.date)}</div>` : ""}${role ? `<div class="role">${esc(role)}</div>` : ""}</div>`);
       const img = card.querySelector("img"); img.src = DataService.imageUrl(id); img.onerror = () => { img.style.visibility = "hidden"; };
       card.addEventListener("click", () => select(id));
       cards.appendChild(card);
@@ -156,7 +171,8 @@ function renderPanel() {
   const id = S.selected, p = P(id), pick = S.M.pickOf.get(id), idea = ideaById(S.ideaOf.get(id)), rec = S.records.get(id);
   const head = el("div", "head", `<img alt=""><div><h3>${esc(p.title)}</h3><div class="by">${esc(byline(p))}</div>
     <div class="meta">${rec ? esc([rec.medium, rec.place_of_origin, rec.style].filter(Boolean).join(" · ")) : ""}</div>
-    <div class="meta">${inExhibit(id) ? `In the exhibit${pick?.role ? ` · ${esc(pick.role)}` : ""}${idea && S.ideas.length > 1 ? ` in <b>${esc(idea.title)}</b>` : ""}` : "Not in the exhibit"}</div></div>`);
+    <div class="meta">${!inExhibit(id) ? "Not in the exhibit" : idea && S.ideas.length > 1
+      ? `${pick?.role === "anchor" ? "The key work in" : "In"} <b>${esc(idea.title)}</b>${roleLabel(id).startsWith("Also") ? ` · ${esc(roleLabel(id))}` : ""}` : "In the exhibit"}</div></div>`);
   head.querySelector("img").src = DataService.imageUrl(id);
   pane.appendChild(head);
   if (rec === undefined) DataService.artwork(id).then((r) => { S.records.set(id, r); if (S.selected === id) renderPanel(); }).catch(() => S.records.set(id, null));
