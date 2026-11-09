@@ -19,6 +19,11 @@ One structure everywhere: **ideas → angles → paintings**, with the **lens as
 | Map (top right) | Each idea as a region with its paintings inside; **pairs** (two paintings that say something together) as lines in the colour of the lens that proposed them. Hover a painting to light up its pairs. *All lenses / Artists / Historical / ...* dims what one lens didn't see | `pairs`, the links' lenses |
 | Painting panel (bottom right) | Click a painting (card or map): **Swap** and **Remove** first; then why it's here (the curator's reason), **Found by** (each lens that found it itself, with its strongest theme for it) and **Also connects to** (its other themes, including the orchestrator's cross-links), evidence on request, the paintings it pairs with, and the catalog description (marked when a model wrote it) | `picks`, `graph.links`, `pairs`, `GET /api/artworks/{id}` |
 
+**Going deeper (on click, never on the landing view):**
+- **An angle** (any coloured chip, including "Also found"): what the theme is, why it answers the brief, which idea it belongs to, and **every painting linked to it**, the lenses' own and the cross-check's, with *Add* for the ones not in the exhibit. The map shows them all and fades the rest.
+- **A lens** (above the map): its summary, how it read the brief and what the collection lacked, its angles, and every painting it found itself (outlined: in the exhibit). The map filters to that lens.
+- **A painting** adds **Looks like** (its image neighbours among the paintings found, from `criteria.neighbours`) and **More by** the same artist. Opened from an angle or a lens, it has a *Back* link.
+
 **Swapping:** select a painting, *Swap*, then *Use* on one of the five suggestions (the curator's alternates for that idea first, then paintings linked to the idea's angles, then ones that pair with the rest of the exhibit), or *Browse all candidates* for any painting the lenses found (they appear faded on the map). The new painting takes the old one's place and role in its idea. A candidate opened from the map can be *added*: it joins the idea it fits best. *Export* downloads the exhibit as JSON.
 
 When the curator didn't choose (no API key, fake lenses, or its checks failed: `curated_by: "rule"`), the page shows one unnamed group of paintings with the angles they link to; everything else works the same.

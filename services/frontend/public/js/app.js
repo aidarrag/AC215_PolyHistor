@@ -18,6 +18,7 @@ const byline = (p) => [p.artist || "Unknown artist", p.date].filter(Boolean).joi
 const S = {
   resp: null, M: null, ideas: [], ideaOf: new Map(),   // ideaOf: painting -> the idea (section) it belongs to
   exhibit: [], selected: null, swapping: false, browsing: false, lens: null,
+  theme: null,   // the panel shows: a painting (selected) > a theme (clicked angle) > a lens (clicked in the filter)
   lenses: [], records: new Map(), busy: false,
 };
 const map = new ExhibitMap($("#map"), $("#mapWrap"), $("#tip"), { select: (id) => select(id) }, DataService.imageUrl);
@@ -45,13 +46,19 @@ function load(resp) {
   S.resp = resp; S.M = buildModel(resp, S.lenses);
   S.ideas = ideasOf(S.M);
   S.ideaOf = new Map([...S.M.paintings.keys()].map((id) => [id, bestIdea(S.M, S.ideas, id)]));
-  S.exhibit = [...resp.exhibit]; S.selected = null; S.swapping = false; S.browsing = false; S.lens = null;
+  S.exhibit = [...resp.exhibit]; S.selected = null; S.swapping = false; S.browsing = false; S.lens = null; S.theme = null;
   $("#brief").value = resp.brief;
   render();
 }
 
 // ---------- actions ----------
 function select(id) { S.selected = id; S.swapping = false; S.browsing = false; render(); }
+function openTheme(themeId) { S.theme = themeId; S.selected = null; S.swapping = false; S.browsing = false; render(); }
+function back() { S.selected = null; S.swapping = false; S.browsing = false; render(); }   // to the theme or lens it came from
+/** Every link to a theme (the lenses' own and the cross-links), strongest first. */
+const themeLinks = (themeId) => S.M.links.filter((l) => l.theme_id === themeId).sort((a, b) => b.strength - a.strength);
+/** The paintings a lens found itself (not its cross-links). */
+const lensPaintings = (lens) => [...new Set(S.M.links.filter((l) => l.lens === lens && l.added_by !== "orchestrator").sort((a, b) => b.strength - a.strength).map((l) => l.artwork_id))];
 function remove(id) { S.exhibit = S.exhibit.filter((x) => x !== id); S.selected = null; render(); }
 function add(id) {
   if (inExhibit(id)) return;
@@ -92,17 +99,41 @@ function alternatives(outId) {
 function render() {
   renderExhibit(); renderLensFilter(); renderPanel();
   if (!S.M) return;
-  const candidates = S.browsing ? [...S.M.paintings.keys()] : S.swapping && S.selected ? alternatives(S.selected).slice(0, 5).map((a) => a.id) : [];
+  // The open theme or lens: its paintings join the map (faded when not in the exhibit) and the rest fade
+  const covered = S.theme ? themeLinks(S.theme).map((l) => l.artwork_id) : S.lens ? lensPaintings(S.lens) : null;
+  const candidates = S.browsing ? [...S.M.paintings.keys()] : S.swapping && S.selected ? alternatives(S.selected).slice(0, 5).map((a) => a.id) : [...(covered || [])];
   if (S.selected && !inExhibit(S.selected)) candidates.push(S.selected);
-  map.render(S.M, { ideas: S.ideas, ideaOf: S.ideaOf, exhibit: S.exhibit, candidates, selected: S.selected, lens: S.lens });
+  map.render(S.M, { ideas: S.ideas, ideaOf: S.ideaOf, exhibit: S.exhibit, candidates, selected: S.selected, lens: S.lens, highlight: covered });
 }
 
 function angleChip(t) {
   const lens = S.M.LENS[t.lens];
-  const c = el("span", "angle", `<span class="dot"></span>${esc(t.label)} <span class="lens">· ${esc(lens?.label.toLowerCase() || t.lens)}</span>`);
+  const c = el("button", "angle" + (S.theme === t.id ? " on" : ""), `<span class="dot"></span>${esc(t.label)} <span class="lens">· ${esc(lens?.label.toLowerCase() || t.lens)}</span>`);
   c.querySelector(".dot").style.setProperty("--lc", lens?.color || "#888");
-  c.title = t.summary || "";
+  c.title = `${t.summary || ""} (click for every painting on this angle)`;
+  c.addEventListener("click", () => openTheme(t.id));
   return c;
+}
+
+/** A row of small paintings, each opening its panel. */
+function thumbs(ids) {
+  const row = el("div", "thumbs");
+  ids.forEach((id) => {
+    const q = P(id); if (!q) return;
+    const b = el("button", "thumb" + (inExhibit(id) ? " in" : ""), `<img alt=""><span>${esc(q.title)}</span>`);
+    b.querySelector("img").src = DataService.imageUrl(id);
+    b.title = `${q.title}, ${byline(q)}${inExhibit(id) ? " (in the exhibit)" : ""}`;
+    b.addEventListener("click", () => select(id));
+    row.appendChild(b);
+  });
+  return row;
+}
+
+/** Back from a painting to the theme or lens it was opened from. */
+function backLink(pane) {
+  const to = S.theme ? `"${S.M.THEME[S.theme]?.label}"` : S.lens ? `the ${S.M.LENS[S.lens]?.label.toLowerCase()} lens` : null;
+  if (!to) return;
+  const b = el("button", "link back", `← Back to ${esc(to)}`); b.addEventListener("click", back); pane.appendChild(b);
 }
 
 function renderExhibit() {
@@ -158,7 +189,7 @@ function renderLensFilter() {
     const b = el("button", S.lens === l.id ? "on" : "", `${l.id ? '<span class="dot"></span>' : ""}${esc(l.label)}`);
     if (l.id) b.querySelector(".dot").style.setProperty("--lc", l.color);
     b.title = l.id ? `Show only what the ${l.label.toLowerCase()} lens saw` : "Show every lens";
-    b.addEventListener("click", () => { S.lens = S.lens === l.id ? null : l.id; render(); });
+    b.addEventListener("click", () => { S.lens = S.lens === l.id ? null : l.id; S.theme = null; S.selected = null; S.swapping = false; render(); });
     f.appendChild(b);
   });
 }
@@ -166,10 +197,13 @@ function renderLensFilter() {
 function renderPanel() {
   const pane = $("#panel"); pane.replaceChildren();
   if (!S.M) return;
+  if (!S.selected && S.theme) return renderTheme(pane);
+  if (!S.selected && S.lens) return renderLens(pane);
   if (!S.selected) {
-    pane.appendChild(el("p", "hint", "Click a painting, in the exhibit or on the map, to see why it's here, what each lens saw in it, the paintings it pairs with, and to swap or remove it."));
+    pane.appendChild(el("p", "hint", "Click a painting to see why it's here, its pairs and paintings like it, and to swap or remove it. Click an angle (the coloured chips) for every painting on it, or a lens above the map for what that lens saw."));
     return;
   }
+  backLink(pane);
   const id = S.selected, p = P(id), pick = S.M.pickOf.get(id), idea = ideaById(S.ideaOf.get(id)), rec = S.records.get(id);
   const head = el("div", "head", `<img alt=""><div><h3>${esc(p.title)}</h3><div class="by">${esc(byline(p))}</div>
     <div class="meta">${rec ? esc([rec.medium, rec.place_of_origin, rec.style].filter(Boolean).join(" · ")) : ""}</div>
@@ -227,15 +261,16 @@ function renderPanel() {
     const t = S.M.THEME[l.theme_id], lens = S.M.LENS[l.lens];
     const row = el("div", "row", `<span class="dot"></span><div><div>${lead(t, lens)}</div><div>${esc(l.explanation)}</div>${evidence(l)}</div>`);
     row.querySelector(".dot").style.setProperty("--lc", lens?.color || "#888");
+    row.querySelector("[data-theme]")?.addEventListener("click", () => openTheme(l.theme_id));
     return row;
   };
   if (found.length) {
     pane.appendChild(el("h4", null, "Found by"));
-    found.forEach((l) => pane.appendChild(linkRow(l, (t, lens) => `<b>${esc(lens?.label || l.lens)}</b> <span class="k">· ${esc(t.label)}</span>`)));
+    found.forEach((l) => pane.appendChild(linkRow(l, (t, lens) => `<b>${esc(lens?.label || l.lens)}</b> <span class="k">· <button class="link" data-theme>${esc(t.label)}</button></span>`)));
   }
   if (others.length) {
     pane.appendChild(el("h4", null, "Also connects to"));
-    others.forEach((l) => pane.appendChild(linkRow(l, (t, lens) => `<b>${esc(t.label)}</b> <span class="k">· ${esc((lens?.label || l.lens).toLowerCase())}</span>`)));
+    others.forEach((l) => pane.appendChild(linkRow(l, (t, lens) => `<button class="link" data-theme><b>${esc(t.label)}</b></button> <span class="k">· ${esc((lens?.label || l.lens).toLowerCase())}</span>`)));
   }
 
   const pairs = S.M.pairs.filter((x) => x.a === id || x.b === id);
@@ -250,10 +285,51 @@ function renderPanel() {
     });
   }
 
+  // Paintings like it: its image neighbours among the paintings the lenses found (CLIP, from the orchestrator)
+  const looks = (S.resp.criteria?.[id]?.neighbours || []).filter((x) => S.M.paintings.has(x));
+  if (looks.length) { pane.appendChild(el("h4", null, "Looks like")); pane.appendChild(thumbs(looks)); }
+  const sameArtist = p.artist ? [...S.M.paintings.values()].filter((q) => q.id !== id && q.artist === p.artist).map((q) => q.id) : [];
+  if (sameArtist.length) { pane.appendChild(el("h4", null, `More by ${esc(p.artist)}`)); pane.appendChild(thumbs(sameArtist)); }
+
   if (rec?.description) {
     const d = el("details", "more", `<summary>${rec.description_source === "generated" ? "Description (written by a model from the image)" : "Catalog description"}</summary><p class="desc">${esc(rec.description)}</p>${rec.source_url ? `<a href="${esc(rec.source_url)}" target="_blank" rel="noopener">View the catalog record</a>` : ""}`);
     pane.appendChild(d);
   }
+}
+
+/** A theme (an angle): what it is, why it answers the brief, its idea, and every painting linked to it. */
+function renderTheme(pane) {
+  const t = S.M.THEME[S.theme], lens = S.M.LENS[t.lens], idea = S.ideas.find((i) => i.themes.some((x) => x.id === t.id));
+  const head = el("div", null, `<h3><span class="dot"></span> ${esc(t.label)}</h3><div class="meta">${esc(lens?.label || t.lens)} lens · ${idea && S.ideas.length > 1 ? `part of <b>${esc(idea.title)}</b>` : "not used in the exhibit's ideas"}</div>
+    <p>${esc(t.summary || "")}</p>${t.rationale ? `<p class="why">${esc(t.rationale)}</p>` : ""}`);
+  head.querySelector(".dot").style.setProperty("--lc", lens?.color || "#888");
+  pane.appendChild(head);
+  const links = themeLinks(t.id);
+  pane.appendChild(el("h4", null, `Paintings on this angle (${links.length})`));
+  links.forEach((l) => {
+    const q = P(l.artwork_id);
+    const row = el("div", "alt", `<img alt=""><div><button class="link">${esc(q.title)}</button><div class="why">${esc(byline(q))}${l.added_by === "orchestrator" ? " · connected in the cross-check" : ""}</div><div class="why">${esc(l.explanation)}</div></div>`);
+    row.querySelector("img").src = DataService.imageUrl(l.artwork_id);
+    row.querySelector("button").addEventListener("click", () => select(l.artwork_id));
+    if (inExhibit(l.artwork_id)) row.appendChild(el("span", "k", "In the exhibit"));
+    else { const a = el("button", "btn small", "Add"); a.addEventListener("click", () => add(l.artwork_id)); row.appendChild(a); }
+    pane.appendChild(row);
+  });
+}
+
+/** A lens: what it found in the brief, how it read it (and what the collection lacked), its angles and paintings. */
+function renderLens(pane) {
+  const l = S.M.LENS[S.lens], r = l.result;
+  const head = el("div", null, `<h3><span class="dot"></span> The ${esc(l.label.toLowerCase())} lens</h3><p>${esc(r.summary)}</p>`);
+  head.querySelector(".dot").style.setProperty("--lc", l.color);
+  pane.appendChild(head);
+  if (r.reasoning) pane.appendChild(el("details", "more", `<summary>How it read the brief, and what the collection lacked</summary><p class="desc">${esc(r.reasoning)}</p>`));
+  pane.appendChild(el("h4", null, "Its angles"));
+  const chips = el("div", "angles"); S.M.themes.filter((t) => t.lens === l.id).forEach((t) => chips.appendChild(angleChip(t))); pane.appendChild(chips);
+  const found = lensPaintings(l.id);
+  pane.appendChild(el("h4", null, `Paintings it found (${found.length})`));
+  pane.appendChild(el("p", "k", "Outlined: in the exhibit. Click one to open it."));
+  pane.appendChild(thumbs(found));
 }
 
 function exportJson() {

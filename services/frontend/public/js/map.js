@@ -6,7 +6,7 @@
 //
 // Usage: const m = new ExhibitMap(svgEl, wrapEl, tipEl, { select(id) }, imageUrl); m.render(model, view)
 //   view: { ideas: [{id, title, themes}], ideaOf: Map(id -> idea id), exhibit: [ids], candidates: [ids],
-//           selected, lens: lens id or null }
+//           selected, lens: lens id or null, highlight: [ids] or null (an open theme's or lens's paintings) }
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const surname = (a) => (a ? a.split(" ").slice(-1)[0] : "");
@@ -109,7 +109,7 @@ export class ExhibitMap {
     const { M, view } = this; if (!M) return;
     const sees = (pid) => !view.lens || Object.values(M.paintings.get(pid)?.themes || {}).some((l) => l.lens === view.lens);
     const mine = (p) => id && (p.a === id || p.b === id);
-    const partners = id ? new Set([id, ...M.pairs.filter(mine).flatMap((p) => [p.a, p.b])]) : null;
+    const partners = id ? new Set([id, ...M.pairs.filter(mine).flatMap((p) => [p.a, p.b])]) : view.highlight ? new Set(view.highlight) : null;
     this.gNodes.selectAll("g.node").classed("sel", (d) => d.id === view.selected)
       .classed("dim", (d) => (partners ? !partners.has(d.id) : false) || !sees(d.id));
     this.gPairs.selectAll("path.pair").classed("lit", (d) => mine(d.p))
