@@ -21,7 +21,7 @@ const S = {
   theme: null,   // the panel shows: a painting (selected) > a theme (clicked angle) > a lens (clicked in the filter)
   lenses: [], records: new Map(), busy: false,
 };
-const map = new ExhibitMap($("#map"), $("#mapWrap"), $("#tip"), { select: (id) => select(id) }, DataService.imageUrl);
+const map = new ExhibitMap($("#map"), $("#mapWrap"), $("#tip"), { select: (id) => select(id), openTheme: (t) => openTheme(t) }, DataService.imageUrl);
 const P = (id) => S.M.paintings.get(id);
 const inExhibit = (id) => S.exhibit.includes(id);
 const ideaById = (id) => S.ideas.find((i) => i.id === id);
@@ -99,11 +99,17 @@ function alternatives(outId) {
 function render() {
   renderExhibit(); renderLensFilter(); renderPanel();
   if (!S.M) return;
-  // The open theme or lens: its paintings join the map (faded when not in the exhibit) and the rest fade
-  const covered = S.theme ? themeLinks(S.theme).map((l) => l.artwork_id) : S.lens ? lensPaintings(S.lens) : null;
-  const candidates = S.browsing ? [...S.M.paintings.keys()] : S.swapping && S.selected ? alternatives(S.selected).slice(0, 5).map((a) => a.id) : [...(covered || [])];
+  // The map's layout follows the question: an open theme (its paintings around it), an open lens (its themes on a
+  // ring, every painting linked to them), or the exhibit's ideas (the default)
+  const mode = S.theme ? "theme" : S.lens ? "lens" : "ideas";
+  const candidates = S.browsing ? [...S.M.paintings.keys()] : S.swapping && S.selected ? alternatives(S.selected).slice(0, 5).map((a) => a.id) : [];
   if (S.selected && !inExhibit(S.selected)) candidates.push(S.selected);
-  map.render(S.M, { ideas: S.ideas, ideaOf: S.ideaOf, exhibit: S.exhibit, candidates, selected: S.selected, lens: S.lens, highlight: covered });
+  const t = S.M.THEME[S.theme], l = S.M.LENS[S.lens];
+  $("#mapTitle").textContent = mode === "theme" ? `"${t.label}": its ${themeLinks(S.theme).length} paintings`
+    : mode === "lens" ? `The ${l.label.toLowerCase()} lens: ${S.M.themes.filter((x) => x.lens === S.lens).length} angles, ${new Set(S.M.links.filter((x) => x.lens === S.lens).map((x) => x.artwork_id)).size} paintings`
+    : "Map of the exhibit";
+  $("#mapNote").textContent = mode === "ideas" ? "" : "Large: in the exhibit · solid line: the lens found it · dashed: connected in the cross-check";
+  map.render(S.M, { mode, lens: S.lens, theme: S.theme, ideas: S.ideas, ideaOf: S.ideaOf, exhibit: S.exhibit, candidates, selected: S.selected });
 }
 
 function angleChip(t) {

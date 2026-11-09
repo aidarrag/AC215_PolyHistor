@@ -16,7 +16,7 @@ One structure everywhere: **ideas → angles → paintings**, with the **lens as
 | --- | --- | --- |
 | Top bar | The brief and *Generate*; *Options* holds the lenses, the number of paintings and the years | `POST /agent/exhibits` |
 | Exhibit (left) | The brief, the curator's opening text (three lines; click for all), then each idea: title, rating, its text, its angle chips and its paintings | `argument`, `sections`, `picks` |
-| Map (top right) | Each idea as a region with its paintings inside; **pairs** (two paintings that say something together) as lines in the colour of the lens that proposed them. Hover a painting to light up its pairs. *All lenses / Artists / Historical / ...* dims what one lens didn't see | `pairs`, the links' lenses |
+| Map (top right) | Three layouts, one per question. **Ideas** (default): each idea a region with its paintings, **pairs** (two paintings that say something together) as lines in the proposing lens's colour. **A lens** (click it above the map): its themes on a ring, every painting linked to them inside (large: in the exhibit), a line from each painting to its themes (solid: the lens found it; dashed: the cross-check), and the pairs; click a theme on the ring to open it. **A theme** (click an angle): the theme in the middle, all its paintings around it, and their pairs. Selecting a painting keeps the layout and lights up its lines and pairs; *All lenses* returns to the ideas | `sections`, `graph.links`, `pairs` |
 | Painting panel (bottom right) | Click a painting (card or map): **Swap** and **Remove** first; then why it's here (the curator's reason), **Found by** (each lens that found it itself, with its strongest theme for it) and **Also connects to** (its other themes, including the orchestrator's cross-links), evidence on request, the paintings it pairs with, and the catalog description (marked when a model wrote it) | `picks`, `graph.links`, `pairs`, `GET /api/artworks/{id}` |
 
 **Going deeper (on click, never on the landing view):**
@@ -38,7 +38,7 @@ When the curator didn't choose (no API key, fake lenses, or its checks failed: `
 | `public/css/app.css` | Tokens (light and dark, one colour per lens), layout, components |
 | `public/js/data-service.js` | Every request: `/agent/health`, `/agent/exhibits`, `/api/artworks/{id}`, `/api/images/...` |
 | `public/js/model.js` | `ExhibitResponse` → what the page draws: lenses and colours, themes, links, pairs, sections and picks (`buildModel`), and the ideas view (`ideasOf`, `unusedThemes`, `bestIdea`). Pure functions |
-| `public/js/map.js` | The map of the exhibit (D3): ideas as regions, paintings on a force layout, pairs, the lens filter |
+| `public/js/map.js` | The map (D3), three layouts: ideas, one lens (themes on a ring), one theme (its paintings around it) |
 | `public/js/app.js` | State, actions (generate, select, swap, remove, add, export) and rendering |
 | `public/search.html` | The MS2 search page (one `POST /api/search`), linked as "Search the collection" |
 | `nginx.conf` | Serves `public/` on port 80 (published as :3000); forwards `/api/*` to the `api` container and `/agent/*` to the `agent` container (10 min timeout: an exhibit takes a few minutes) |
