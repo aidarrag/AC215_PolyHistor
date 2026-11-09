@@ -72,11 +72,13 @@ async def crosslink(brief: str, graph: ConceptGraph, tools, client=None, model: 
                 tool_choice={"type": "tool", "name": "submit_links"},
                 messages=[{"role": "user", "content": json.dumps(paintings, ensure_ascii=False)}])
         use = next(b for b in response.content if b.type == "tool_use")
-        try:
-            return Links(**use.input).links
-        except ValidationError as err:
-            log("agent", "CROSSLINK", f"a batch didn't match the format; skipped ({str(err)[:200]})", level="warning")
-            return []
+        kept = []
+        for raw in use.input.get("links", []) if isinstance(use.input, dict) else []:
+            try:                 # one link out of format (e.g. strength 0 for "no link") is dropped on its own
+                kept.append(NewLink(**raw))
+            except (ValidationError, TypeError):
+                pass
+        return kept
 
     batches = [records[i:i + BATCH] for i in range(0, len(records), BATCH)]
     found = [link for links in await asyncio.gather(*(batch(b) for b in batches)) for link in links]

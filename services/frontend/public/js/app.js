@@ -18,7 +18,7 @@ const S = {
   resp: null, M: null,                 // the ExhibitResponse and the model built from it
   allLenses: [], fakeLenses: [],       // from GET /agent/health
   exhibit: [], locked: new Set(), hoverTheme: null, selected: null, hover: null, replacing: null,
-  arrange: "force", weights: {}, pane: "lenses", records: new Map(),   // records: Artwork by id, fetched on demand
+  arrange: "force", showPool: false, weights: {}, pane: "lenses", records: new Map(),   // records: Artwork by id, fetched on demand
   pair: null, log: [], counts: { lock: 0, add: 0, remove: 0, swap: 0, pair: 0 }, busy: false,
 };
 const graph = new ConceptGraph($("#graph"), $("#graphWrap"), $("#tip"), {
@@ -26,7 +26,7 @@ const graph = new ConceptGraph($("#graph"), $("#graphWrap"), $("#tip"), {
   select: (id) => selectNode(id, true), hover: (id) => { S.hover = id; graph.style(gstate()); markCard(id, !!id); },
   hoverTheme: (t) => { S.hoverTheme = t; graph.style(gstate()); }, background: () => { if (S.selected || S.replacing) { S.selected = null; S.replacing = null; renderAll(); } },
 }, DataService.imageUrl);
-const gstate = () => ({ exhibit: new Set(S.exhibit), locked: S.locked, hoverTheme: S.hoverTheme, selected: S.selected, hover: S.hover, arrange: S.arrange, weights: S.weights });
+const gstate = () => ({ exhibit: new Set(S.exhibit), locked: S.locked, hoverTheme: S.hoverTheme, selected: S.selected, hover: S.hover, arrange: S.arrange, showPool: S.showPool, weights: S.weights });
 
 // ---------- derived ----------
 const inExhibit = (id) => S.exhibit.includes(id);
@@ -70,6 +70,9 @@ function removeFromExhibit(id) {
 function swap(outId, inId) {
   const i = S.exhibit.indexOf(outId); if (i < 0) return;
   S.exhibit[i] = inId; S.counts.swap++;
+  // It takes the outgoing painting's place in its section and its role, so the exhibit keeps its structure
+  const pick = S.M.pickOf.get(outId);
+  if (pick) { S.M.pickOf.set(inId, { ...pick, artwork_id: inId, reason: `Swapped in by you for "${P(outId).title}".` }); S.M.pickOf.delete(outId); }
   P(inId).lenses.forEach((l) => bump(l, +0.03));
   logIt(`Replaced "${P(outId).title}" with "${P(inId).title}"`);
   S.selected = inId; S.replacing = null; renderAll();
@@ -157,6 +160,9 @@ function load(resp) {
   graph.clear(); missing.clear();
   $("#brief").value = resp.brief;
   $("#graphEmpty").hidden = true;
+  $("#exhibitSub").classList.toggle("clamp", !!S.M.argument);
+  $("#exhibitSub").onclick = () => $("#exhibitSub").classList.toggle("open");
+  $("#exhibitSub").title = S.M.argument ? "Click to read the whole opening text" : "";
   $("#exhibitSub").textContent = S.M.argument
     || "The paintings in the checklist, in the orchestrator's order. Select one to see why it belongs; the concept graph on the right holds the whole candidate pool.";
   setStep(2); logIt("Exhibit generated"); renderAll(true);
@@ -176,7 +182,7 @@ function renderControls() {
     });
     const clr = el("button", "clear", "Clear"); clr.addEventListener("click", clearLocks); c.appendChild(clr);
   } else {
-    c.appendChild(el("span", "label", `No themes locked: every relationship is drawn faintly. Hover a dot on the rim to see one theme, click to keep it; click a lens band for all of its themes.`));
+    c.appendChild(el("span", "label", `Showing ${S.showPool ? "every candidate" : "the exhibit"} and the pairs between paintings. Hover a painting or a dot on the rim to see its links; click a dot to keep a theme.`));
   }
   const ar = el("div", "arrange");
   [["force", "Cluster"], ["timeline", "Timeline"]].forEach(([k, l]) => {
@@ -184,6 +190,10 @@ function renderControls() {
     b.addEventListener("click", () => { S.arrange = k; logIt(`Arranged the graph as ${l.toLowerCase()}`); renderAll(true); });
     ar.appendChild(b);
   });
+  const pool = el("button", S.showPool ? "on" : "", S.showPool ? "All candidates" : "Exhibit only");
+  pool.title = "Show the whole candidate pool, or only the exhibit";
+  pool.addEventListener("click", () => { S.showPool = !S.showPool; renderAll(true); });
+  ar.appendChild(pool);
   c.appendChild(ar);
 }
 

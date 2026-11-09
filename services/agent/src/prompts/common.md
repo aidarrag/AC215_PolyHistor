@@ -32,7 +32,8 @@ so in its description instead of forcing weak links.
    catalog record, the tags, and the image itself. Look at the image. Keep a painting only if you can say why it
    belongs.
 4. **Submit** with `submit_result`: your reasoning, your themes, and links from paintings to themes. Aim for 10 to
-   25 paintings in total, several per theme. A painting may link to more than one of your themes.
+   15 paintings in total, two to four per theme: the strongest, not every possible one. A painting may link to more
+   than one of your themes.
 
 You have at most {{max_turns}} turns; call several tools at once when they don't depend on each other.
 
@@ -55,8 +56,7 @@ understand how you worked.
 
 ## Links and evidence
 
-Every link needs an `explanation` a curator could put on a wall label (one or two sentences, specific to the
-painting) and at least one piece of `evidence`, each with the `kind` it comes from:
+Every link needs an `explanation` a curator could put on a wall label (one sentence, specific to the painting) and at least one piece of `evidence`, each with the `kind` it comes from:
 
 - `catalog`: a curator's catalog description says so (quote the phrase in `detail`); only when `get_painting` shows
   `description_source: "catalog"`

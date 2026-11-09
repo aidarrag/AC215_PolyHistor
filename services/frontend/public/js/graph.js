@@ -117,7 +117,10 @@ export class ConceptGraph {
     this.model = model;
     this.renderWheel(model, state);
 
-    const nodes = [...model.paintings.values()].map((p) => {
+    // What is drawn: the exhibit (plus the selected painting) by default, so the graph stays readable; the whole
+    // candidate pool with state.showPool. Edges only between drawn paintings.
+    const shown = [...model.paintings.values()].filter((p) => state.showPool || state.exhibit.has(p.id) || p.id === state.selected);
+    const nodes = shown.map((p) => {
       const prev = this.positions.get(p.id);
       const n = { id: p.id, p, seed: state.exhibit.has(p.id), score: p.score };
       if (prev) { n.x = prev.x; n.y = prev.y; } else { const ang = Math.random() * 6.28, r = Math.random() * 0.6; n.x = cx + r * a * Math.cos(ang); n.y = cy + r * b * Math.sin(ang); }
@@ -128,8 +131,10 @@ export class ConceptGraph {
     const rScale = d3.scaleSqrt().domain([Math.min(ext[0] ?? 0, 0.3), Math.max(ext[1] ?? 1, 1)]).range(big ? [12, 26] : [9, 19]).clamp(true);
     nodes.forEach((n) => { n.r = rScale(n.score); });
 
-    const groups = d3.group(model.edges, (e) => [e.a, e.b].sort().join("|"));
-    const links = model.edges.map((e) => {
+    const visible = new Set(nodes.map((n) => n.id));
+    const edges = model.edges.filter((e) => visible.has(e.a) && visible.has(e.b));
+    const groups = d3.group(edges, (e) => [e.a, e.b].sort().join("|"));
+    const links = edges.map((e) => {
       const key = [e.a, e.b].sort().join("|"); const grp = groups.get(key); const i = grp.indexOf(e);
       return { e, source: byId.get(e.a), target: byId.get(e.b), off: (i - (grp.length - 1) / 2) * 9, key: key + "|" + e.theme };
     });
@@ -182,7 +187,7 @@ export class ConceptGraph {
       this.gAxis.attr("transform", `translate(0,${cy + b - 60})`).call(d3.axisBottom(xScale).ticks(7).tickFormat(d3.format("d")).tickSize(-4));
     }
 
-    const lay = new Set((state.locked.size ? model.edges.filter((e) => state.locked.has(e.theme)) : model.edges).map((e) => e.a + "|" + e.b + "|" + e.theme));
+    const lay = new Set((state.locked.size ? edges.filter((e) => state.locked.has(e.theme)) : edges).map((e) => e.a + "|" + e.b + "|" + e.theme));
     const lw = (lens) => Math.min(1.5, 0.5 + (state.weights[lens] ?? 0.25) * 2);
     const strengthOf = (d) => lay.has(d.e.a + "|" + d.e.b + "|" + d.e.theme) ? (state.locked.size ? 0.25 + 0.6 * d.e.weight : 0.04 + 0.12 * d.e.weight) * lw(d.e.lens) : 0;
     if (this.sim) this.sim.stop();
@@ -236,7 +241,7 @@ export class ConceptGraph {
     this.gLinks.selectAll("path.link").each(function (d) {
       const byTheme = active.has(d.e.theme), byFocus = focus && (d.e.a === focus || d.e.b === focus);
       let op;
-      if (byFocus) op = 0.9; else if (byTheme) op = 0.35 + 0.55 * d.e.weight; else if (!active.size && !focus) op = 0.07; else op = 0.03;
+      if (byFocus) op = 0.9; else if (byTheme) op = 0.35 + 0.55 * d.e.weight; else op = 0;   // shared-theme edges only on demand
       if (byFocus || byTheme) { lit.add(d.e.a); lit.add(d.e.b); }
       d3.select(this).attr("stroke-opacity", op).style("pointer-events", byFocus || byTheme ? "auto" : "none");
     });

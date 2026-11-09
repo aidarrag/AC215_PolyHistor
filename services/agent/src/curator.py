@@ -38,7 +38,8 @@ class SubmittedPair(BaseModel):
     b: str
     type: str = Field(description="One of the lenses' pair types, e.g. \"historical:counterpoint\"")
     explanation: str
-    evidence: list[Evidence] = Field(min_length=1)
+    evidence: list[Evidence] = Field(default_factory=list, description="Optional; without it the pair is recorded "
+                                                                        "as the curator's own knowledge")
 
 
 class Curation(BaseModel):
@@ -162,7 +163,8 @@ def pairs_shown(curation: Curation, lenses: dict[str, LensResult]) -> list[Pair]
     """The lenses' pairs and the curator's, among the exhibit and the bench."""
     shown = {p.artwork_id for p in curation.picks} | {a for b in curation.bench for a in b.artwork_ids}
     lens_pairs = [p for r in lenses.values() for p in r.pairs if p.a in shown and p.b in shown]
-    return lens_pairs + [Pair(**p.model_dump(), proposed_by="curator") for p in curation.pairs]
+    return lens_pairs + [Pair(**{**p.model_dump(), "evidence": p.evidence or [Evidence(kind="knowledge", detail=p.explanation)]},
+                              proposed_by="curator") for p in curation.pairs]
 
 
 def normalized(weights: dict[str, float], lenses: list[str]) -> dict[str, float]:

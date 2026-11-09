@@ -158,6 +158,9 @@ svg .link { fill: none; stroke-linecap: round; transition: stroke-opacity .15s; 
 svg .link.inferred { stroke-dasharray: 5 4; }
 svg .pair { fill: none; stroke-width: 3; stroke-linecap: round; }
 .section-head { grid-column: 1 / -1; margin: 10px 0 2px; }
+#exhibitSub.clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; }
+#exhibitSub.clamp.open { display: block; }
+.section-head .idea { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .section-head h3 { margin: 0; font-size: 15px; } .section-head .idea { color: var(--muted); font-size: 13px; margin-top: 2px; }
 .section-head .rating { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-left: 6px; }
 .card .role { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }

@@ -65,6 +65,8 @@ def test_crosslink_adds_new_links_and_drops_bad_ones():
          "evidence": [{"kind": "tags", "detail": "haussmann"}]},                            # already linked: dropped
         {"artwork_id": "p9", "theme_id": "visual:rain", "strength": 0.5, "explanation": "?",
          "evidence": [{"kind": "knowledge", "detail": "?"}]},                               # unknown painting: dropped
+        {"artwork_id": "p2", "theme_id": "visual:rain", "strength": 0.0, "explanation": "no link",
+         "evidence": [{"kind": "knowledge", "detail": "-"}]},                               # out of format: only it goes
     ]}
     claude = SimpleNamespace(calls=0)
 
@@ -186,3 +188,10 @@ def test_build_exhibit_uses_the_curator_and_falls_back_to_the_rule(monkeypatch):
 
     out = asyncio.run(orchestrator.build_exhibit(req, connect=connect, client=ScriptedClaude({}, {})))   # broken twice
     assert out.curated_by == "rule" and len(out.exhibit) == 3 and out.sections == []
+
+
+def test_a_curator_pair_without_evidence_is_kept_as_its_own_knowledge():
+    c = curator.Curation(**curation(pairs=[{"a": "p1", "b": "p3", "type": "visual:echo", "explanation": "both wet"}]))
+    assert curator.check(c, dossier(), PAINTINGS) == []
+    pair = [p for p in curator.pairs_shown(c, LENSES) if p.proposed_by == "curator"][0]
+    assert pair.evidence[0].kind == "knowledge" and pair.evidence[0].detail == "both wet"
