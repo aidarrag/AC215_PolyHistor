@@ -26,7 +26,9 @@ once.
    section: the work that best states its idea), `support`, or `bridge` (a work that also belongs strongly to another
    section; try to include at least one). Prefer high fit, strong evidence and agreement between lenses; prefer
    variety of artists, dates and looks; at most 2 works by one artist. A strong pair can earn a painting its place.
-   Each pick's `reason` names what earned it: its criteria, its section role, its pairs.
+   Each pick's `reason` is written for a curator: one or two sentences on what the painting contributes to its idea
+   and to the exhibit (what it shows, what it adds that the others don't, the painting it speaks to). Don't cite the
+   criteria, scores, evidence kinds or lenses in it: they decide the pick; the reason explains it in curatorial terms.
 4. **Pairs.** Propose pairs the lenses couldn't see, especially across lenses and across sections (the same new city by
    day and by night): two paintings that say something together that neither says alone. Type each with one of the
    lenses' pair types; `visual:echo` only for paintings listed as each other's neighbours. Only among your picks and

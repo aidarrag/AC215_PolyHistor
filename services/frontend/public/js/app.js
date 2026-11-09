@@ -209,20 +209,33 @@ function renderPanel() {
 
   pane.appendChild(el("h4", null, "Why it's here"));
   const best = Object.values(p.themes).sort((a, b) => b.strength - a.strength)[0];
-  // Older curations named sections by id ("ties it to s2"): show their titles instead
-  const titled = (pick?.reason || best?.explanation || "").replace(/\bs(\d+)\b/g, (m) => (ideaById(m) ? `"${ideaById(m).title}"` : m));
-  pane.appendChild(el("p", "why", esc(titled)));
+  // Older curations named sections by id ("ties it to s2") and cited our criteria ("Fit 0.9 with catalog
+  // evidence..."): show titles instead of ids, and drop the sentences about criteria (curator.md now asks for neither)
+  const reason = (pick?.reason || best?.explanation || "").replace(/\bs(\d+)\b/g, (m) => (ideaById(m) ? `"${ideaById(m).title}"` : m))
+    .split(/(?<=[.!?])\s+/).filter((x) => !/\b(fit \d|evidence|lenses? agree|criteria|score)\b/i.test(x)).join(" ");
+  pane.appendChild(el("p", "why", esc(reason)));
 
-  const links = Object.values(p.themes).sort((a, b) => b.strength - a.strength);
-  if (links.length) {
-    pane.appendChild(el("h4", null, "What each lens saw"));
-    links.forEach((l) => {
-      const t = S.M.THEME[l.theme_id], lens = S.M.LENS[t.lens];
-      const row = el("div", "row", `<span class="dot"></span><div><div><b>${esc(t.label)}</b> <span class="k">· ${esc(lens?.label.toLowerCase() || t.lens)}</span></div><div>${esc(l.explanation)}</div>
-        <details><summary class="ev">${support(l) === "grounded" ? "Grounded in the data" : support(l) === "web" ? "From a web source" : "Inferred"}: evidence</summary>${l.evidence.map((e) => `<div class="ev">${esc(EVIDENCE_LABEL[e.kind] || e.kind)}: ${esc(e.detail)}${e.source_url ? ` <a href="${esc(e.source_url)}" target="_blank" rel="noopener">source</a>` : ""}</div>`).join("")}</details></div>`);
-      row.querySelector(".dot").style.setProperty("--lc", lens?.color || "#888");
-      pane.appendChild(row);
-    });
+  // Found by: each lens that found this painting itself (added_by "lens"), with its strongest theme for it.
+  // Also connects to: every other theme it links to, including the orchestrator's cross-links (a quick check of the
+  // painting's text against other lenses' themes, not a lens's own research).
+  const links = S.M.links.filter((l) => l.artwork_id === id).sort((a, b) => b.strength - a.strength);
+  const found = [...new Map(links.filter((l) => l.added_by !== "orchestrator").map((l) => [l.lens, l])).values()]
+    .sort((a, b) => b.strength - a.strength);   // links are sorted, so the first per lens is its strongest
+  const others = links.filter((l) => !found.includes(l));
+  const evidence = (l) => `<details><summary class="ev">${support(l) === "grounded" ? "Grounded in the data" : support(l) === "web" ? "From a web source" : "Inferred"}: evidence</summary>${l.evidence.map((e) => `<div class="ev">${esc(EVIDENCE_LABEL[e.kind] || e.kind)}: ${esc(e.detail)}${e.source_url ? ` <a href="${esc(e.source_url)}" target="_blank" rel="noopener">source</a>` : ""}</div>`).join("")}</details>`;
+  const linkRow = (l, lead) => {
+    const t = S.M.THEME[l.theme_id], lens = S.M.LENS[l.lens];
+    const row = el("div", "row", `<span class="dot"></span><div><div>${lead(t, lens)}</div><div>${esc(l.explanation)}</div>${evidence(l)}</div>`);
+    row.querySelector(".dot").style.setProperty("--lc", lens?.color || "#888");
+    return row;
+  };
+  if (found.length) {
+    pane.appendChild(el("h4", null, "Found by"));
+    found.forEach((l) => pane.appendChild(linkRow(l, (t, lens) => `<b>${esc(lens?.label || l.lens)}</b> <span class="k">· ${esc(t.label)}</span>`)));
+  }
+  if (others.length) {
+    pane.appendChild(el("h4", null, "Also connects to"));
+    others.forEach((l) => pane.appendChild(linkRow(l, (t, lens) => `<b>${esc(t.label)}</b> <span class="k">· ${esc((lens?.label || l.lens).toLowerCase())}</span>`)));
   }
 
   const pairs = S.M.pairs.filter((x) => x.a === id || x.b === id);
