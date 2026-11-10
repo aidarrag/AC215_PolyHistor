@@ -23,7 +23,7 @@ const S = {
   lenses: [], records: new Map(), near: null, busy: false,   // near: image neighbours in the pool, fetched on first use
   keep: new Set(),   // paintings the user chose (swapped in, added, or marked Keep): a refinement keeps them
 };
-const map = new ExhibitMap($("#map"), $("#mapWrap"), $("#tip"), { select: (id) => select(id), openTheme: (t) => openTheme(t) }, DataService.imageUrl);
+const map = new ExhibitMap($("#map"), $("#mapWrap"), $("#tip"), { select: (id) => select(id), openTheme: (t) => openTheme(t), background: () => back() }, DataService.imageUrl);
 const P = (id) => S.M.paintings.get(id);
 const inExhibit = (id) => S.exhibit.includes(id);
 const ideaById = (id) => S.ideas.find((i) => i.id === id);
@@ -48,6 +48,7 @@ function load(resp) {
   S.resp = resp; S.M = buildModel(resp, S.lenses); S.near = null;
   S.ideas = ideasOf(S.M);
   S.ideaOf = new Map([...S.M.paintings.keys()].map((id) => [id, bestIdea(S.M, S.ideas, id)]));
+  Object.entries(S.M.bench).forEach(([idea, ids]) => ids.forEach((id) => !S.M.pickOf.has(id) && S.ideaOf.set(id, idea)));   // a bench painting: its idea
   S.exhibit = [...resp.exhibit]; S.selected = null; S.swapping = false; S.browsing = false; S.lens = null; S.theme = null;
   S.keep = new Set();
   $("#brief").value = resp.brief;
