@@ -37,6 +37,8 @@ export const DataService = {
   apiHealth: () => request(`${API}/health`),
   /** GET /api/artworks/{id} -> Artwork (the full catalog record) */
   artwork: (id) => request(`${API}/artworks/${encodeURIComponent(id)}`),
+  /** POST /api/artworks/neighbours: {artwork_ids, k} -> {id: [[other_id, cosine], ...]}, the k most alike among them */
+  neighbours: (artworkIds, k = 3) => post(`${API}/artworks/neighbours`, { artwork_ids: artworkIds, k }),
   /** GET /api/artworks/{id}/tags -> PaintingTags, or null when the painting has none (404) */
   tags: (id) => request(`${API}/artworks/${encodeURIComponent(id)}/tags`).catch((e) => (e.status === 404 ? null : Promise.reject(e))),
   /** The painting's image, served by the API from the versioned dataset. Derived from the id so the page can show

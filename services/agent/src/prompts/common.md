@@ -31,9 +31,11 @@ so in its description instead of forcing weak links.
 3. **Read before you choose.** Call `get_painting` on the candidates you're seriously considering: you get the full
    catalog record, the tags, and the image itself. Look at the image. Keep a painting only if you can say why it
    belongs.
-4. **Submit** with `submit_result`: your reasoning, your themes, and links from paintings to themes. Aim for 10 to
-   15 paintings in total, two to four per theme: the strongest, not every possible one. A painting may link to more
-   than one of your themes.
+4. **Submit** with `submit_result`: your reasoning, your themes, and links from paintings to themes. Link every
+   painting you can make a strong case for, and no others. Typically that is 10 to 15. Return more when the brief is
+   centrally about your angle and the collection is rich in it; fewer when your angle is peripheral to this brief or
+   the collection is thin: a short, strong list is better than a padded one. A painting may link to more than one of
+   your themes.
 
 You have at most {{max_turns}} turns; call several tools at once when they don't depend on each other.
 

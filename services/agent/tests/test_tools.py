@@ -62,7 +62,7 @@ def call(tool: str, args: dict) -> Result:
 def test_tools_are_listed_for_claude_from_their_docstrings_and_signatures():
     tools = {t["name"]: t for t in Tools().definitions()}
     assert set(tools) == {"search_paintings", "find_paintings", "get_painting", "similar_paintings",
-                          "search_wikipedia", "get_records", "image_neighbours"}
+                          "search_wikipedia", "get_cards", "image_neighbours"}
     assert all(t["description"] and t["input_schema"]["properties"] for t in tools.values())
     find = tools["find_paintings"]["input_schema"]
     assert "artist" in find["properties"] and "required" not in find                    # every filter is optional
@@ -108,11 +108,18 @@ def test_get_painting_says_who_wrote_the_description():
     assert "description_source" in record
 
 
-def test_orchestrator_tools_read_records_and_image_neighbours():
-    records = json.loads(call("get_records", {"artwork_ids": ["aic:1", "aic:404", "5"]}).content[0]["text"])
-    assert [r["artwork_id"] for r in records] == ["aic:1"]          # unknown and unprefixed ids are skipped
+def test_orchestrator_tools_find_image_neighbours():
     assert json.loads(call("image_neighbours", {"artwork_ids": ["aic:1", "aic:2"], "k": 1}).content[0]["text"]) == {
         "aic:1": [["aic:2", 0.9]], "aic:2": [["aic:1", 0.9]]}
+
+
+def test_cards_give_the_curator_each_paintings_record_and_a_thumbnail():
+    content = call("get_cards", {"artwork_ids": ["aic:1", "aic:404", "5"]}).content
+    card = json.loads(content[0]["text"])                       # unknown and unprefixed ids are skipped
+    assert card["artwork_id"] == "aic:1" and card["description"] == "A wet boulevard." and len(content) == 2
+    import base64
+    with Image.open(io.BytesIO(base64.b64decode(content[1]["source"]["data"]))) as im:
+        assert max(im.size) == server.CARD_IMAGE_SIDE
 
 
 def test_api_errors_reach_the_agent_as_tool_errors():

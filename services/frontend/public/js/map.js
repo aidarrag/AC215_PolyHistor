@@ -2,8 +2,8 @@
 //   ideas  (default)  how is the exhibit organised? Each idea (the curator's section) is a region with its paintings;
 //                     pairs (two paintings that say something together) are lines in the proposing lens's colour.
 //   lens              what did this lens see? Its themes on a ring, every painting linked to them inside (the
-//                     exhibit's large, the rest small), a line from each painting to its themes (solid: the lens
-//                     found it; dashed: the orchestrator's cross-check), and that lens's kind of pairs among them.
+//                     exhibit's large, the rest small), a line from each painting to its themes, and that lens's
+//                     kind of pairs among them.
 //   theme             what is on this angle? The theme in the middle, all its paintings around it, and their pairs.
 // Selecting a painting keeps the layout and lights up its lines and pairs. Clicking a line (a pair, or a painting's
 // line to a theme) fades everything but what it connects; clicking it again or the background clears it. Paintings
@@ -93,13 +93,13 @@ export class ExhibitMap {
     theme.select("text").text((d) => clip(d.t.label, 28)).attr("text-anchor", "middle").attr("x", 0)
       .attr("y", (d) => (themes.length === 1 || d.y <= cy ? -13 : 20));
 
-    // ---- painting -> theme lines (solid: the lens found it; dashed: the cross-check) ----
+    // ---- painting -> theme lines ----
     const line = this.gLinks.selectAll("line.tlink").data(lineData, (d) => `${d.l.artwork_id}|${d.l.theme_id}`).join("line")
-      .attr("class", (d) => "tlink" + (d.l.added_by === "orchestrator" ? " cross" : "")).attr("stroke", (d) => M.LENS[d.l.lens]?.color || "#888");
+      .attr("class", "tlink").attr("stroke", (d) => M.LENS[d.l.lens]?.color || "#888");
 
     // ---- pairs ----
     const pairTip = (d) => `<b>${esc(d.p.label.replace(/-/g, " "))}</b> <span class="k">· ${esc(M.LENS[d.p.lens]?.label || d.p.lens)} · proposed by ${esc(d.p.proposed_by)}</span><br>${esc(d.source.p.title)} ↔ ${esc(d.target.p.title)}<br>${esc(d.p.explanation)}`;
-    const linkTip = (d) => `<b>${esc(d.node.p.title)}</b> → ${esc(d.theme.t.label)}<br><span class="k">${d.l.added_by === "orchestrator" ? "connected in the cross-check" : "found by the lens"}</span><br>${esc(d.l.explanation)}`;
+    const linkTip = (d) => `<b>${esc(d.node.p.title)}</b> → ${esc(d.theme.t.label)}<br>${esc(d.l.explanation)}`;
     const pair = this.gPairs.selectAll("path.pair").data(pairs, (d) => `${d.p.a}|${d.p.b}|${d.p.type}`).join("path")
       .attr("class", "pair").attr("stroke", (d) => M.LENS[d.p.lens]?.color || "#888");
     // the click targets: one wide invisible stroke per pair and per painting -> theme line

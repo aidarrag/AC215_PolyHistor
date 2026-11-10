@@ -30,8 +30,8 @@ from polyhistor_schema.logging import log
 from src import llm
 
 PROMPTS = Path(__file__).parent / "prompts"
-SHARED_PROMPTS = {"common", "orchestrator", "crosslink", "curator"}   # prompt files that aren't lenses
-ORCHESTRATOR_TOOLS = {"get_records", "image_neighbours"}   # tools only the orchestrator uses; lenses don't see them
+SHARED_PROMPTS = {"common", "orchestrator", "curator"}   # prompt files that aren't lenses
+ORCHESTRATOR_TOOLS = {"get_cards", "image_neighbours"}   # tools only the orchestrator uses; lenses don't see them
 MAX_TURNS = 12
 TRACE_RESULT_CHARS = 3000                      # a tool result as kept in the trace
 

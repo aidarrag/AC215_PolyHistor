@@ -11,6 +11,7 @@ from polyhistor_schema import ExhibitRequest, ExhibitResponse, LensResult, Paint
 from src import fake
 from src.lens import available_lenses
 from src.orchestrator import build_exhibit
+from src.selection import scores
 
 REQ = ExhibitRequest(brief="The modern city, 1860-1930", exhibit_size=10)
 
@@ -69,10 +70,9 @@ def test_orchestrator_builds_an_exhibit_from_fake_lenses_without_tools_or_a_mode
     assert set(response.lenses) == set(available_lenses()) and not response.failed_lenses
     assert len(response.exhibit) == 10
     assert set(response.exhibit) <= set(response.graph.artwork_ids) <= set(response.paintings)
-    assert set(response.scores) == set(response.graph.artwork_ids)
     # Without a model the exhibit is the rule's choice (src/selection.py): coverage of themes, not simply the top 10
     # scores, so it starts with the painting worth most on its own and then adds what the exhibit lacks
-    assert response.curated_by == "rule" and response.exhibit[0] == list(response.scores)[0]
+    assert response.curated_by == "rule" and response.exhibit[0] == list(scores(response.graph))[0]
     top = response.exhibit[0]
     lens_of = {t.theme_id: t.lens for t in response.graph.themes}
     found_by = {lens_of[l.theme_id] for l in response.graph.links if l.artwork_id == top}
@@ -93,8 +93,8 @@ def test_mixed_fake_and_real_lenses(monkeypatch):
             return False
 
     response = asyncio.run(build_exhibit(REQ, connect=lambda: Boom(), client=object()))
-    # The real lens connects; so do the orchestrator's own model steps (cross-linking, image neighbours), which run
-    # because a real lens and a client are present. The fake lenses never connect.
+    # The real lens connects; so does the orchestrator for the curator's cards and image neighbours, since a real lens
+    # and a client are present. The fake lenses never connect.
     assert asked == ["artist"] * 3
     assert set(response.lenses) == {"visual", "historical", "literary"}
     assert "artist" in response.failed_lenses
@@ -109,7 +109,7 @@ def test_exhibits_endpoint_needs_no_api_key_when_every_requested_lens_is_fake(mo
     client = TestClient(main_module.app)
     assert client.get("/health").json()["fake_lenses"] == available_lenses()
     body = client.post("/exhibits", json={"brief": "The modern city, 1860-1930", "exhibit_size": 5}).json()
-    assert len(body["exhibit"]) == 5 and body["scores"] and body["weights"] == {}
+    assert len(body["exhibit"]) == 5 and body["curated_by"] == "rule"
     # a real lens requested while the key is missing: still 503
     monkeypatch.setenv("AGENT_FAKE", "visual")
     importlib.reload(main_module)

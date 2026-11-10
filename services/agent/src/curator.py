@@ -1,12 +1,15 @@
 """The curator: one strong-model call that turns the lenses' work into a sectioned exhibit. Owner: Moksha.
 
 It is the one place where judgement happens (stage 3 of the orchestrator, docs/decisions.md). Sections, picks and
-pairs depend on each other, so they are decided together in one call rather than three. Its input is a dossier built
-by code: the brief, each lens's reasoning, every theme, the candidates with their criteria (src/selection.py), the
-lenses' pairs and each lens's pair types (from its prompt file). Its output is checked by code (check()): known ids,
-exactly the exhibit size, slots that add up, one anchor per section, at most 2 works per artist, pair types from the
-lenses' lists, visual echoes only between image neighbours. One retry with the errors; if it still fails, the caller
-falls back to the rule (src/selection.py choose).
+pairs depend on each other, so they are decided together in one call rather than three.
+
+Input (dossier() gathers it, render() writes it out as text and images): the brief; each lens's full report (summary,
+reasoning, themes with their rationale, its pairs and pair types); and every candidate painting with its card (record,
+description, a small image), the paintings it looks like (CLIP image neighbours), and every link the lenses made to it,
+each with its explanation and evidence. Connections across lenses are the curator's to find: sections join themes from
+several lenses, bridges and pairs cross them. Its output is checked by code (check()): known ids, exactly the exhibit
+size, one anchor per section, at most 2 works per artist, pair types from the lenses' lists, visual echoes only
+between image neighbours. One retry with the errors; if it still fails, the caller falls back to the rule (src/selection.py choose).
 
 AGENT_CURATOR_MODEL   default Opus: one call per exhibit, and the judgement is what the exhibit stands on
 """
@@ -17,14 +20,17 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field, ValidationError
 
-from polyhistor_schema import ConceptGraph, Evidence, LensResult, Pair, PaintingCriteria, PaintingSummary, Pick, Section
+from polyhistor_schema import ConceptGraph, Evidence, LensResult, Pair, PaintingSummary, Pick, Section
 from polyhistor_schema.logging import log
 from src import llm
 from src.lens import _inline_refs, pair_type_definitions, pair_types
-from src.selection import MAX_PER_ARTIST
+from src.selection import MAX_PER_ARTIST, scores
 
 MODEL = os.environ.get("AGENT_CURATOR_MODEL", "claude-opus-5-5")
-MAX_CANDIDATES = 40
+# A safety bound, not a budget: the curator reads the whole pool (4 lenses x 10-20 paintings, ~850 tokens each). Only a
+# runaway run reaches it; then the rule's ranking decides who is shown, and a warning says so
+MAX_CANDIDATES = 150
+EVIDENCE_CHARS = 300
 PROMPT = Path(__file__).parent / "prompts" / "curator.md"
 
 
@@ -38,13 +44,13 @@ class SubmittedPair(BaseModel):
     b: str
     type: str = Field(description="One of the lenses' pair types, e.g. \"historical:counterpoint\"")
     explanation: str
-    evidence: list[Evidence] = Field(min_length=1, description="What supports it: what the lenses found (a candidate's "
-                                     "`best` explanation, quoted, with its kind), a source, or a fact you state")
+    evidence: list[Evidence] = Field(min_length=1, description="What supports it: what the lenses found (a link's "
+                                     "explanation or evidence, quoted, with its kind), what you see in the two images "
+                                     "(image), a source, or a fact you state")
 
 
 class Curation(BaseModel):
     argument: str
-    weights: dict[str, float] = Field(description="Per lens: how much the brief calls for it")
     sections: list[Section] = Field(min_length=1, max_length=5)
     picks: list[Pick]
     bench: list[SubmittedBench] = Field(default_factory=list)
@@ -56,36 +62,98 @@ SUBMIT = {"name": "submit_exhibit", "description": "Submit the sectioned exhibit
 
 
 def dossier(brief: str, size: int, lenses: dict[str, LensResult], graph: ConceptGraph,
-            paintings: dict[str, PaintingSummary], criteria: dict[str, PaintingCriteria],
-            scores: dict[str, float], refine: dict | None = None) -> dict:
-    """What the curator reads: compact, so ~40 candidates fit in a few thousand tokens. refine, when the user asks for
-    changes: {"feedback", "keep", "current"} (kept and current paintings are always among the candidates)."""
+            paintings: dict[str, PaintingSummary], neighbours: dict[str, list] | None = None,
+            refine: dict | None = None) -> dict:
+    """Everything the curator reads, as data (render() writes it out; check() tests the answer against it).
+    neighbours: {id: [[other_id, cosine], ...]} from the image_neighbours tool. refine, when the user asks for changes:
+    {"feedback", "keep", "current"} (kept and current paintings are always candidates)."""
     must = list(dict.fromkeys((refine or {}).get("keep", []) + (refine or {}).get("current", [])))
-    candidates = list(dict.fromkeys(must + list(scores)))[:max(MAX_CANDIDATES, len(must))]
+    ranked = list(dict.fromkeys(must + list(scores(graph))))   # only matters above MAX_CANDIDATES
+    if len(ranked) > MAX_CANDIDATES:
+        log("agent", "CURATOR", f"{len(ranked)} candidates: showing the curator the rule's top {MAX_CANDIDATES}",
+            level="warning")
+    shown = set(ranked[:max(MAX_CANDIDATES, len(must))])
+    candidates = [a for a in dict.fromkeys(must + graph.artwork_ids) if a in shown]
+    lens_of = {t.theme_id: t.lens for t in graph.themes}
     links: dict[str, list] = {}
-    for l in graph.links:
-        links.setdefault(l.artwork_id, []).append([l.theme_id, l.strength, l.support])
-    # Each candidate's strongest link that a lens made itself (it researched the painting and looked at the image):
-    # what the curator builds its reasons and pairs on, since it sees no images or descriptions itself
-    best = {}
-    for l in sorted((l for l in graph.links if l.added_by == "lens"), key=lambda l: -l.strength):
-        best.setdefault(l.artwork_id, {"theme_id": l.theme_id, "explanation": l.explanation,
-                                       "evidence": sorted({e.kind for e in l.evidence})})
+    for l in sorted(graph.links, key=lambda l: -l.strength):
+        links.setdefault(l.artwork_id, []).append(
+            {"theme_id": l.theme_id, "lens": lens_of.get(l.theme_id, "?"), "strength": l.strength,
+             "explanation": l.explanation,
+             "evidence": [{"kind": e.kind, "detail": e.detail[:EVIDENCE_CHARS]} for e in l.evidence]})
     return {
         "brief": brief, "exhibit_size": size,
-        "lenses": {k: {"summary": r.summary, "reasoning": r.reasoning} for k, r in lenses.items()},
+        "lenses": {k: {"summary": r.summary, "reasoning": r.reasoning,
+                       "themes": [t.model_dump(include={"theme_id", "name", "description", "rationale"}) for t in r.themes],
+                       "pairs": [{"a": p.a, "b": p.b, "type": p.type, "explanation": p.explanation}
+                                 for p in r.pairs if p.a in shown and p.b in shown]}
+                   for k, r in lenses.items()},
         "pair_types": {k: pair_type_definitions(k) for k in lenses},
-        "themes": [{"theme_id": t.theme_id, "lens": t.lens, "name": t.name, "description": t.description}
-                   for t in graph.themes],
+        "themes": [{"theme_id": t.theme_id, "lens": t.lens} for t in graph.themes],
         "candidates": [{"artwork_id": a, "title": paintings[a].title if a in paintings else a,
                         "artist": paintings[a].artist if a in paintings else None,
                         "date": paintings[a].date if a in paintings else None,
-                        "links": links.get(a, []), "best": best.get(a), "criteria": criteria[a].model_dump()}
-                       for a in candidates if a in criteria],
-        "lens_pairs": [{"a": p.a, "b": p.b, "type": p.type, "explanation": p.explanation}
-                       for r in lenses.values() for p in r.pairs if p.a in candidates and p.b in candidates],
+                        "links": links.get(a, []),
+                        "neighbours": [n[0] for n in (neighbours or {}).get(a, [])]}
+                       for a in candidates],
         **({"refine": refine} if refine else {}),
     }
+
+
+def cards_by_id(content: list[dict]) -> dict[str, list[dict]]:
+    """get_cards' content (each painting's record as text, then its image) grouped by painting."""
+    cards: dict[str, list[dict]] = {}
+    current = None
+    for block in content:
+        if block.get("type") == "text":
+            try:
+                current = json.loads(block["text"])["artwork_id"]
+            except (ValueError, KeyError, TypeError):
+                continue
+        if current:
+            cards.setdefault(current, []).append(block)
+    return cards
+
+
+def render(d: dict, cards: dict[str, list[dict]] | None = None) -> list[dict]:
+    """The dossier as the curator reads it: the brief and the lenses' reports as text, then each candidate (its card
+    and image when we have them, what it looks like, every link with its evidence)."""
+    cards = cards or {}
+    head = [f"# Brief\n{d['brief']}\n\nMake an exhibit of {d['exhibit_size']} paintings."]
+    if d.get("refine"):
+        r = d["refine"]
+        head.append(f"# Refine\nThe user saw the current exhibit ({', '.join(r['current'])}) and asks: "
+                    f"\"{r['feedback']}\"\nKeep: {', '.join(r['keep']) or 'nothing in particular'}")
+    head.append("# The lenses' research")
+    for lens, r in d["lenses"].items():
+        lines = [f"## {lens}", r["summary"]]
+        if r["reasoning"]:
+            lines.append(f"How it read the brief: {r['reasoning']}")
+        lines.append("Themes:")
+        lines += [f"- `{t['theme_id']}` {t['name']}: {t['description']}"
+                  + (f" Why it answers the brief: {t['rationale']}" if t.get("rationale") else "") for t in r["themes"]]
+        lines.append("Pair types:")
+        lines += [f"- `{k}`: {v}" for k, v in d["pair_types"].get(lens, {}).items()]
+        if r["pairs"]:
+            lines.append("Pairs it proposed:")
+            lines += [f"- {p['a']} ↔ {p['b']} (`{p['type']}`): {p['explanation']}" for p in r["pairs"]]
+        head.append("\n".join(lines))
+    head.append(f"# The candidates ({len(d['candidates'])})\nEach: its card and image, the candidates it looks most "
+                "like (compared by their images), then every link the lenses made to it, strongest first.")
+    blocks = [{"type": "text", "text": "\n\n".join(head)}]
+    for c in d["candidates"]:
+        blocks.append({"type": "text", "text": f"## {c['artwork_id']}: {c['title']}, {c['artist'] or 'unknown artist'}"
+                                               f"{', ' + c['date'] if c['date'] else ''}"})
+        blocks += cards.get(c["artwork_id"], [])
+        lines = [f"Looks like: {', '.join(c['neighbours'])}"] if c["neighbours"] else []
+        lines.append("Links:")
+        for l in c["links"]:
+            ev = "; ".join(f"{e['kind']}: \"{e['detail']}\"" for e in l["evidence"])
+            lines.append(f"- `{l['theme_id']}` ({l['lens']}, strength {l['strength']:.1f}): {l['explanation']} "
+                         f"Evidence: {ev}")
+        blocks.append({"type": "text", "text": "\n".join(lines)})
+    blocks[-1]["cache_control"] = {"type": "ephemeral"}   # the retry rereads it all at a tenth of the price
+    return blocks
 
 
 def check(c: Curation, d: dict, paintings: dict[str, PaintingSummary]) -> list[str]:
@@ -94,19 +162,15 @@ def check(c: Curation, d: dict, paintings: dict[str, PaintingSummary]) -> list[s
     size, ids = d["exhibit_size"], {x["artwork_id"] for x in d["candidates"]}
     themes = {t["theme_id"] for t in d["themes"]}
     types = {t for ts in d["pair_types"].values() for t in ts}   # the type names (keys) of every lens's list
-    neighbours = {x["artwork_id"]: set(x["criteria"]["neighbours"]) for x in d["candidates"]}
+    neighbours = {x["artwork_id"]: set(x["neighbours"]) for x in d["candidates"]}
     sections = {s.section_id: s for s in c.sections}
     picked = [p.artwork_id for p in c.picks]
 
     if len(picked) != size or len(set(picked)) != size:
         errors.append(f"pick exactly {size} different paintings (you picked {len(set(picked))})")
     errors += [f"{a} is not a candidate" for a in picked if a not in ids]
-    if sum(s.slots for s in c.sections) != size:
-        errors.append(f"section slots must add up to {size}")
     for s in c.sections:
         mine = [p for p in c.picks if p.section_id == s.section_id]
-        if len(mine) != s.slots:
-            errors.append(f"section {s.section_id} has {s.slots} slots but {len(mine)} picks")
         if sum(p.role == "anchor" for p in mine) != 1:
             errors.append(f"section {s.section_id} needs exactly one anchor")
         errors += [f"unknown theme {t} in {s.section_id}" for t in s.theme_ids if t not in themes]
@@ -134,13 +198,15 @@ def check(c: Curation, d: dict, paintings: dict[str, PaintingSummary]) -> list[s
 
 
 async def curate(brief: str, size: int, lenses: dict[str, LensResult], graph: ConceptGraph,
-                 paintings: dict[str, PaintingSummary], criteria: dict[str, PaintingCriteria],
-                 scores: dict[str, float], client=None, model: str = MODEL, refine: dict | None = None) -> Curation:
-    """The checked curation; raises RuntimeError if it still breaks the rules after one retry."""
+                 paintings: dict[str, PaintingSummary], neighbours: dict[str, list] | None = None,
+                 cards: dict[str, list[dict]] | None = None, client=None, model: str = MODEL,
+                 refine: dict | None = None) -> Curation:
+    """The checked curation; raises RuntimeError if it still breaks the rules after one retry. cards: each painting's
+    record and image (cards_by_id of the get_cards tool); without them the curator reads titles only."""
     client = client or llm.client()
-    d = dossier(brief, size, lenses, graph, paintings, criteria, scores, refine)
+    d = dossier(brief, size, lenses, graph, paintings, neighbours, refine)
     system = PROMPT.read_text().replace("{{exhibit_size}}", str(size))
-    messages = [{"role": "user", "content": json.dumps(d, ensure_ascii=False)}]
+    messages = [{"role": "user", "content": render(d, cards)}]
     for attempt in (1, 2):
         # tool_choice stays "auto": Opus models refuse a forced tool call; the prompt asks for submit_exhibit, and an
         # answer without it counts as a failed attempt
@@ -188,8 +254,3 @@ def pairs_shown(curation: Curation, lenses: dict[str, LensResult]) -> list[Pair]
     lens_pairs = [p for r in lenses.values() for p in r.pairs if p.a in shown and p.b in shown]
     return unique_pairs(lens_pairs + [Pair(**p.model_dump(), proposed_by="curator") for p in curation.pairs])
 
-
-def normalized(weights: dict[str, float], lenses: list[str]) -> dict[str, float]:
-    w = {k: max(float(weights.get(k, 0)), 0.0) for k in lenses}
-    total = sum(w.values())
-    return {k: round(v / total, 3) for k, v in w.items()} if total else {}

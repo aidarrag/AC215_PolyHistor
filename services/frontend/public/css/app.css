@@ -130,7 +130,6 @@ button.angle:hover, button.angle.on { border-color: var(--ink-2); background: va
 #map .tlink { stroke-width: 1.2; stroke-opacity: .45; }
 #map .hit { fill: none; stroke: transparent; stroke-width: 12; cursor: pointer; pointer-events: stroke; }
 #map .theme.dim { opacity: .2; }
-#map .tlink.cross { stroke-dasharray: 4 3; stroke-opacity: .35; }
 #map .tlink.lit { stroke-width: 2.5; stroke-opacity: .9; }
 #map .theme text { font-size: 11.5px; fill: var(--ink-2); paint-order: stroke; stroke: var(--surface); stroke-width: 3px; }
 #map .node.candidate { opacity: .75; }

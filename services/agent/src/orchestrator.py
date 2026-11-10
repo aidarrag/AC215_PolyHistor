@@ -2,14 +2,15 @@
 
   1. Research   run_lenses: every lens at once (a failed lens is reported, not fatal). Each returns themes, links
                 with evidence, its reasoning, and up to 5 typed painting pairs.
-  2. Connect    merge everything into one graph; cross-link each painting to the other themes it also fits (Haiku,
-                src/crosslink.py); compute each candidate's criteria and image neighbours (code, src/selection.py).
-  3. Curate     one strong-model call (src/curator.py): 3-5 sections rated core or supporting, the exhibit by section
-                with roles, pairs across lenses and sections, a bench, the argument, lens weights. Checked by code.
-  4. Interact   on the page (services/frontend): swaps, locks and replacements, ranked with these fields.
+  2. Connect    merge everything into one graph (code), and fetch what the curator needs besides it (prepare()): each
+                painting's card (record and a small image) and its image neighbours (CLIP).
+  3. Curate     one strong-model call (src/curator.py) that reads all of it and finds the connections across lenses:
+                3-5 sections rated core or supporting, the exhibit by section with roles, pairs across lenses and
+                sections, a bench, the argument. Checked by code.
+  4. Interact   on the page (services/frontend): select, swap, add, remove, keep, refine.
 
-Steps 2-3 call a model only when there is an API key and at least one real lens (AGENT_FAKE runs stay free); without
-them, or if the curator fails its checks twice, the exhibit is the rule's choice (curated_by "rule").
+The curator runs only when there is an API key and at least one real lens (AGENT_FAKE runs stay free); without them,
+or if it fails its checks twice, the exhibit is the rule's choice (src/selection.py, curated_by "rule").
 """
 
 import asyncio
@@ -18,7 +19,6 @@ import time
 
 from polyhistor_schema import ConceptGraph, ExhibitRequest, ExhibitResponse, LensResult, PaintingLink, RefineRequest
 from polyhistor_schema.logging import duration, log
-from src import crosslink as crosslinking
 from src import curator, llm, selection
 from src.fake import fake_lenses, fake_run
 from src.lens import LensRun, available_lenses, run_lens
@@ -73,7 +73,7 @@ def merge(results: list[LensResult]) -> ConceptGraph:
 
 
 def models_available(req: ExhibitRequest, client) -> bool:
-    """Cross-linking and the curator call a model: only with a key, and not when every lens is fake (free runs)."""
+    """The curator calls a model: only with a key, and not when every lens is fake (free runs)."""
     if set(req.lenses or available_lenses()) <= fake_lenses(available_lenses()):
         return False
     try:
@@ -83,12 +83,29 @@ def models_available(req: ExhibitRequest, client) -> bool:
         return False
 
 
-async def neighbours(graph: ConceptGraph, connect) -> dict[str, list]:
-    """Each candidate's 3 most image-similar paintings in the pool (for the criteria and for checking visual echoes)."""
-    async with connect() as tools:
-        content, failed = await tools.call("image_neighbours", {"artwork_ids": graph.artwork_ids, "k": 3})
-    found = {} if failed else json.loads(content[0]["text"])
+async def _call(connect, name: str, args: dict) -> list | None:
+    """One tool call for the orchestrator; a failure is logged and returns None (the curator can do without)."""
+    try:
+        async with connect() as tools:
+            content, failed = await tools.call(name, args)
+        if failed:
+            raise RuntimeError(content[0].get("text", "")[:200])
+        return content
+    except Exception as err:
+        log("agent", "FACTS", f"{name} skipped: {type(err).__name__}: {err}", level="warning")
+        return None
+
+
+def _json(content: list | None) -> dict:
+    found = json.loads(content[0]["text"]) if content else {}
     return found if isinstance(found, dict) else {}
+
+
+async def prepare(artwork_ids: list[str], connect) -> tuple[dict, dict]:
+    """What the curator reads besides the research: (image neighbours, cards), fetched at the same time."""
+    near, content = await asyncio.gather(_call(connect, "image_neighbours", {"artwork_ids": artwork_ids, "k": 3}),
+                                         _call(connect, "get_cards", {"artwork_ids": artwork_ids}))
+    return _json(near), curator.cards_by_id(content) if content else {}
 
 
 def curated(response: dict, curation, lenses: dict[str, LensResult]) -> ExhibitResponse:
@@ -98,12 +115,11 @@ def curated(response: dict, curation, lenses: dict[str, LensResult]) -> ExhibitR
     return ExhibitResponse(**response, curated_by="curator", exhibit=[p.artwork_id for p in picks],
                            argument=curation.argument, sections=curation.sections, picks=picks,
                            bench={b.section_id: b.artwork_ids for b in curation.bench},
-                           pairs=curator.pairs_shown(curation, lenses),
-                           weights=curator.normalized(curation.weights, list(lenses)))
+                           pairs=curator.pairs_shown(curation, lenses))
 
 
-async def refine(req: RefineRequest, client=None, progress=_quiet) -> ExhibitResponse:
-    """Re-run only the curator on an exhibit's existing research (no lenses, no cross-check: about 40 s), following
+async def refine(req: RefineRequest, connect=Tools.connect, client=None, progress=_quiet) -> ExhibitResponse:
+    """Re-run only the curator on an exhibit's existing research (no lenses: about a minute), following
     the user's feedback and keeping the paintings they chose. Fails rather than falling back: the user asked for this."""
     prev = req.exhibit
     size = req.exhibit_size or len(prev.exhibit)
@@ -111,18 +127,16 @@ async def refine(req: RefineRequest, client=None, progress=_quiet) -> ExhibitRes
     if len(keep) > size:
         raise ValueError(f"{len(keep)} paintings kept but the exhibit holds {size}")
     progress(f"The curator is reworking the exhibit: \"{req.feedback}\"")
-    criteria = prev.criteria or selection.criteria(prev.graph)
-    curation = await curator.curate(prev.brief, size, prev.lenses, prev.graph, prev.paintings, criteria,
-                                    selection.scores(prev.graph), client=client,
-                                    refine={"feedback": req.feedback, "keep": keep, "current": prev.exhibit})
+    near, cards = await prepare(prev.graph.artwork_ids, connect)
+    curation = await curator.curate(prev.brief, size, prev.lenses, prev.graph, prev.paintings, near, cards,
+                                    client=client, refine={"feedback": req.feedback, "keep": keep, "current": prev.exhibit})
     base = dict(brief=prev.brief, graph=prev.graph, lenses=prev.lenses, paintings=prev.paintings,
-                failed_lenses=prev.failed_lenses, scores=prev.scores, criteria=criteria, traces=None)
+                failed_lenses=prev.failed_lenses, traces=None)
     log("agent", "REFINE", f"\"{req.feedback}\" · {len(keep)} kept -> {len(curation.sections)} ideas")
     return curated(base, curation, prev.lenses)
 
 
-async def build_exhibit(req: ExhibitRequest, connect=Tools.connect, client=None,
-                        crosslink_client=None, progress=_quiet) -> ExhibitResponse:
+async def build_exhibit(req: ExhibitRequest, connect=Tools.connect, client=None, progress=_quiet) -> ExhibitResponse:
     """progress(message) is called as each stage finishes (src/jobs.py shows it on the page)."""
     started = time.time()
     lens_names = req.lenses or available_lenses()
@@ -135,32 +149,15 @@ async def build_exhibit(req: ExhibitRequest, connect=Tools.connect, client=None,
     paintings = {a: p for r in runs.values() for a, p in r.paintings.items()}
     use_models = models_available(req, client)
 
-    # 2. Connect: each step improves the exhibit but isn't required for one, so a failure is logged, not raised
-    if use_models and len(graph.themes) > 1 and crosslinking.ENABLED:
-        try:
-            progress("Checking which paintings also fit the other lenses' angles")
-            async with connect() as tools:
-                graph.links += await crosslinking.crosslink(req.brief, graph, tools, client=crosslink_client or client)
-        except Exception as err:
-            log("agent", "CROSSLINK", f"skipped: {type(err).__name__}: {err}", level="warning")
-    near: dict[str, list] = {}
-    if use_models:   # only the curator uses them (criteria, and checking visual echoes)
-        try:
-            near = await neighbours(graph, connect)
-        except Exception as err:
-            log("agent", "NEIGHBOURS", f"skipped: {type(err).__name__}: {err}", level="warning")
-    criteria = selection.criteria(graph, near)
-    scores = selection.scores(graph)
-
     # 3. Curate, or fall back to the rule
     response = dict(brief=req.brief, graph=graph, lenses=lenses, paintings=paintings, failed_lenses=failed,
-                    scores=scores, criteria=criteria,
                     traces={k: r.trace for k, r in runs.items()} if req.debug else None)
     curation = None
     if use_models:
         progress(f"The curator is organising {len(graph.artwork_ids)} paintings into ideas and choosing {req.exhibit_size}")
         try:
-            curation = await curator.curate(req.brief, req.exhibit_size, lenses, graph, paintings, criteria, scores,
+            near, cards = await prepare(graph.artwork_ids, connect)
+            curation = await curator.curate(req.brief, req.exhibit_size, lenses, graph, paintings, near, cards,
                                             client=client)
         except Exception as err:
             log("agent", "CURATOR", f"falling back to the rule: {type(err).__name__}: {err}", level="warning")
@@ -172,7 +169,7 @@ async def build_exhibit(req: ExhibitRequest, connect=Tools.connect, client=None,
                                  pairs=curator.unique_pairs([p for r in lenses.values() for p in r.pairs]))
 
     log("agent", "EXHIBIT", f"\"{req.brief}\" -> {len(graph.themes)} themes · {len(graph.artwork_ids)} candidates · "
-        f"{len(graph.links)} links ({sum(l.added_by == 'orchestrator' for l in graph.links)} cross-linked) · "
+        f"{len(graph.links)} links · "
         f"{len(result.sections)} sections · {len(result.pairs)} pairs · exhibit of {len(result.exhibit)} by the "
         f"{result.curated_by} in {duration(time.time() - started)}"
         + (f" ({len(failed)} lens{'es' if len(failed) > 1 else ''} failed)" if failed else ""))

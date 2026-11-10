@@ -5,7 +5,7 @@
 //   PaintingLink (painting -> theme, strength, explanation, evidence) -> a painting's themes, and the edges:
 //               two paintings linked to the same theme are an edge on that theme, grounded when both links are
 //               (catalog or tags evidence), inferred otherwise (web, image, the model's knowledge)
-//   exhibit   -> the ordered checklist; scores -> relevance; weights -> how much each lens counts
+//   exhibit   -> the ordered checklist
 //   sections, picks, bench, argument (the orchestrator's curator, when curated_by is "curator") -> the exhibit's
 //               ideas, each painting's section and role, alternates per section, the opening text
 //   pairs     -> typed painting<->painting relations ("artist:influence", ...) from the lenses and the curator: drawn
@@ -74,8 +74,8 @@ function deriveEdges(themes, paintings, TOP_K = 2) {
   return edges;
 }
 
-/** Placeholder score when the orchestrator sent none: the same rule as orchestrator.score_candidates. */
-function fallbackScores(links, lensOf) {
+/** A painting's relevance, for ranking alternatives: the sum of its links' strengths, plus a bonus per extra lens. */
+function relevance(links, lensOf) {
   const score = {}, lenses = {};
   links.forEach((l) => { score[l.artwork_id] = (score[l.artwork_id] || 0) + l.strength; (lenses[l.artwork_id] ||= new Set()).add(lensOf[l.theme_id]); });
   return Object.fromEntries(Object.keys(score).map((a) => [a, Math.round((score[a] + 0.5 * (lenses[a].size - 1)) * 1e4) / 1e4]));
@@ -89,11 +89,10 @@ function fallbackScores(links, lensOf) {
 export function buildModel(resp, allLenses = [], cssVars = {}) {
   const lensIds = [...new Set([...allLenses, ...Object.keys(resp.lenses || {}), ...Object.keys(resp.failed_lenses || {})])];
   const color = lensPalette(lensIds, cssVars);
-  const weights = resp.weights && Object.keys(resp.weights).length ? resp.weights : Object.fromEntries(lensIds.map((l) => [l, 1 / Math.max(1, lensIds.length)]));
   const lenses = lensIds.map((id) => ({
     id, label: LENS_LABELS[id] || id, color: color[id],
     result: resp.lenses?.[id] || null, failed: resp.failed_lenses?.[id] || null,
-    weight: weights[id] ?? 0, trace: resp.traces?.[id] || null,
+    trace: resp.traces?.[id] || null,
   }));
   const lensOf = {};
   const themes = (resp.graph?.themes || []).map((t) => { lensOf[t.theme_id] = t.lens; return { id: t.theme_id, lens: t.lens, label: t.name, summary: t.description, rationale: t.rationale, color: null, count: 0 }; });
@@ -101,7 +100,7 @@ export function buildModel(resp, allLenses = [], cssVars = {}) {
   const THEME = Object.fromEntries(themes.map((t) => [t.id, t]));
 
   const links = (resp.graph?.links || []).map((l) => ({ ...l, support: support(l), lens: lensOf[l.theme_id] }));
-  const scores = resp.scores && Object.keys(resp.scores).length ? resp.scores : fallbackScores(links, lensOf);
+  const scores = relevance(links, lensOf);
   const paintings = new Map();
   (resp.graph?.artwork_ids || []).forEach((id) => {
     const s = resp.paintings?.[id] || { artwork_id: id, title: id };
@@ -119,7 +118,7 @@ export function buildModel(resp, allLenses = [], cssVars = {}) {
 
   // The curator's structure (empty when the rule chose the exhibit) and the typed pairs
   const sections = (resp.sections || []).map((s) => ({ id: s.section_id, title: s.title, idea: s.idea, rating: s.rating,
-    themeIds: s.theme_ids, slots: s.slots, why: s.why }));
+    themeIds: s.theme_ids }));
   const pickOf = new Map((resp.picks || []).map((p) => [p.artwork_id, p]));
   // One pair per two paintings and type, in either order (older responses could repeat a lens's pair as the curator's)
   const seenPair = new Set();
@@ -128,9 +127,9 @@ export function buildModel(resp, allLenses = [], cssVars = {}) {
     .map((p) => ({ ...p, lens: p.type.split(":")[0], label: p.type.split(":")[1] || p.type }));
 
   return { brief: resp.brief, exhibit: [...(resp.exhibit || [])], lenses, LENS: Object.fromEntries(lenses.map((l) => [l.id, l])),
-    themes, THEME, paintings, links, edges, scores, weights: { ...weights },
+    themes, THEME, paintings, links, edges, scores,
     curatedBy: resp.curated_by || "rule", argument: resp.argument || "", sections, pickOf, bench: resp.bench || {},
-    pairs, criteria: resp.criteria || {} };
+    pairs };
 }
 
 /** The lenses that found a painting, in a stable order. */
@@ -148,7 +147,7 @@ export function ideasOf(M) {
       .map((s) => ({ ...s, themes: s.themeIds.map((t) => M.THEME[t]).filter(Boolean) }));
   }
   const used = new Set(M.links.filter((l) => M.exhibit.includes(l.artwork_id)).map((l) => l.theme_id));
-  return [{ id: "all", title: "The exhibit", idea: "", rating: null, slots: M.exhibit.length, why: "",
+  return [{ id: "all", title: "The exhibit", idea: "", rating: null,
             themes: M.themes.filter((t) => used.has(t.id)) }];
 }
 

@@ -20,7 +20,7 @@ const S = {
   resp: null, M: null, ideas: [], ideaOf: new Map(),   // ideaOf: painting -> the idea (section) it belongs to
   exhibit: [], selected: null, swapping: false, browsing: false, lens: null,
   theme: null,   // the panel shows: a painting (selected) > a theme (clicked angle) > a lens (clicked in the filter)
-  lenses: [], records: new Map(), busy: false,
+  lenses: [], records: new Map(), near: null, busy: false,   // near: image neighbours in the pool, fetched on first use
   keep: new Set(),   // paintings the user chose (swapped in, added, or marked Keep): a refinement keeps them
 };
 const map = new ExhibitMap($("#map"), $("#mapWrap"), $("#tip"), { select: (id) => select(id), openTheme: (t) => openTheme(t) }, DataService.imageUrl);
@@ -45,7 +45,7 @@ function setStatus(msg, kind) { const s = $("#status"); s.textContent = msg || "
 
 // ---------- load a response ----------
 function load(resp) {
-  S.resp = resp; S.M = buildModel(resp, S.lenses);
+  S.resp = resp; S.M = buildModel(resp, S.lenses); S.near = null;
   S.ideas = ideasOf(S.M);
   S.ideaOf = new Map([...S.M.paintings.keys()].map((id) => [id, bestIdea(S.M, S.ideas, id)]));
   S.exhibit = [...resp.exhibit]; S.selected = null; S.swapping = false; S.browsing = false; S.lens = null; S.theme = null;
@@ -58,10 +58,10 @@ function load(resp) {
 function select(id) { S.selected = id; S.swapping = false; S.browsing = false; render(); }
 function openTheme(themeId) { S.theme = themeId; S.selected = null; S.swapping = false; S.browsing = false; render(); }
 function back() { S.selected = null; S.swapping = false; S.browsing = false; render(); }   // to the theme or lens it came from
-/** Every link to a theme (the lenses' own and the cross-links), strongest first. */
+/** Every link to a theme, strongest first. */
 const themeLinks = (themeId) => S.M.links.filter((l) => l.theme_id === themeId).sort((a, b) => b.strength - a.strength);
-/** The paintings a lens found itself (not its cross-links). */
-const lensPaintings = (lens) => [...new Set(S.M.links.filter((l) => l.lens === lens && l.added_by !== "orchestrator").sort((a, b) => b.strength - a.strength).map((l) => l.artwork_id))];
+/** The paintings a lens found. */
+const lensPaintings = (lens) => [...new Set(S.M.links.filter((l) => l.lens === lens).sort((a, b) => b.strength - a.strength).map((l) => l.artwork_id))];
 function remove(id) { S.exhibit = S.exhibit.filter((x) => x !== id); S.keep.delete(id); S.selected = null; render(); }
 function add(id) {
   if (inExhibit(id)) return;
@@ -111,7 +111,7 @@ function render() {
   $("#mapTitle").textContent = mode === "theme" ? `"${t.label}": its ${themeLinks(S.theme).length} paintings`
     : mode === "lens" ? `The ${l.label.toLowerCase()} lens: ${S.M.themes.filter((x) => x.lens === S.lens).length} angles, ${new Set(S.M.links.filter((x) => x.lens === S.lens).map((x) => x.artwork_id)).size} paintings`
     : "Map of the exhibit";
-  $("#mapNote").textContent = mode === "ideas" ? "" : "Large: in the exhibit · solid line: the lens found it · dashed: connected in the cross-check";
+  $("#mapNote").textContent = mode === "ideas" ? "" : "Large: in the exhibit · lines: a painting's links to the angles";
   map.render(S.M, { mode, lens: S.lens, theme: S.theme, ideas: S.ideas, ideaOf: S.ideaOf, exhibit: S.exhibit, candidates, selected: S.selected });
 }
 
@@ -265,11 +265,9 @@ function renderPanel() {
     .split(/(?<=[.!?])\s+/).filter((x) => !/\b(fit \d|evidence|lenses? agree|criteria|score)\b/i.test(x)).join(" ");
   pane.appendChild(el("p", "why", esc(reason)));
 
-  // Found by: each lens that found this painting itself (added_by "lens"), with its strongest theme for it.
-  // Also connects to: every other theme it links to, including the orchestrator's cross-links (a quick check of the
-  // painting's text against other lenses' themes, not a lens's own research).
+  // Found by: each lens that found this painting, with its strongest theme for it. Also connects to: its other themes.
   const links = S.M.links.filter((l) => l.artwork_id === id).sort((a, b) => b.strength - a.strength);
-  const found = [...new Map(links.filter((l) => l.added_by !== "orchestrator").map((l) => [l.lens, l])).values()]
+  const found = [...new Map(links.map((l) => [l.lens, l])).values()]
     .sort((a, b) => b.strength - a.strength);   // links are sorted, so the first per lens is its strongest
   const others = links.filter((l) => !found.includes(l));
   const evidence = (l) => `<details><summary class="ev">${support(l) === "grounded" ? "Grounded in the data" : support(l) === "web" ? "From a web source" : "Inferred"}: evidence</summary>${l.evidence.map((e) => `<div class="ev">${esc(EVIDENCE_LABEL[e.kind] || e.kind)}: ${esc(e.detail)}${e.source_url ? ` <a href="${esc(e.source_url)}" target="_blank" rel="noopener">source</a>` : ""}</div>`).join("")}</details>`;
@@ -301,8 +299,12 @@ function renderPanel() {
     });
   }
 
-  // Paintings like it: its image neighbours among the paintings the lenses found (CLIP, from the orchestrator)
-  const looks = (S.resp.criteria?.[id]?.neighbours || []).filter((x) => S.M.paintings.has(x));
+  // Paintings like it: its image neighbours among the paintings the lenses found (CLIP), fetched once per exhibit
+  if (S.near === null) {
+    S.near = {};
+    DataService.neighbours([...S.M.paintings.keys()]).then((n) => { S.near = n; if (S.selected) renderPanel(); }).catch(() => {});
+  }
+  const looks = (S.near[id] || []).map((n) => n[0]).filter((x) => S.M.paintings.has(x));
   if (looks.length) { pane.appendChild(el("h4", null, "Looks like")); pane.appendChild(thumbs(looks)); }
   const sameArtist = p.artist ? [...S.M.paintings.values()].filter((q) => q.id !== id && q.artist === p.artist).map((q) => q.id) : [];
   if (sameArtist.length) { pane.appendChild(el("h4", null, `More by ${esc(p.artist)}`)); pane.appendChild(thumbs(sameArtist)); }
@@ -324,7 +326,7 @@ function renderTheme(pane) {
   pane.appendChild(el("h4", null, `Paintings on this angle (${links.length})`));
   links.forEach((l) => {
     const q = P(l.artwork_id);
-    const row = el("div", "alt", `<img alt=""><div><button class="link">${esc(q.title)}</button><div class="why">${esc(byline(q))}${l.added_by === "orchestrator" ? " · connected in the cross-check" : ""}</div><div class="why">${esc(l.explanation)}</div></div>`);
+    const row = el("div", "alt", `<img alt=""><div><button class="link">${esc(q.title)}</button><div class="why">${esc(byline(q))}</div><div class="why">${esc(l.explanation)}</div></div>`);
     row.querySelector("img").src = DataService.imageUrl(l.artwork_id);
     row.querySelector("button").addEventListener("click", () => select(l.artwork_id));
     if (inExhibit(l.artwork_id)) row.appendChild(el("span", "k", "In the exhibit"));

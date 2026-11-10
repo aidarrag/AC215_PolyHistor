@@ -24,8 +24,8 @@ Tools
   similar_paintings  paintings that look like a given one (CLIP image vectors)
   search_wikipedia   background research on Wikipedia: artists, movements, events, places (Kyle; the one tool that
                      doesn't call our API)
-  get_records        several paintings' records and tags at once, no images  } for the orchestrator only
-  image_neighbours   which of a set of paintings look most alike (CLIP)      }
+  get_cards          several paintings as the curator sees them: record and a small image  } for the orchestrator
+  image_neighbours   which of a set of paintings look most alike (CLIP)                    } only
 """
 
 import asyncio
@@ -46,6 +46,8 @@ from polyhistor_schema.logging import log
 API_URL = os.environ.get("API_URL", "http://api:8000")
 MATCHED_TEXT_CHARS = 400   # a search hit's matching passage, cut to this length
 IMAGE_MAX_SIDE = 512       # images sent to the agent: enough to see the painting, few tokens
+CARD_IMAGE_SIDE = 320      # the curator's thumbnails: ~100 tokens each (width x height / 750), so 60 cost ~6k tokens
+CARD_DESCRIPTION_CHARS = 600
 
 WIKIPEDIA_URL = "https://en.wikipedia.org/w/api.php"
 # Wikimedia asks every client to name itself and give a way to reach its owners (a URL or an email address)
@@ -205,32 +207,6 @@ async def similar_paintings(artwork_id: str, top_k: int = 10) -> str:
 
 # ---------------------------------------------------------------------------- orchestrator-only tools
 @tool
-async def get_records(artwork_ids: list[str]) -> str:
-    """Several paintings' catalog records and tags at once, without images: title, artist, date, style, medium,
-    place, the description (cut to 800 characters) and who wrote it, and tags. For checking many paintings against
-    themes."""
-    ids = [a for a in artwork_ids if ":" in a][:100]
-
-    async def one(artwork_id: str) -> dict | None:
-        try:
-            a = await _get(f"/artworks/{artwork_id}")
-        except ValueError:
-            return None
-        try:
-            tags = await _get(f"/artworks/{artwork_id}/tags")
-        except ValueError:
-            tags = None
-        return {"artwork_id": a["artwork_id"], "title": a["title"], "artist": a.get("artist"),
-                "date": a.get("date_display"), "style": a.get("style"), "medium": a.get("medium"),
-                "place": a.get("place_of_origin"), "description": (a.get("description") or "")[:800] or None,
-                "description_source": a.get("description_source"), "tags": _tags(tags)}
-
-    records = [r for r in await asyncio.gather(*(one(a) for a in ids)) if r]
-    log("tools", "TOOL", f"get_records {len(ids)} paintings -> {len(records)} records")
-    return json.dumps(records, ensure_ascii=False)
-
-
-@tool
 async def image_neighbours(artwork_ids: list[str], k: int = 3) -> str:
     """For each of these paintings, the k others *among them* whose images look most alike (CLIP cosine similarity):
     {"aic:1": [["aic:2", 0.91], ...], ...}. Paintings without an image vector are left out."""
@@ -239,6 +215,37 @@ async def image_neighbours(artwork_ids: list[str], k: int = 3) -> str:
     neighbours = response.json()
     log("tools", "TOOL", f"image_neighbours {len(artwork_ids)} paintings, k={k} -> {len(neighbours)} with neighbours")
     return json.dumps(neighbours, ensure_ascii=False)
+
+
+@tool
+async def get_cards(artwork_ids: list[str]) -> list:
+    """Several paintings as the curator sees them, in order: for each, its record (title, artist, date, style, medium,
+    the description cut to a few sentences and who wrote it) as text, then a small image."""
+    ids = [a for a in dict.fromkeys(artwork_ids) if ":" in a][:100]
+
+    async def one(artwork_id: str) -> list:
+        try:
+            a = await _get(f"/artworks/{artwork_id}")
+        except ValueError:
+            return []
+        description = _cut(a.get("description") or "", CARD_DESCRIPTION_CHARS)
+        card = {"artwork_id": a["artwork_id"], "title": a["title"], "artist": a.get("artist"),
+                "date": a.get("date_display"), "style": a.get("style"), "medium": a.get("medium"),
+                "description": description or None,
+                "description_by": "a museum curator" if a.get("description_source") == "catalog" else
+                                  "a model" if a.get("description_source") == "generated" else None}
+        content: list = [json.dumps({k: v for k, v in card.items() if v}, ensure_ascii=False)]
+        if a.get("image_local_path"):
+            response = await api().get(f"/{a['image_local_path']}")
+            if response.is_success:
+                content.append({"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
+                                "data": base64.b64encode(_shrink(response.content, CARD_IMAGE_SIDE)).decode()}})
+        return content
+
+    cards = await asyncio.gather(*(one(a) for a in ids))
+    log("tools", "TOOL", f"get_cards {len(ids)} paintings -> {sum(1 for c in cards if c)} cards, "
+        f"{sum(len(c) - 1 for c in cards if c)} images")
+    return [x for c in cards for x in c]
 
 
 _wiki_client: httpx.AsyncClient | None = None
@@ -311,11 +318,11 @@ def _cut(text: str, limit: int) -> str:
     return head[:head.rfind(" ")].rstrip(",;:") + " …"
 
 
-def _shrink(data: bytes) -> bytes:
-    """The image as a JPEG at most IMAGE_MAX_SIDE pixels on its longest side."""
+def _shrink(data: bytes, side: int = IMAGE_MAX_SIDE) -> bytes:
+    """The image as a JPEG at most `side` pixels on its longest side."""
     with PILImage.open(io.BytesIO(data)) as im:
         im = im.convert("RGB")
-        im.thumbnail((IMAGE_MAX_SIDE, IMAGE_MAX_SIDE))
+        im.thumbnail((side, side))
         out = io.BytesIO()
         im.save(out, format="JPEG", quality=85)
         return out.getvalue()

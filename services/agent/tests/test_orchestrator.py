@@ -1,4 +1,4 @@
-"""Orchestrator: criteria and the rule, cross-linking, the curator's checks, and its fallback.
+"""Orchestrator: the rule, the curator's input and checks, and its fallback.
 With a fake Claude: no cost. Run with `make test-agent`."""
 
 import asyncio
@@ -9,7 +9,6 @@ from types import SimpleNamespace
 from polyhistor_schema import (ConceptGraph, Evidence, ExhibitRequest, LensResult, Pair, PaintingLink,
                                PaintingSummary, Theme)
 from src import curator, orchestrator, selection
-from src.crosslink import crosslink
 from src.lens import LensRun, pair_types
 
 
@@ -33,14 +32,7 @@ PAINTINGS = {f"p{i}": PaintingSummary(artwork_id=f"p{i}", title=f"P{i}", artist=
              for i in range(1, 7)}
 
 
-# ---------------------------------------------------------------------------- criteria and the rule
-def test_criteria_are_checkable_facts():
-    c = selection.criteria(GRAPH, {"p1": [["p2", 0.9]]})
-    assert (c["p4"].agreement, c["p4"].fit) == (2, 0.6)
-    assert c["p1"].evidence == "catalog" and c["p6"].evidence == "generated" and c["p5"].evidence == "knowledge"
-    assert c["p1"].neighbours == ["p2"]
-
-
+# ---------------------------------------------------------------------------- the rule
 def test_rule_spreads_across_themes_caps_artists_and_prefers_grounded_evidence():
     picked = selection.choose(GRAPH, PAINTINGS, 4)
     assert picked[0] == "p4"                                    # two lenses: 0.6 + 0.6 + agreement bonus
@@ -48,34 +40,6 @@ def test_rule_spreads_across_themes_caps_artists_and_prefers_grounded_evidence()
     assert sum(a in picked for a in ("p1", "p2", "p5")) <= selection.MAX_PER_ARTIST
     g = selection.Graph(GRAPH)
     assert g.value("p1", []) > g.value("p5", [])                # same strength, p5 rests on knowledge alone
-
-
-# ---------------------------------------------------------------------------- cross-linking
-def test_crosslink_adds_new_links_and_drops_bad_ones():
-    records = [{"artwork_id": a, "title": a} for a in GRAPH.artwork_ids]
-
-    class Tools:
-        async def call(self, name, args):
-            return [{"type": "text", "text": json.dumps(records)}], False
-
-    proposed = {"links": [
-        {"artwork_id": "p1", "theme_id": "visual:rain", "strength": 0.7, "explanation": "wet street",
-         "evidence": [{"kind": "catalog", "detail": "rain-soaked"}]},                       # new: kept
-        {"artwork_id": "p1", "theme_id": "historical:boulevards", "strength": 0.9, "explanation": "again",
-         "evidence": [{"kind": "tags", "detail": "haussmann"}]},                            # already linked: dropped
-        {"artwork_id": "p9", "theme_id": "visual:rain", "strength": 0.5, "explanation": "?",
-         "evidence": [{"kind": "knowledge", "detail": "?"}]},                               # unknown painting: dropped
-        {"artwork_id": "p2", "theme_id": "visual:rain", "strength": 0.0, "explanation": "no link",
-         "evidence": [{"kind": "knowledge", "detail": "-"}]},                               # out of format: only it goes
-    ]}
-    claude = SimpleNamespace(calls=0)
-
-    async def create(**request):
-        claude.calls += 1
-        return SimpleNamespace(content=[SimpleNamespace(type="tool_use", input=proposed if claude.calls == 1 else {"links": []})])
-    claude.messages = SimpleNamespace(create=create)
-    new = asyncio.run(crosslink("The modern city", GRAPH, Tools(), client=claude, model="fake"))
-    assert [(l.artwork_id, l.theme_id, l.added_by) for l in new] == [("p1", "visual:rain", "orchestrator")]
 
 
 # ---------------------------------------------------------------------------- the curator
@@ -87,12 +51,15 @@ LENSES = {
 }
 
 
+NEAR = {"p1": [["p3", 0.9]], "p3": [["p1", 0.9]]}
+
+
 def curation(**changes):
-    base = {"argument": "The city rebuilt.", "weights": {"historical": 3, "visual": 1},
+    base = {"argument": "The city rebuilt.",
             "sections": [{"section_id": "s1", "title": "Boulevards", "idea": "i", "rating": "core",
-                          "theme_ids": ["historical:boulevards"], "slots": 2, "why": "w"},
+                          "theme_ids": ["historical:boulevards"]},
                          {"section_id": "s2", "title": "Rain", "idea": "i", "rating": "supporting",
-                          "theme_ids": ["visual:rain"], "slots": 1, "why": "w"}],
+                          "theme_ids": ["visual:rain"]}],
             "picks": [{"artwork_id": "p1", "section_id": "s1", "role": "anchor", "reason": "r"},
                       {"artwork_id": "p4", "section_id": "s1", "role": "bridge", "reason": "r"},
                       {"artwork_id": "p3", "section_id": "s2", "role": "anchor", "reason": "r"}],
@@ -103,8 +70,7 @@ def curation(**changes):
 
 
 def dossier():
-    criteria = selection.criteria(GRAPH, {"p1": [["p3", 0.9]], "p3": [["p1", 0.9]]})
-    return curator.dossier("The modern city", 3, LENSES, GRAPH, PAINTINGS, criteria, selection.scores(GRAPH))
+    return curator.dossier("The modern city", 3, LENSES, GRAPH, PAINTINGS, NEAR)
 
 
 def test_pair_types_come_from_each_lens_prompt_file():
@@ -142,26 +108,21 @@ class ScriptedClaude:
 
 
 def test_curator_fixes_its_answer_once_from_the_errors():
-    broken = curation(picks=curation()["picks"][:2])          # 2 picks for 3 slots
+    broken = curation(picks=curation()["picks"][:2])          # 2 picks for an exhibit of 3
     claude = ScriptedClaude(broken, curation())
-    c = asyncio.run(curator.curate("The modern city", 3, LENSES, GRAPH, PAINTINGS,
-                                   selection.criteria(GRAPH, {"p1": [["p3", 0.9]]}), selection.scores(GRAPH),
-                                   client=claude, model="fake"))
+    c = asyncio.run(curator.curate("The modern city", 3, LENSES, GRAPH, PAINTINGS, NEAR, client=claude, model="fake"))
     assert len(c.picks) == 3 and len(claude.requests) == 2
     assert "pick exactly 3" in claude.requests[1]["messages"][-1]["content"][0]["content"]
 
 
 def test_curator_is_reminded_when_it_answers_without_the_tool():
     claude = ScriptedClaude(None, curation())
-    c = asyncio.run(curator.curate("The modern city", 3, LENSES, GRAPH, PAINTINGS,
-                                   selection.criteria(GRAPH, {"p1": [["p3", 0.9]]}), selection.scores(GRAPH),
-                                   client=claude, model="fake"))
+    c = asyncio.run(curator.curate("The modern city", 3, LENSES, GRAPH, PAINTINGS, NEAR, client=claude, model="fake"))
     assert len(c.picks) == 3 and "tool_choice" not in claude.requests[0]
     assert claude.requests[1]["messages"][-1]["content"] == "Call submit_exhibit with the exhibit now."
 
 
 def test_build_exhibit_uses_the_curator_and_falls_back_to_the_rule(monkeypatch):
-    monkeypatch.setattr("src.crosslink.ENABLED", False)
     runs = {k: LensRun(result=r, trace=[], paintings={a: PAINTINGS[a] for a in {l.artwork_id for l in r.links}})
             for k, r in LENSES.items()}
 
@@ -173,7 +134,8 @@ def test_build_exhibit_uses_the_curator_and_falls_back_to_the_rule(monkeypatch):
     async def connect():
         class Tools:
             async def call(self, name, args):
-                return [{"type": "text", "text": json.dumps({"p1": [["p3", 0.9]], "p3": [["p1", 0.9]]})}], False
+                answer = {"image_neighbours": NEAR}.get(name)
+                return ([{"type": "text", "text": json.dumps(answer)}], False) if answer else ([{"type": "text", "text": "no"}], True)
         yield Tools()
 
     req = ExhibitRequest(brief="The modern city", exhibit_size=3)
@@ -183,7 +145,6 @@ def test_build_exhibit_uses_the_curator_and_falls_back_to_the_rule(monkeypatch):
                     bench=[], pairs=[])
     out = asyncio.run(orchestrator.build_exhibit(req, connect=connect, client=ScriptedClaude(good)))
     assert out.curated_by == "curator" and out.exhibit == ["p1", "p2", "p3"]
-    assert out.weights == {"historical": 0.75, "visual": 0.25}
     assert [p.type for p in out.pairs] == ["historical:counterpoint"]       # the lens's pair: both are shown
 
     out = asyncio.run(orchestrator.build_exhibit(req, connect=connect, client=ScriptedClaude({}, {})))   # broken twice
@@ -197,11 +158,18 @@ def test_a_curator_pair_needs_evidence():
         curator.Curation(**curation(pairs=[{"a": "p1", "b": "p3", "type": "visual:echo", "explanation": "both wet"}]))
 
 
-def test_the_curator_gets_type_definitions_and_each_candidates_best_lens_finding():
+def test_the_curator_reads_the_full_research_every_link_and_each_card():
     d = dossier()
     assert "historical:counterpoint" in d["pair_types"]["historical"] and d["pair_types"]["historical"]["historical:counterpoint"]
-    best = {c["artwork_id"]: c["best"] for c in d["candidates"]}
-    assert best["p1"]["explanation"] == "x" and best["p1"]["evidence"] == ["catalog"]
+    p4 = next(c for c in d["candidates"] if c["artwork_id"] == "p4")
+    assert {l["theme_id"] for l in p4["links"]} == {"artist:caillebotte", "literary:flaneur"}
+    assert next(c for c in d["candidates"] if c["artwork_id"] == "p1")["neighbours"] == ["p3"]
+    image = {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": "x"}}
+    cards = curator.cards_by_id([{"type": "text", "text": json.dumps({"artwork_id": "p1", "title": "P1"})}, image])
+    blocks = curator.render(d, cards)
+    text = " ".join(b.get("text", "") for b in blocks)
+    assert "# The lenses' research" in text and "Looks like: p3" in text and "Evidence: catalog" in text
+    assert blocks.count(image) == 1 and blocks[-1]["cache_control"] == {"type": "ephemeral"}
 
 
 def test_a_pair_is_shown_once_whoever_proposed_it_and_in_whatever_order():
@@ -216,14 +184,29 @@ def test_a_pair_is_shown_once_whoever_proposed_it_and_in_whatever_order():
 def test_refine_reruns_only_the_curator_with_the_feedback_and_keeps_the_users_paintings():
     from polyhistor_schema import ExhibitResponse, RefineRequest
     prev = ExhibitResponse(brief="The modern city", exhibit=["p1", "p4", "p3"], graph=GRAPH, lenses=LENSES,
-                           paintings=PAINTINGS, criteria=selection.criteria(GRAPH, {"p1": [["p3", 0.9]], "p3": [["p1", 0.9]]}))
+                           paintings=PAINTINGS)
     keeps_p2 = curation(picks=[{"artwork_id": "p2", "section_id": "s1", "role": "anchor", "reason": "r"},
                                {"artwork_id": "p4", "section_id": "s1", "role": "bridge", "reason": "r"},
                                {"artwork_id": "p3", "section_id": "s2", "role": "anchor", "reason": "r"}], bench=[], pairs=[])
     drops_p2 = curation(bench=[], pairs=[])                       # p1, p4, p3: leaves out the kept p2
     claude = ScriptedClaude(drops_p2, keeps_p2)
-    out = asyncio.run(orchestrator.refine(RefineRequest(exhibit=prev, feedback="fewer boulevards", keep=["p2"]), client=claude))
-    sent = json.loads(claude.requests[0]["messages"][0]["content"])
-    assert sent["refine"] == {"feedback": "fewer boulevards", "keep": ["p2"], "current": ["p1", "p4", "p3"]}
+    @asynccontextmanager
+    async def connect():
+        class Tools:
+            async def call(self, name, args):
+                return [{"type": "text", "text": "API down"}], True
+        yield Tools()
+
+    out = asyncio.run(orchestrator.refine(RefineRequest(exhibit=prev, feedback="fewer boulevards", keep=["p2"]),
+                                          connect=connect, client=claude))
+    sent = claude.requests[0]["messages"][0]["content"][0]["text"]
+    assert '"fewer boulevards"' in sent and "Keep: p2" in sent and "(p1, p4, p3)" in sent
     assert "p2 must stay in the exhibit" in claude.requests[1]["messages"][-1]["content"][0]["content"]
     assert out.curated_by == "curator" and "p2" in out.exhibit and out.lenses == prev.lenses
+
+
+def test_an_exhibit_holds_at_most_15_paintings():
+    import pytest
+    from pydantic import ValidationError
+    with pytest.raises(ValidationError):
+        ExhibitRequest(brief="The modern city", exhibit_size=16)
