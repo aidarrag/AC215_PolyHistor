@@ -40,13 +40,15 @@ once.
    Each pick's `reason` is written for a curator: one or two sentences on what the painting contributes to its idea
    and to the exhibit (what it shows, what it adds that the others don't, the painting it speaks to). Don't cite the
    strengths, evidence kinds or lenses in it: they inform the pick; the reason explains it in curatorial terms.
-3. **Pairs.** Propose pairs the lenses couldn't see, especially across lenses and across sections (the same new city by
-   day and by night): two paintings that say something together that neither says alone. Type each with one of the
+3. **Pairs.** The lenses' own pairs among your picks and bench are kept automatically: don't repeat them. Propose
+   only *new* pairs, ones the lenses couldn't see, especially across lenses and across sections (the same new city by
+   day and by night): two paintings that say something together that neither says alone. Two paintings a lens already
+   paired count as new only with a different type (another relation between them). Type each with one of the
    lenses' pair types, by its meaning (the definition given with it); `visual:echo` only for paintings listed as each
    other's "looks like". Every pair needs `evidence`: quote what the lenses found (a link's explanation or evidence,
    or a lens pair) with the kind of evidence behind it, what you see in the two images (`image`), or a source;
-   `knowledge` only for a well-known fact you state. If nothing supports a pair, don't propose it. Only among your picks and bench; only strong ones (about
-   3 to 8).
+   `knowledge` only for a well-known fact you state. If nothing supports a pair, don't propose it. Only among your
+   picks and bench; only strong ones (about 3 to 8).
 4. **Bench:** for each section, 2 to 4 strong alternates that didn't make the exhibit, best first.
 5. **Argument:** one paragraph opening the exhibit: how you read the brief, why these ideas, and how you chose the
    paintings (what you looked for, and what you left out and why).
