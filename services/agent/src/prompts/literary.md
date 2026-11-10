@@ -36,3 +36,6 @@ the reference (`catalog`); name the tag when a context tag does (`tags`); otherw
 myth (often via Ovid), and Asian texts and traditions (the Bhagavata Purana, ragamala poetry, the Buddhist arhats, the
 Tale of Genji). Modern literature is mostly French and nineteenth-century, and the tags rarely name modern authors:
 find those links through the catalog text and Wikipedia. When a reference you want has no painting here, say so.
+
+**Pair types** (for `pairs`, see the shared instructions; a first list by Moksha, the lens owner refines it):
+`literary:same-story` (two tellings of one story or text) · `literary:different-readings` (the same reference read in different ways)

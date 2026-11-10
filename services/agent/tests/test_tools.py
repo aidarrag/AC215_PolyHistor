@@ -1,15 +1,15 @@
-"""MCP server: the tools are listed, call the API correctly, and return what the agent needs.
-Run with `make test-mcp` (inside the mcp container). The API is faked (httpx MockTransport): no other container runs."""
+"""The agents' tools (src/tools.py): listed for Claude, call the API correctly, and return what the agent needs.
+Run with `make test-agent`. The API and Wikipedia are faked (httpx MockTransport): no other container, no network."""
 
 import asyncio
 import io
 import json
 
 import httpx
-from mcp.shared.memory import create_connected_server_and_client_session
 from PIL import Image
 
-from src import server
+from src import tools as server
+from src.tools import Tools
 
 ARTWORK = {"artwork_id": "aic:1", "title": "Paris Street; Rainy Day", "artist": "Gustave Caillebotte",
            "date_display": "1877", "style": "Impressionism", "description": "A wet boulevard.",
@@ -39,59 +39,92 @@ def fake_api(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json=TAGS)
     if path == "/images/1.jpg":
         return httpx.Response(200, content=_jpeg())
+    if path == "/artworks/neighbours":
+        assert json.loads(request.content) == {"artwork_ids": ["aic:1", "aic:2"], "k": 1}
+        return httpx.Response(200, json={"aic:1": [["aic:2", 0.9]], "aic:2": [["aic:1", 0.9]]})
     return httpx.Response(404, json={"detail": f"{path.rsplit('/', 1)[-1]} is not in the catalog"})
 
 
-def call(tool: str, args: dict):
+class Result:
+    """A tool call's outcome as the lens loop sees it: content blocks, and whether it failed."""
+
+    def __init__(self, content, failed):
+        self.content, self.isError = content, failed
+
+
+def call(tool: str, args: dict) -> Result:
     async def go():
         server.set_api_client(httpx.AsyncClient(transport=httpx.MockTransport(fake_api), base_url="http://api"))
-        async with create_connected_server_and_client_session(server.mcp._mcp_server) as session:
-            return await session.call_tool(tool, args)
+        return Result(*await Tools().call(tool, args))
     return asyncio.run(go())
 
 
-def test_tools_are_listed_with_descriptions():
-    async def go():
-        async with create_connected_server_and_client_session(server.mcp._mcp_server) as session:
-            return (await session.list_tools()).tools
-    tools = {t.name: t for t in asyncio.run(go())}
+def test_tools_are_listed_for_claude_from_their_docstrings_and_signatures():
+    tools = {t["name"]: t for t in Tools().definitions()}
     assert set(tools) == {"search_paintings", "find_paintings", "get_painting", "similar_paintings",
-                          "search_wikipedia"}
-    assert all(t.description and t.inputSchema["properties"] for t in tools.values())
+                          "search_wikipedia", "get_cards", "image_neighbours"}
+    assert all(t["description"] and t["input_schema"]["properties"] for t in tools.values())
+    find = tools["find_paintings"]["input_schema"]
+    assert "artist" in find["properties"] and "required" not in find                    # every filter is optional
+    assert tools["get_painting"]["input_schema"]["required"] == ["artwork_id"]
 
+
+def test_an_unknown_tool_is_an_error_not_a_crash():
+    result = call("paint_me_a_picture", {})
+    assert result.isError and "no tool called" in result.content[0]["text"]
 
 def test_search_returns_compact_hits():
     result = call("search_paintings", {"query": "rainy boulevard", "date_from": 1850})
-    hits = json.loads(result.content[0].text)
+    hits = json.loads(result.content[0]["text"])
     assert hits[0]["artwork_id"] == "aic:1" and hits[0]["found_by"] == ["image", "text"]
     assert len(hits[0]["matched_text"]) == server.MATCHED_TEXT_CHARS
     assert "description" not in hits[0]          # the full record is get_painting's job
 
 
 def test_find_includes_tags():
-    found = json.loads(call("find_paintings", {"artist": "caillebotte"}).content[0].text)
+    found = json.loads(call("find_paintings", {"artist": "caillebotte"}).content[0]["text"])
     assert found[0]["tags"]["themes"] == ["urban modernity"]
 
 
 def test_get_painting_returns_record_tags_and_a_small_image():
     result = call("get_painting", {"artwork_id": "aic:1"})
-    record = json.loads(result.content[0].text)
+    record = json.loads(result.content[0]["text"])
     assert record["description"] == "A wet boulevard." and record["tags"]["subjects"] == ["umbrellas"]
-    image = result.content[1]
-    assert image.type == "image" and image.mimeType == "image/jpeg"
+    image = result.content[1]                                       # a Claude image block, ready to send
+    assert image["type"] == "image" and image["source"]["media_type"] == "image/jpeg"
     import base64
-    with Image.open(io.BytesIO(base64.b64decode(image.data))) as im:
+    with Image.open(io.BytesIO(base64.b64decode(image["source"]["data"]))) as im:
         assert max(im.size) == server.IMAGE_MAX_SIDE
 
 
-def test_an_id_without_its_prefix_still_works():
-    record = json.loads(call("get_painting", {"artwork_id": "1"}).content[0].text)
-    assert record["artwork_id"] == "aic:1"
+def test_an_id_without_its_collection_is_refused_with_a_fix():
+    # AIC and WikiArt numbers overlap: guessing "aic:" could silently return a different painting
+    result = call("get_painting", {"artwork_id": "1"})
+    assert result.isError and 'e.g. "aic:20684" or "wikiart:12345"' in result.content[0]["text"]
+
+
+def test_get_painting_says_who_wrote_the_description():
+    record = json.loads(call("get_painting", {"artwork_id": "aic:1"}).content[0]["text"])
+    assert "description_source" in record
+
+
+def test_orchestrator_tools_find_image_neighbours():
+    assert json.loads(call("image_neighbours", {"artwork_ids": ["aic:1", "aic:2"], "k": 1}).content[0]["text"]) == {
+        "aic:1": [["aic:2", 0.9]], "aic:2": [["aic:1", 0.9]]}
+
+
+def test_cards_give_the_curator_each_paintings_record_and_a_thumbnail():
+    content = call("get_cards", {"artwork_ids": ["aic:1", "aic:404", "5"]}).content
+    card = json.loads(content[0]["text"])                       # unknown and unprefixed ids are skipped
+    assert card["artwork_id"] == "aic:1" and card["description"] == "A wet boulevard." and len(content) == 2
+    import base64
+    with Image.open(io.BytesIO(base64.b64decode(content[1]["source"]["data"]))) as im:
+        assert max(im.size) == server.CARD_IMAGE_SIDE
 
 
 def test_api_errors_reach_the_agent_as_tool_errors():
     result = call("get_painting", {"artwork_id": "aic:404"})
-    assert result.isError and "aic:404 is not in the catalog" in result.content[0].text
+    assert result.isError and "aic:404 is not in the catalog" in result.content[0]["text"]
 
 
 # ---- search_wikipedia: Wikipedia is faked the same way (no network) ----------------------------------------------
@@ -109,12 +142,10 @@ def call_wikipedia(handler, args: dict, times: int = 1):
     """Calls search_wikipedia `times` times against a fake Wikipedia; returns the last result."""
     async def go():
         server.set_wiki_client(httpx.AsyncClient(transport=httpx.MockTransport(handler)))
-        async with create_connected_server_and_client_session(server.mcp._mcp_server) as session:
-            for _ in range(times):
-                result = await session.call_tool("search_wikipedia", args)
-            return result
+        for _ in range(times):
+            result = Result(*await Tools().call("search_wikipedia", args))
+        return result
     return asyncio.run(go())
-
 
 def fake_wikipedia(request: httpx.Request) -> httpx.Response:
     assert request.url.params["gsrsearch"] == "Haussmann"
@@ -123,7 +154,7 @@ def fake_wikipedia(request: httpx.Request) -> httpx.Response:
 
 
 def test_wikipedia_returns_articles_best_first_with_short_summaries():
-    articles = json.loads(call_wikipedia(fake_wikipedia, {"query": "Haussmann"}).content[0].text)
+    articles = json.loads(call_wikipedia(fake_wikipedia, {"query": "Haussmann"}).content[0]["text"])
     assert [a["title"] for a in articles] == ["Haussmann's renovation of Paris", "Georges-Eugène Haussmann"]
     assert articles[0]["url"].startswith("https://en.wikipedia.org/wiki/")
     assert articles[0]["description"] == "1853–1870 French public works programme"
@@ -143,11 +174,11 @@ def test_wikipedia_caps_results_and_caches_repeat_lookups():
 
 def test_wikipedia_with_no_matches_returns_an_empty_list():
     result = call_wikipedia(lambda r: httpx.Response(200, json={"batchcomplete": True}), {"query": "Haussmann"})
-    assert not result.isError and json.loads(result.content[0].text) == []
+    assert not result.isError and json.loads(result.content[0]["text"]) == []
 
 
 def test_wikipedia_being_down_reaches_the_agent_as_a_tool_error():
     def down(request):
         raise httpx.ConnectError("no route to host")
     result = call_wikipedia(down, {"query": "Haussmann"})
-    assert result.isError and "Wikipedia unavailable" in result.content[0].text
+    assert result.isError and "Wikipedia unavailable" in result.content[0]["text"]

@@ -31,6 +31,7 @@ FastAPI service that answers searches. Owner: Moksha.
 | `GET /artworks/{id}` | one `Artwork` (404 if unknown) |
 | `GET /artworks/{id}/tags` | its LLM tags (404 if it has none) |
 | `GET /artworks/{id}/similar?top_k=` | paintings that look like it (CLIP image vectors) → list of `SearchResult` |
+| `POST /artworks/neighbours` | `{"artwork_ids": [...], "k": 3}` → for each, the k most alike *among them* (CLIP cosine): `{id: [[other_id, score], ...]}`. Used by the agents' orchestrator |
 | `GET /images/<id>.jpg` | the dataset's image files |
 | `GET /health` | data version, models, git commit, catalog size |
 

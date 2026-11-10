@@ -5,20 +5,24 @@
 //   PaintingLink (painting -> theme, strength, explanation, evidence) -> a painting's themes, and the edges:
 //               two paintings linked to the same theme are an edge on that theme, grounded when both links are
 //               (catalog or tags evidence), inferred otherwise (web, image, the model's knowledge)
-//   exhibit   -> the ordered checklist; scores -> relevance; weights -> how much each lens counts
+//   exhibit   -> the ordered checklist
+//   sections, picks, bench, argument (the orchestrator's curator, when curated_by is "curator") -> the exhibit's
+//               ideas, each painting's section and role, alternates per section, the opening text
+//   pairs     -> typed painting<->painting relations ("artist:influence", ...) from the lenses and the curator: drawn
+//               as their own solid edges, separate from the shared-theme edges
 //
 // Pure functions: no DOM, no fetch. The React version imports this file unchanged.
 
 const LENS_VARS = { visual: "--lens-visual", artist: "--lens-artist", historical: "--lens-historical", literary: "--lens-literary" };
 const EXTRA_VARS = ["--lens-5", "--lens-6", "--lens-7", "--lens-8"];
 const LENS_LABELS = { visual: "Visual", artist: "Artists", historical: "Historical", literary: "Literary" };
-export const EVIDENCE_LABEL = { catalog: "catalog record", tags: "LLM tags", web: "web source", image: "seen in the image", knowledge: "art-historical knowledge" };
+export const EVIDENCE_LABEL = { catalog: "catalog record", generated: "generated description", tags: "LLM tags", web: "web source", image: "seen in the image", knowledge: "art-historical knowledge" };
 
-/** grounded: the catalog text or tags say so · web: a web source does · inferred: only the image or the model's
- *  knowledge. The same rule as PaintingLink.support in models.py (a property, so not in the JSON). */
+/** grounded: our data says so (catalog text, a generated description, tags) · web: a web source does · inferred:
+ *  only the image or the model's knowledge. The same rule as PaintingLink.support in models.py (not in the JSON). */
 export function support(link) {
   const kinds = new Set((link.evidence || []).map((e) => e.kind));
-  return kinds.has("catalog") || kinds.has("tags") ? "grounded" : kinds.has("web") ? "web" : "inferred";
+  return kinds.has("catalog") || kinds.has("generated") || kinds.has("tags") ? "grounded" : kinds.has("web") ? "web" : "inferred";
 }
 
 /** The first four-digit year in a date string ("1884–86, border added 1888–89" -> 1884), or null. */
@@ -70,8 +74,8 @@ function deriveEdges(themes, paintings, TOP_K = 2) {
   return edges;
 }
 
-/** Placeholder score when the orchestrator sent none: the same rule as orchestrator.score_candidates. */
-function fallbackScores(links, lensOf) {
+/** A painting's relevance, for ranking alternatives: the sum of its links' strengths, plus a bonus per extra lens. */
+function relevance(links, lensOf) {
   const score = {}, lenses = {};
   links.forEach((l) => { score[l.artwork_id] = (score[l.artwork_id] || 0) + l.strength; (lenses[l.artwork_id] ||= new Set()).add(lensOf[l.theme_id]); });
   return Object.fromEntries(Object.keys(score).map((a) => [a, Math.round((score[a] + 0.5 * (lenses[a].size - 1)) * 1e4) / 1e4]));
@@ -85,11 +89,10 @@ function fallbackScores(links, lensOf) {
 export function buildModel(resp, allLenses = [], cssVars = {}) {
   const lensIds = [...new Set([...allLenses, ...Object.keys(resp.lenses || {}), ...Object.keys(resp.failed_lenses || {})])];
   const color = lensPalette(lensIds, cssVars);
-  const weights = resp.weights && Object.keys(resp.weights).length ? resp.weights : Object.fromEntries(lensIds.map((l) => [l, 1 / Math.max(1, lensIds.length)]));
   const lenses = lensIds.map((id) => ({
     id, label: LENS_LABELS[id] || id, color: color[id],
     result: resp.lenses?.[id] || null, failed: resp.failed_lenses?.[id] || null,
-    weight: weights[id] ?? 0, trace: resp.traces?.[id] || null,
+    trace: resp.traces?.[id] || null,
   }));
   const lensOf = {};
   const themes = (resp.graph?.themes || []).map((t) => { lensOf[t.theme_id] = t.lens; return { id: t.theme_id, lens: t.lens, label: t.name, summary: t.description, rationale: t.rationale, color: null, count: 0 }; });
@@ -97,7 +100,7 @@ export function buildModel(resp, allLenses = [], cssVars = {}) {
   const THEME = Object.fromEntries(themes.map((t) => [t.id, t]));
 
   const links = (resp.graph?.links || []).map((l) => ({ ...l, support: support(l), lens: lensOf[l.theme_id] }));
-  const scores = resp.scores && Object.keys(resp.scores).length ? resp.scores : fallbackScores(links, lensOf);
+  const scores = relevance(links, lensOf);
   const paintings = new Map();
   (resp.graph?.artwork_ids || []).forEach((id) => {
     const s = resp.paintings?.[id] || { artwork_id: id, title: id };
@@ -113,9 +116,58 @@ export function buildModel(resp, allLenses = [], cssVars = {}) {
   themes.forEach((t) => { t.count = [...paintings.values()].filter((p) => p.themes[t.id]).length; });
   const edges = deriveEdges(themes, paintings);
 
+  // The curator's structure (empty when the rule chose the exhibit) and the typed pairs
+  const sections = (resp.sections || []).map((s) => ({ id: s.section_id, title: s.title, idea: s.idea, rating: s.rating,
+    themeIds: s.theme_ids }));
+  const pickOf = new Map((resp.picks || []).map((p) => [p.artwork_id, p]));
+  // One pair per two paintings and type, in either order (older responses could repeat a lens's pair as the curator's)
+  const seenPair = new Set();
+  const pairs = (resp.pairs || []).filter((p) => paintings.has(p.a) && paintings.has(p.b))
+    .filter((p) => { const k = [p.a, p.b].sort().join("|") + "|" + p.type; return !seenPair.has(k) && seenPair.add(k); })
+    .map((p) => ({ ...p, lens: p.type.split(":")[0], label: p.type.split(":")[1] || p.type }));
+
   return { brief: resp.brief, exhibit: [...(resp.exhibit || [])], lenses, LENS: Object.fromEntries(lenses.map((l) => [l.id, l])),
-    themes, THEME, paintings, links, edges, scores, weights: { ...weights } };
+    themes, THEME, paintings, links, edges, scores,
+    curatedBy: resp.curated_by || "rule", argument: resp.argument || "", sections, pickOf, bench: resp.bench || {},
+    pairs };
 }
 
 /** The lenses that found a painting, in a stable order. */
 export const lensesOf = (model, id) => model.lenses.filter((l) => model.paintings.get(id)?.lenses.has(l.id));
+
+
+// ---- the exhibit as the curator sees it: ideas (sections) -> angles (themes, coloured by lens) -> paintings ----
+
+/** The ideas to show. With the curator: its sections. Without (the rule chose): one idea holding every theme the
+ *  exhibit's paintings link to, so the page has a single shape either way. */
+export function ideasOf(M) {
+  if (M.sections.length) {
+    const rank = (s) => (s.rating === "core" ? 0 : 1);   // core ideas first, otherwise the curator's order
+    return [...M.sections].sort((a, b) => rank(a) - rank(b))
+      .map((s) => ({ ...s, themes: s.themeIds.map((t) => M.THEME[t]).filter(Boolean) }));
+  }
+  const used = new Set(M.links.filter((l) => M.exhibit.includes(l.artwork_id)).map((l) => l.theme_id));
+  return [{ id: "all", title: "The exhibit", idea: "", rating: null,
+            themes: M.themes.filter((t) => used.has(t.id)) }];
+}
+
+/** Themes no idea uses: shown faintly as "Also found", so nothing a lens saw is lost. */
+export function unusedThemes(M) {
+  if (!M.sections.length) return [];
+  const used = new Set(M.sections.flatMap((s) => s.themeIds));
+  return M.themes.filter((t) => !used.has(t.id));
+}
+
+/** The idea a painting belongs to: the curator's choice if it made one, else the idea whose themes it links to
+ *  most strongly (for paintings the user adds), else the first idea. */
+export function bestIdea(M, ideas, id) {
+  const pick = M.pickOf.get(id);
+  if (pick) return pick.section_id;
+  const p = M.paintings.get(id);
+  let best = ideas[0]?.id, top = 0;
+  ideas.forEach((idea) => {
+    const s = idea.themes.reduce((sum, t) => sum + (p?.themes[t.id]?.strength || 0), 0);
+    if (s > top) { top = s; best = idea.id; }
+  });
+  return best;
+}

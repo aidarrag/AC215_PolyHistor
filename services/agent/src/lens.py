@@ -24,13 +24,14 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field, ValidationError
 
-from polyhistor_schema import (Evidence, ExhibitRequest, LensResult, PaintingLink, PaintingSummary, Theme, ToolCall,
+from polyhistor_schema import (Evidence, ExhibitRequest, LensResult, Pair, PaintingLink, PaintingSummary, Theme, ToolCall,
                                TraceTurn)
 from polyhistor_schema.logging import log
 from src import llm
 
 PROMPTS = Path(__file__).parent / "prompts"
-SHARED_PROMPTS = {"common", "orchestrator"}   # prompt files that aren't lenses
+SHARED_PROMPTS = {"common", "orchestrator", "curator"}   # prompt files that aren't lenses
+ORCHESTRATOR_TOOLS = {"get_cards", "image_neighbours"}   # tools only the orchestrator uses; lenses don't see them
 MAX_TURNS = 12
 TRACE_RESULT_CHARS = 3000                      # a tool result as kept in the trace
 
@@ -38,6 +39,20 @@ TRACE_RESULT_CHARS = 3000                      # a tool result as kept in the tr
 def available_lenses() -> list[str]:
     """Every prompts/<lens>.md is a lens: adding a lens means adding a file."""
     return sorted(p.stem for p in PROMPTS.glob("*.md") if p.stem not in SHARED_PROMPTS)
+
+
+def pair_type_definitions(lens: str) -> dict[str, str]:
+    """The lens's painting-pair vocabulary, from the "**Pair types**" paragraph of its prompt file (its owner edits it):
+    each `<lens>:<type>` named there, with the definition in brackets after it. The curator types cross-lens pairs
+    from the same lists, definitions included."""
+    text = (PROMPTS / f"{lens}.md").read_text()
+    section = text.split("**Pair types**", 1)[1] if "**Pair types**" in text else ""
+    found = re.findall(rf"`({re.escape(lens)}:[a-z-]+)`\s*(?:\(([^)]*)\))?", section)
+    return {t: d.strip() for t, d in dict(reversed(found)).items()} if found else {}
+
+
+def pair_types(lens: str) -> list[str]:
+    return list(pair_type_definitions(lens))
 
 
 def system_prompt(lens: str, req: ExhibitRequest) -> str:
@@ -69,6 +84,14 @@ class SubmittedLink(BaseModel):
     evidence: list[Evidence] = Field(min_length=1)
 
 
+class SubmittedPair(BaseModel):
+    a: str = Field(description="artwork_id of one of the paintings you linked")
+    b: str = Field(description="artwork_id of another painting you linked")
+    type: str = Field(description="One of your lens's pair types, e.g. \"artist:influence\"")
+    explanation: str = Field(description="One sentence: what the two say together")
+    evidence: list[Evidence] = Field(min_length=1)
+
+
 class Submission(BaseModel):
     reasoning: str = Field(description="One paragraph: how you read the brief through your lens, the ideas you "
                                        "considered, why you chose these themes over others, and what the "
@@ -76,6 +99,8 @@ class Submission(BaseModel):
     summary: str = Field(description="Two or three sentences: what this lens found")
     themes: list[SubmittedTheme] = Field(min_length=1)
     links: list[SubmittedLink]
+    pairs: list[SubmittedPair] = Field(default_factory=list, max_length=5,
+                                       description="Up to 5 strong painting pairs among your links; none is fine")
 
 
 def _inline_refs(schema: dict) -> dict:
@@ -124,17 +149,25 @@ def to_result(lens: str, sub: Submission, seen: dict, calls: list[ToolCall]) -> 
             continue
         links.append(PaintingLink(artwork_id=link.artwork_id, theme_id=theme_id, strength=link.strength,
                                   explanation=link.explanation, evidence=link.evidence))
+    linked, types = {l.artwork_id for l in links}, set(pair_types(lens))
+    pairs = []
+    for p in sub.pairs:   # both paintings must be among its kept links, and the type from its own list
+        if p.a in linked and p.b in linked and p.a != p.b and p.type in types:
+            pairs.append(Pair(**p.model_dump(), proposed_by=lens))
+        else:
+            dropped.append(f"pair {p.a} ↔ {p.b} ({p.type})")
     return LensResult(lens=lens, summary=sub.summary, reasoning=sub.reasoning, themes=themes, links=links,
-                      tool_calls=calls), dropped
+                      pairs=pairs, tool_calls=calls), dropped
 
 
 # ---------------------------------------------------------------------------- the loop
 async def run_lens(lens: str, req: ExhibitRequest, tools, client=None, model: str = llm.MODEL,
                    max_turns: int = MAX_TURNS) -> LensRun:
-    """tools: anything with definitions() and async call(name, args) (McpTools, or a fake in tests)."""
+    """tools: anything with definitions() and async call(name, args) (src.tools.Tools, or a fake in tests)."""
     client = client or llm.client()
     system = system_prompt(lens, req)
-    tool_defs = tools.definitions() + llm.server_tools() + [SUBMIT_TOOL]
+    tool_defs = ([t for t in tools.definitions() if t["name"] not in ORCHESTRATOR_TOOLS]
+                 + llm.server_tools() + [SUBMIT_TOOL])
     tool_defs[-1] = {**tool_defs[-1], "cache_control": CACHE}           # cache the tools ...
     system_blocks = [{"type": "text", "text": system, "cache_control": CACHE}]   # ... and the instructions
     messages = [{"role": "user", "content": [{"type": "text", "text": brief_message(req)}]}]

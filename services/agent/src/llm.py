@@ -2,7 +2,7 @@
 
 AGENT_MODEL       the model every lens runs on (default Sonnet: good tool use at a moderate price)
 AGENT_WEB_SEARCH  1 gives every lens Anthropic's own web-search tool ($10 per 1,000 searches plus tokens; max 3 per
-                  lens run). Off by default: Kyle may build our own web-search tool in the MCP server instead.
+                  lens run). Off by default: search_wikipedia (src/tools.py) is the free one.
 ANTHROPIC_API_KEY read from the environment (.env); without it the service starts but /exhibits answers 503.
 """
 

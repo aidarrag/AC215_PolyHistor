@@ -5,18 +5,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>PolyHistor</title>
 <!--
-  The concept-graph page (Alex): a brief in, an exhibit and its concept graph out. Owner: Alex.
+  The curator's page: a brief in, an exhibit out, organised as ideas (the curator's sections), each seen from
+  several angles (the lenses' themes, coloured by lens), each shown by paintings. Owners: Alex (first version),
+  Moksha (this simplified version, Nov 2026).
 
-  Plain HTML and ES modules served by nginx, no build step (the course's "frontend-simple"); the files under js/
-  are split the way the React version (MS4) will be: one DataService for every API call, one module per
-  component, one state object. Every string from the API or the agents goes through textContent/esc(), never raw
-  innerHTML: catalog and model text is data, not markup.
+  Plain HTML and ES modules served by nginx, no build step (the course's "frontend-simple"). Every string from the
+  API or the agents goes through textContent/esc(), never raw innerHTML: catalog and model text is data, not markup.
 
     js/data-service.js   every request to /api/* (the API) and /agent/* (the lens agents), through nginx
-    js/model.js          ExhibitResponse -> what the page draws (lenses as facets, themes on the ring, edges)
-    js/graph.js          the D3 concept graph: a wheel of themes grouped by lens, paintings inside
-    js/app.js            state, actions (lock, select, add, remove, swap) and the render functions
-    search.html          the MS2 search page (one search, no agents), kept under "Explore"
+    js/model.js          ExhibitResponse -> ideas, angles, paintings, pairs (pure functions)
+    js/map.js            the map of the exhibit (D3): ideas as regions, paintings inside, pairs as lines
+    js/app.js            state, actions (generate, select, swap, remove, add) and rendering
+    search.html          the MS2 search page (one search, no agents)
 -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
@@ -24,83 +24,34 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
 </head>
 <body>
-<div class="app">
-  <nav class="side" aria-label="Primary">
-    <div class="wordmark">PolyHistor</div>
-    <div class="tagline">Explore. Curate. Discover.</div>
-    <a class="navbtn active" href="./"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Create exhibit</a>
-    <button class="navbtn" data-toast="Saved exhibits arrive with user accounts (Milestone 4)."><svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></svg>My exhibits</button>
-    <a class="navbtn" href="search.html"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>Explore</a>
-    <div class="spacer"></div>
-    <div class="health" id="health" aria-live="polite"></div>
-    <button class="navbtn" id="themeBtn"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>Theme</button>
-  </nav>
-
-  <main class="work">
-    <div class="stepper" aria-label="Progress" id="stepper">
-      <div class="step current" data-step="1"><span class="n">1</span>Generate</div><div class="rule"></div>
-      <div class="step" data-step="2"><span class="n">2</span>Review</div><div class="rule"></div>
-      <div class="step" data-step="3"><span class="n">3</span>Refine &amp; explore</div>
-    </div>
-
-    <form class="brief" id="briefForm">
-      <div class="icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 16l5-5 4 4 3-3 6 6"/><circle cx="16" cy="9" r="1.5"/></svg></div>
-      <div class="brief-body">
-        <textarea id="brief" rows="2" required placeholder="The modern city, 1860-1930" aria-label="Exhibition brief"></textarea>
-        <div class="brief-opts">
-          <span class="label">Lenses</span><span id="lensPicks" class="lens-picks"></span>
-          <label>Size <input id="size" type="number" min="1" max="30" value="10"></label>
-          <label>Years <input id="dateFrom" type="number" placeholder="from" style="width:62px"> – <input id="dateTo" type="number" placeholder="to" style="width:62px"></label>
-          <label class="chk"><input id="debug" type="checkbox"> Trace</label>
-        </div>
+<header class="top">
+  <div class="wordmark">PolyHistor</div>
+  <form class="brief" id="briefForm">
+    <input id="brief" type="text" placeholder="Describe the exhibit, e.g. The modern city, 1860–1930" autocomplete="off" required>
+    <button class="btn primary" id="go" type="submit">Generate</button>
+    <details class="options">
+      <summary>Options</summary>
+      <div class="opts">
+        <div><span class="label">Lenses</span><span id="lensPicks"></span></div>
+        <label>Paintings <input id="size" type="number" min="3" max="15" value="10"></label>
+        <label>Years <input id="from" type="number" placeholder="from"> – <input id="to" type="number" placeholder="to"></label>
       </div>
-      <button class="btn primary" id="goBtn" type="submit">Generate exhibit</button>
-    </form>
-    <div class="status" id="status" role="status"></div>
-
-    <div class="exhibit-head">
-      <h2>Exhibit</h2><span class="count" id="exhibitCount"></span>
-      <div class="right">
-        <button class="btn small" id="reorderBtn" title="Order the exhibit by the orchestrator's score again">Re-rank</button>
-        <button class="btn small" id="exportBtn">Export JSON</button>
-      </div>
+    </details>
+  </form>
+  <a class="explore" href="search.html">Search the collection</a>
+</header>
+<div class="status" id="status" role="status" aria-live="polite"></div>
+<main class="layout">
+  <section class="exhibit" id="exhibit" aria-label="Exhibit"></section>
+  <aside class="side" aria-label="Map and painting">
+    <div class="map-head">
+      <div><h2 id="mapTitle">Map of the exhibit</h2><div class="map-note" id="mapNote"></div></div>
+      <div class="lens-filter" id="lensFilter" aria-label="Show one lens"></div>
     </div>
-    <div class="exhibit-sub" id="exhibitSub">Type a brief and generate. The lens agents each read it their own way, search the collection and explain their picks; the orchestrator merges them into the exhibit and the concept graph on the right.</div>
-    <div class="grid" id="grid"></div>
-  </main>
-
-  <aside class="concept" aria-label="Concept graph">
-    <div class="concept-head">
-      <h3>Concept graph</h3>
-      <span class="hint" id="poolHint"></span>
-      <button class="btn small" id="fullBtn" style="margin-left:auto">Full screen</button>
-    </div>
-    <div class="controls" id="controls"></div>
-    <div class="graph-wrap" id="graphWrap">
-      <svg id="graph" role="img" aria-label="Concept graph: a wheel of themes grouped by lens, with the paintings inside"></svg>
-      <div class="legend">
-        <span><i></i>grounded</span><span><i class="dash"></i>inferred</span>
-        <span><span class="ring"></span>in exhibit</span><span><span class="ring c"></span>candidate</span>
-      </div>
-      <div class="wheel-hint">Hover a theme dot to see its paintings · click to lock</div>
-      <div class="tip" id="tip"></div>
-      <div class="empty" id="graphEmpty">The graph draws once an exhibit is generated.</div>
-    </div>
-    <div class="lower">
-      <div class="tabs" role="tablist">
-        <button class="tab on" data-pane="lenses" role="tab">Lenses<span class="pill" id="lensPill"></span></button>
-        <button class="tab" data-pane="detail" role="tab">Selected painting</button>
-        <button class="tab" data-pane="session" role="tab">Session<span class="pill" id="sessionPill"></span></button>
-        <button class="collapse" id="collapseBtn">Hide</button>
-      </div>
-      <div class="pane" id="pane-lenses"></div>
-      <div class="pane detail" id="pane-detail" hidden></div>
-      <div class="pane" id="pane-session" hidden></div>
-    </div>
+    <div class="map-wrap" id="mapWrap"><svg id="map" role="img" aria-label="The exhibit's ideas and paintings"></svg><div class="tip" id="tip"></div></div>
+    <div class="panel" id="panel"></div>
   </aside>
-</div>
-<div class="toast" id="toast"></div>
-
+</main>
 <script type="module" src="js/app.js"></script>
 </body>
 </html>
