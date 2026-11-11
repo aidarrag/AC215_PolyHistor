@@ -1,55 +1,62 @@
 # frontend
 
-The curator's page: a brief in, an exhibit out. Owners: Alex (first version), Moksha (this simplified version, Nov 2026; the MS2 search page too).
+The web page: a brief in, an exhibit and its concept graph out. Owner: Alex (the MS2 search page: Moksha).
 
-Plain HTML and ES modules served by nginx, no build step: the course's `frontend-simple`. Every string from the API or the agents goes through `textContent` or `esc()`, never raw `innerHTML`: catalog and model text is data, not markup.
+Plain HTML and ES modules served by nginx, no build step: the course's `frontend-simple`. The files are split the
+way the React version (`frontend-react`, Milestone 4) will be, so the port is mechanical: one DataService for every
+request, one module per component, one state object. Every string from the API or the agents goes through
+`textContent` or `esc()`, never raw `innerHTML`: catalog and model text is data, not markup.
 
-## What the curator sees
-
-One structure everywhere: **ideas → angles → paintings**, with the **lens as a colour**.
-
-- **Ideas** are the curator agent's sections (`ExhibitResponse.sections`): 3 to 5 ideas. Its core/supporting rating isn't shown (it set how many paintings each idea got); core ideas are listed first.
-- **Angles** are the lenses' themes that an idea joins (`section.theme_ids`), shown as chips coloured by the lens that saw them (visual, artists, historical, literary). Themes no idea uses are listed faintly at the end, "Also found by the lenses".
-- **Paintings** are the picks. Cards show only title, artist and date; the curator's role is in the painting panel, in plain words ("The key work in …", "Also: <the other idea>").
-
-| Region | What it shows | From |
+| File | What it is | React equivalent |
 | --- | --- | --- |
-| Top bar | The brief and *Generate*; *Options* holds the lenses, the number of paintings and the years. While it runs (2–3 minutes), each finished stage appears under the bar; a reload picks the run up again | `POST /agent/exhibits/jobs`, then `GET /agent/exhibits/jobs/{id}` every 2 s |
-| Exhibit (left) | The brief, the curator's opening text (three lines; click for all), then each idea: title, rating, its text, its angle chips and its paintings | `argument`, `sections`, `picks` |
-| Map (top right) | Three layouts, one per question. **Ideas** (default): one ring cut into arcs by idea (the curator's sections, titled along their arc); each idea's themes are dots on its arc, coloured by lens. The exhibit's paintings sit inside, pulled toward the themes they're linked to; **pairs** (two paintings that say something together) are lines in the proposing lens's colour. Hovering or selecting a painting draws its lines to its themes; hovering a dot shows its theme, clicking it opens that angle. **A lens** (click it above the map): its themes on a ring, every painting linked to them inside (large: in the exhibit), a line from each painting to its themes, and that lens's kind of pairs (its own, or the curator's with its types); click a theme on the ring to open it. **A theme** (click an angle): the theme in the middle, all its paintings around it, and their pairs. Selecting a painting keeps the layout and lights up its lines and pairs; **clicking a line** (a pair, or a painting's line to a theme: the nearest line within a few pixels, so close lines don't steal each other's clicks) marks the paintings it connects and fades everything else (click it again, the background or a painting to clear). The layout is settled before it is drawn and paintings keep their places when you select one, so nothing moves under the pointer; *All lenses* returns to the ideas | `sections`, `graph.links`, `pairs` |
-| Painting panel (bottom right) | Click a painting (card or map): **Swap** and **Remove** first; then why it's here (the curator's reason), **Found by** (each lens that found it, with its strongest theme for it) and **Also connects to** (its other themes), evidence on request, the paintings it pairs with, and the catalog description (marked when a model wrote it) | `picks`, `graph.links`, `pairs`, `GET /api/artworks/{id}` |
+| `public/index.html` | The page: sidebar, brief form, exhibit grid, concept panel (graph + Lenses / Selected painting / Session tabs) | `app/page.jsx` + layout |
+| `public/css/app.css` | Tokens (light and dark, one color per lens), layout, components | `global.css` + modules |
+| `public/js/data-service.js` | Every request: `/agent/health`, `/agent/lenses`, `/agent/exhibits`, `/api/health`, `/api/artworks/{id}`, `/api/images/<n>.jpg` | `services/DataService.js` |
+| `public/js/model.js` | `ExhibitResponse` → what the page draws: lenses as facets of the wheel, themes as dots, painting↔theme links as the painting's themes and as pairwise edges (grounded when both links are catalog/tags evidence, inferred otherwise), `scores`, `weights`. Pure functions. | a hook or a store selector |
+| `public/js/graph.js` | The D3 concept graph: an ellipse of theme dots grouped into one band per lens, the paintings inside on a force layout (or a timeline), hover and lock, tooltips | `components/ConceptGraph.jsx` |
+| `public/js/app.js` | State, actions (generate, lock, select, add, remove, swap, pair, weights) and the render functions for every region | components + a store |
+| `public/search.html` | The MS2 search page (one `POST /api/search`, cards), reachable from "Explore" | — |
+| `nginx.conf.template` | Serves `public/` on port 80 (published as :3000); forwards `/api/*` and `/agent/*` to `API_UPSTREAM` / `AGENT_UPSTREAM` (the `api` and `agent` containers by default; a deployed API with `API_UPSTREAM=https://…run.app`), rendered at container start (10 min timeout on `/agent/`: an exhibit takes 30 s to a few minutes) | — |
 
-**Going deeper (on click, never on the landing view):**
-- **An angle** (any coloured chip, including "Also found"): what the theme is, why it answers the brief, which idea it belongs to, and **every painting linked to it**, with *Add* for the ones not in the exhibit. The map shows them all and fades the rest.
-- **A lens** (above the map): its summary, how it read the brief and what the collection lacked, its angles, and every painting it found itself (outlined: in the exhibit). The map filters to that lens.
-- **A painting** adds **Looks like** (its image neighbours among the paintings found: `POST /api/artworks/neighbours`, once per exhibit) and **More by** the same artist. Opened from an angle or a lens, it has a *Back* link.
+## How it works
 
-**Refining:** under the opening text, tell the curator what to change ("drop the war idea, more Dutch painters") and *Refine*: only the curator runs again (under a minute) on the same research. Paintings you swapped in, added, or marked *Keep* (in the painting panel) stay in.
-
-**Swapping:** select a painting, *Swap*, then *Use* on one of the five suggestions (the curator's alternates for that idea first, then paintings linked to the idea's angles, then ones that pair with the rest of the exhibit), or *Browse all candidates* for any painting the lenses found (they appear faded on the map). The new painting takes the old one's place and role in its idea. A candidate opened from the map can be *added*: it joins the idea it fits best. *Export* downloads the exhibit as JSON.
-
-When the curator didn't choose (no API key, fake lenses, or its checks failed: `curated_by: "rule"`), the page shows one unnamed group of paintings with the angles they link to; everything else works the same.
-
-**Not on this page** (they are for the team, not the curator): each lens's themes, reasoning and turn-by-turn trace, scores and tool calls are in the agent viewer (`services/agent/viewer`, `make exhibit-viewer`). The first version's lens-weight sliders, preference "quick check", re-rank and theme wheel were removed for now: they return when they save something (user accounts, Milestone 4).
-
-## Files
-
-| File | What it is |
-| --- | --- |
-| `public/index.html` | The page: top bar, exhibit, map, painting panel |
-| `public/css/app.css` | Tokens (light and dark, one colour per lens), layout, components |
-| `public/js/data-service.js` | Every request: `/agent/health`, `/agent/exhibits`, `/api/artworks/{id}`, `/api/images/...` |
-| `public/js/model.js` | `ExhibitResponse` → what the page draws: lenses and colours, themes, links, pairs, sections and picks (`buildModel`), and the ideas view (`ideasOf`, `unusedThemes`, `bestIdea`). Pure functions |
-| `public/js/map.js` | The map (D3), three layouts: ideas, one lens (themes on a ring), one theme (its paintings around it) |
-| `public/js/app.js` | State, actions (generate, select, swap, remove, add, export) and rendering |
-| `public/search.html` | The MS2 search page (one `POST /api/search`), linked as "Search the collection" |
-| `nginx.conf` | Serves `public/` on port 80 (published as :3000); forwards `/api/*` to the `api` container and `/agent/*` to the `agent` container (10 min timeout: an exhibit takes a few minutes) |
+1. **Generate.** The brief, the lenses to run (from `GET /agent/lenses`; a lens marked *fake* answers from the
+   fixture, see `AGENT_FAKE` below), the exhibit size, optional years and *Trace* go to `POST /agent/exhibits`.
+   The response is kept in `localStorage`, so a reload shows the last exhibit instead of running the agents again.
+2. **Review.** The exhibit grid shows the orchestrator's order with each painting's score and the lenses that found
+   it. The concept graph puts every theme on the rim (one colored band per lens) and every candidate inside:
+   solid edges where two paintings share a theme on grounded evidence, dashed where the evidence is the image or
+   the model's knowledge; solid rings are the exhibit, dashed rings the rest of the pool. Hover a theme dot to see
+   its paintings, click to lock it, click a band to lock a whole lens. The **Lenses** tab shows each lens's weight,
+   summary, reasoning, themes with their rationale and paintings, and the turn-by-turn trace when *Trace* was on.
+   The **Selected painting** tab shows the catalog record (fetched on demand), the painting's themes with their
+   strength, and every lens's explanation with the kind of evidence behind it (catalog record, LLM tags, web
+   source, seen in the image, art-historical knowledge).
+3. **Refine.** Remove a painting, add one from the pool, or *Find a replacement*: candidates ranked by shared
+   themes, locked themes and the session's lens weights. The **Session** tab holds the lens weights (the
+   orchestrator's when it sends them, equal otherwise; draggable), a preference pair, and the log. Nothing is saved
+   yet: saved exhibits and preference pairs need user accounts (Milestone 4). *Export JSON* downloads the response
+   plus the session's edits.
 
 ## Run it
 
 ```bash
-make api                 # ChromaDB, the API, the tools, the agents and this page: http://localhost:3000
-AGENT_FAKE=1 make api    # with fake lenses: no ANTHROPIC_API_KEY needed, answers in milliseconds (no curator, so no ideas)
+make run                 # everything; the page is http://localhost:3000
+AGENT_FAKE=1 make run    # the page with fake lenses: no ANTHROPIC_API_KEY needed, answers in milliseconds
+docker compose up --build --no-deps frontend   # the page alone (it says what it can't reach)
 ```
 
-The last exhibit is kept in the browser (`localStorage`), so a reload doesn't run the agents again. No tests: one static page with no build step; `js/model.js` is pure and is the first thing to test when the React version arrives.
+**The page and the agents here, the API on Cloud Run** (no local API, ChromaDB or indexes needed; the lenses' tools
+search the deployed catalog):
+
+```bash
+export CLOUD_API=$(gcloud run services describe polyhistor-api --region us-central1 --format='value(status.url)')
+API_UPSTREAM=$CLOUD_API API_URL=$CLOUD_API docker compose up --build --no-deps mcp agent frontend
+```
+
+`API_UPSTREAM` is what nginx forwards `/api/*` to (thumbnails, records); `API_URL` is what the MCP tools call.
+
+The page loads without the API or the agents and says so in the sidebar; `/agent/exhibits` needs both.
+
+No tests: one static page with no build step. `js/model.js` is pure and is the first thing to test when the React
+version arrives.
