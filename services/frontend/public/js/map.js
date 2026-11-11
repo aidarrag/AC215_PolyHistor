@@ -1,24 +1,36 @@
-// The map (D3), in three layouts, one per question:
-//   ideas  (default)  how is the exhibit organised, and why is each painting in it? One ring, cut into arcs by idea
-//                     (the curator's sections, titled along their arc); each idea's themes are dots on its arc,
-//                     coloured by lens. The exhibit's paintings sit inside, pulled toward the themes they are linked
-//                     to; pairs (two paintings that say something together) are lines in the proposing lens's colour.
-//                     Hovering or selecting a painting draws its lines to its themes; a dot's tooltip names its theme.
-//   lens              what did this lens see? Its themes on a ring, every painting linked to them inside (the
-//                     exhibit's large, the rest small), a line from each painting to its themes, and that lens's
-//                     kind of pairs among them.
-//   theme             what is on this angle? The theme in the middle, all its paintings around it, and their pairs.
-// Selecting a painting keeps the layout and lights up its lines and pairs. Clicking a line (a pair, or a painting's
-// line to a theme) fades everything but what it connects; clicking it again or the background clears it. Paintings
-// keep their positions between layouts, so a switch doesn't jump; each layout is settled before it is drawn.
+// The map (D3): one fixed ring, filtered rather than redrawn.
+//   The ring is every theme the lenses found, grouped by idea (the curator's sections, titled along their arc; themes
+//   no idea uses sit on a last arc, "Also found"), each a dot coloured by its lens. It is the same for every view of
+//   an exhibit, so a painting keeps its bearings whatever the filter. Paintings sit inside, pulled toward the themes
+//   they are linked to; pairs (two paintings that say something together) are lines in the proposing lens's colour.
+//
+//   What is inside the ring follows the buttons above the map (view.scope, view.lenses, view.theme):
+//     exhibit   the current exhibit (the default)
+//     all       every painting the lenses found: the exhibit's large, the rest small
+//     lenses    everything the chosen lenses found; the other lenses' angles go faint. A second lens adds what it
+//               found: a painting with lines in two colours was found by both, and the pairs between them show
+//               (every lens on is the same as "all")
+//     theme     one angle's paintings
+//   Changing the filter adds and removes paintings in place: the ones that stay keep their spot, newcomers glide in
+//   from their angle on the ring, leavers fade. While there is little to draw (DETAIL_LINES), every painting's lines
+//   to its angles show and the angles are named; past that, lines show when a painting is hovered or selected.
+//
+// Hovering or selecting a painting lights its lines and pairs; a dot's tooltip names its theme, clicking it opens that
+// angle. Clicking a line (a pair, or a painting's line to a theme) fades everything but what it connects; clicking it
+// again or the background clears it. The layout is settled before it is drawn, then animated to its new positions.
 //
 // Usage: const m = new ExhibitMap(svgEl, wrapEl, tipEl, { select(id), openTheme(id), background() }, imageUrl); m.render(model, view)
-//   view: { mode: "ideas" | "lens" | "theme", lens, theme, ideas: [{id, title}], ideaOf: Map(id -> idea id),
-//           exhibit: [ids], candidates: [ids] (extra paintings in the ideas layout), selected }
+//   view: { scope: "exhibit" | "all", lenses: [lens ids] (empty: every lens), theme: theme id or null,
+//           ideas: [{id, title, themes: [theme]}] (every theme, grouped), exhibit: [ids], candidates: [ids] (extra
+//           paintings: swap suggestions, browsing), selected }
+//   m.reset(): forget positions (a new exhibit)
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const surname = (a) => (a ? a.split(" ").slice(-1)[0] : "");
-const NEAR = 9;   // how close (px) the pointer must be to a line to pick it
+const NEAR = 9;       // how close (px) the pointer must be to a line to pick it
+const MOVE = 450;     // ms: paintings gliding to their new places; entering and leaving fade in half that
+const DETAIL_LINES = 25;   // up to this many painting -> angle lines, all are drawn; past it, on hover
+const NAMED_ANGLES = 10;   // up to this many lit angles are named inside the ring; past it, the dots' tooltips name them
 const clip = (s, n) => (s && s.length > n ? s.slice(0, n - 1) + "…" : s || "");
 /** A pair's line: straight, or curved by its bend when the same two paintings have several relations. */
 const pairPath = (d) => {
@@ -27,6 +39,11 @@ const pairPath = (d) => {
   const cx = (s.x + t.x) / 2 - (t.y - s.y) * d.bend, cy = (s.y + t.y) / 2 + (t.x - s.x) * d.bend;
   return `M${s.x},${s.y} Q${cx},${cy} ${t.x},${t.y}`;
 };
+/** Fade a selection in (entering elements start at opacity 0) and leave no inline opacity behind, so the CSS
+ *  classes (dim, quiet, candidate) rule again afterwards; fade leaving elements out, then remove them. */
+const fadeIn = (sel) => sel.interrupt("fade").filter(function () { return this.style.opacity !== ""; })
+  .transition("fade").duration(MOVE / 2).style("opacity", 1).on("end", function () { this.style.opacity = ""; });
+const fadeOut = (sel) => sel.transition("fade").duration(MOVE / 2).style("opacity", 0).remove();
 
 export class ExhibitMap {
   constructor(svgEl, wrapEl, tipEl, handlers, imageUrl) {
@@ -51,174 +68,196 @@ export class ExhibitMap {
     this.gRegions = this.svg.append("g");   // the ideas' arcs
     this.gLinks = this.svg.append("g"); this.gPairs = this.svg.append("g");
     this.gThemes = this.svg.append("g"); this.gNodes = this.svg.append("g");
-    this.positions = new Map();   // keep paintings where they were between renders and layouts
+    this.positions = new Map();   // where each painting was last drawn: it returns there when it is shown again
   }
+
+  /** A new exhibit: forget where the old one's paintings were. */
+  reset() { this.positions.clear(); this.filterKey = null; this.edge = null; }
 
   render(M, view) {
     const W = this.wrap.clientWidth || 600, H = this.wrap.clientHeight || 360, cx = W / 2, cy = H / 2;
     this.svg.attr("viewBox", `0 0 ${W} ${H}`); this.bg.attr("width", W).attr("height", H);
+    this.svg.interrupt("layout");
     const inExhibit = new Set(view.exhibit);
-    if (this.edge && this.view && (this.view.mode !== view.mode || this.view.lens !== view.lens || this.view.theme !== view.theme)) this.edge = null;
+    const lensOn = new Set(view.lenses || []);
+    const lensOk = (lens) => !lensOn.size || lensOn.has(lens);
+    // The filter decides the layout; a selection or swap suggestions within the same filter keep every painting put
+    const filterKey = `${view.theme ? "theme:" + view.theme : lensOn.size ? "lens:" + [...lensOn].sort().join(",") : view.scope}|${W}x${H}`;
+    const sameFilter = this.filterKey === filterKey;
+    if (!sameFilter) this.edge = null;
+    this.filterKey = filterKey;
 
-    // ---- what each layout draws: its paintings, theme dots (fixed), and painting -> theme lines ----
-    let ids, themes = [], links = [], target;
-    if (view.mode === "lens" || view.mode === "theme") {
-      themes = view.mode === "lens" ? M.themes.filter((t) => t.lens === view.lens) : [M.THEME[view.theme]].filter(Boolean);
-      const ring = themes.length === 1 ? [{ x: cx, y: cy }]
-        : themes.map((t, i) => { const a = -Math.PI / 2 + (2 * Math.PI * i) / themes.length; return { x: cx + W * 0.34 * Math.cos(a), y: cy + H * 0.38 * Math.sin(a) }; });
-      themes = themes.map((t, i) => ({ t, ...ring[i] }));
-      const at = new Map(themes.map((d) => [d.t.id, d]));
-      links = M.links.filter((l) => at.has(l.theme_id));
-      ids = [...new Set(links.map((l) => l.artwork_id))];
-      // lens: pulled toward the themes it links to, inside the ring · theme: around the centre
-      target = (id) => {
-        if (view.mode === "theme") return null;
-        const mine = links.filter((l) => l.artwork_id === id).map((l) => at.get(l.theme_id));
-        const x = mine.reduce((s, d) => s + d.x, 0) / mine.length, y = mine.reduce((s, d) => s + d.y, 0) / mine.length;
-        return { x: cx + 0.55 * (x - cx), y: cy + 0.55 * (y - cy) };
-      };
-    } else {
-      // One ring, cut into arcs by idea: each idea's themes sit together on its arc (dots coloured by lens), with a gap
-      // between ideas. The exhibit's paintings sit inside, each pulled toward the themes it is linked to.
-      const RX = W * 0.36, RY = H * 0.37, GAP = 1;
-      const slots = view.ideas.reduce((n, idea) => n + idea.themes.length, 0) + GAP * view.ideas.length;
-      const angle = (k) => -Math.PI / 2 + (2 * Math.PI * (k + 0.5)) / slots;
-      let k = 0; this.arcs = [];
-      view.ideas.forEach((idea) => {
-        const first = k;
-        idea.themes.forEach((t) => { const a = angle(k++); themes.push({ t, a, x: cx + RX * Math.cos(a), y: cy + RY * Math.sin(a) }); });
-        this.arcs.push({ idea, a0: angle(first) - Math.PI / slots, a1: angle(k - 1) + Math.PI / slots });
-        k += GAP;
-      });
-      this.ring = { RX, RY, cx, cy };
-      const at = new Map(themes.map((d) => [d.t.id, d]));
-      ids = [...view.exhibit, ...view.candidates.filter((id) => !inExhibit.has(id))];
-      const shown = new Set(ids);
-      links = M.links.filter((l) => at.has(l.theme_id) && shown.has(l.artwork_id));
-      target = (id) => {
-        const mine = links.filter((l) => l.artwork_id === id).map((l) => at.get(l.theme_id));
-        if (!mine.length) return { x: cx, y: cy };
-        const x = mine.reduce((s, d) => s + d.x, 0) / mine.length, y = mine.reduce((s, d) => s + d.y, 0) / mine.length;
-        return { x: cx + 0.5 * (x - cx), y: cy + 0.5 * (y - cy) };
-      };
-    }
-    ids = [...new Set(ids)].filter((id) => M.paintings.has(id));   // once each, however many pairs it is in
+    // ---- the ring: every theme, grouped by idea, in the same place for every view of the exhibit ----
+    const RX = W * 0.36, RY = H * 0.37, GAP = 1;
+    const slots = Math.max(1, view.ideas.reduce((n, idea) => n + idea.themes.length, 0) + GAP * view.ideas.length);
+    const angle = (k) => -Math.PI / 2 + (2 * Math.PI * (k + 0.5)) / slots;
+    const themes = []; this.arcs = []; let k = 0;
+    view.ideas.forEach((idea) => {
+      const first = k;
+      idea.themes.forEach((t) => { const a = angle(k++); themes.push({ t, a, x: cx + RX * Math.cos(a), y: cy + RY * Math.sin(a) }); });
+      if (idea.themes.length) this.arcs.push({ idea, a0: angle(first) - Math.PI / slots, a1: angle(k - 1) + Math.PI / slots });
+      k += GAP;
+    });
+    this.ring = { RX, RY, cx, cy };
+    const at = new Map(themes.map((d) => [d.t.id, d]));
+    const themeOn = (t) => (view.theme ? t.id === view.theme : lensOk(t.lens));   // the angles this view is about
+    themes.forEach((d) => { d.on = themeOn(d.t); });
+    this.arcs.forEach((a) => { a.on = a.idea.themes.some(themeOn); });
 
-    // start beside its target, offset by a fixed amount per painting (no randomness: the same exhibit always gets the
-    // same map)
+    // ---- which paintings: the exhibit, every candidate, all the chosen lenses found, or one angle's ----
+    let ids;
+    if (view.theme) ids = M.links.filter((l) => l.theme_id === view.theme).map((l) => l.artwork_id);
+    else if (lensOn.size) ids = M.links.filter((l) => lensOn.has(l.lens)).map((l) => l.artwork_id);
+    else if (view.scope === "all") ids = [...M.paintings.keys()];
+    else ids = [...view.exhibit];
+    const found = new Set(ids);   // the exhibit's first, so each painting's start offset is stable between views
+    ids = [...new Set([...view.exhibit.filter((id) => found.has(id)), ...ids, ...view.candidates])].filter((id) => M.paintings.has(id));
+    const shown = new Set(ids);
+    const links = M.links.filter((l) => shown.has(l.artwork_id) && at.get(l.theme_id)?.on);
+    const detail = links.length <= DETAIL_LINES;   // small enough: every line shows; otherwise lines on hover
+    const named = detail && themes.filter((d) => d.on).length <= NAMED_ANGLES;   // few angles: their names fit inside
+    const target = (id) => {
+      const mine = links.filter((l) => l.artwork_id === id).map((l) => at.get(l.theme_id));
+      if (!mine.length) return { x: cx, y: cy };
+      return { x: cx + 0.5 * (d3.mean(mine, (d) => d.x) - cx), y: cy + 0.5 * (d3.mean(mine, (d) => d.y) - cy) };
+    };
+    const many = ids.length > 30, big = many ? 18 : 23, small = many ? 9 : 12;
+    // With angles named inside the ring, paintings keep off the names: fixed, invisible circles along each name
+    // take part in the collision (about 6 px a character at 11.5 px)
+    const guards = [];
+    if (named) themes.filter((d) => d.on && d.t.label).forEach((d) => {
+      const w = Math.min(26, d.t.label.length) * 6.2, c = Math.cos(d.a), ax = d.x - 14 * c, ay = d.y - 14 * Math.sin(d.a);
+      const left = c > 0.35 ? ax - w : c < -0.35 ? ax : ax - w / 2;   // where the text starts, by its anchor
+      for (let x = left + 8; x < left + w; x += 16) guards.push({ guard: true, r: 8, x, y: ay, fx: x, fy: ay, tx: x, ty: ay });
+    });
+    // A painting starts where it was last drawn; one new to the map glides in from its strongest angle on the ring.
+    // The simulation starts beside the target, offset by a fixed amount per painting (no randomness: the same exhibit
+    // always gets the same map)
     const nodes = ids.map((id, i) => {
       const prev = this.positions.get(id), t = target(id), jx = ((i * 37) % 41) - 20, jy = ((i * 23) % 41) - 20;
-      return { id, p: M.paintings.get(id), cand: !inExhibit.has(id), tx: t?.x, ty: t?.y,
-               x: prev?.x ?? (t?.x ?? cx) + jx, y: prev?.y ?? (t?.y ?? cy) + jy,
-               r: inExhibit.has(id) ? 23 : 12 };
+      const best = links.filter((l) => l.artwork_id === id).sort((a, b) => b.strength - a.strength)[0];
+      const from = best ? at.get(best.theme_id) : { x: cx, y: cy };
+      return { id, p: M.paintings.get(id), cand: !inExhibit.has(id), tx: t.x, ty: t.y, r: inExhibit.has(id) ? big : small,
+               x: prev?.x ?? t.x + jx, y: prev?.y ?? t.y + jy, x0: prev?.x ?? from.x, y0: prev?.y ?? from.y };
     });
     const byId = new Map(nodes.map((d) => [d.id, d]));
-    // In the lens layout only that lens's kind of pair (proposed by the lens, or by the curator with its types)
-    const pairs = M.pairs.filter((p) => byId.has(p.a) && byId.has(p.b) && (view.mode !== "lens" || p.lens === view.lens))
+    // The pairs among the paintings shown: with lenses chosen, those lenses' kinds (proposed by a lens, or by the
+    // curator with its types); on one angle, every pair among its paintings
+    const pairs = M.pairs.filter((p) => byId.has(p.a) && byId.has(p.b) && (view.theme || lensOk(p.lens)))
       .map((p) => ({ p, source: byId.get(p.a), target: byId.get(p.b) }));
     // Two paintings with several relations (e.g. circle and influence): each its own curve, so every one shows and
     // can be clicked. bend: 0 is a straight line; others curve to alternate sides
     const together = new Map();
-    pairs.forEach((d) => { const k = [d.p.a, d.p.b].sort().join("|"); together.set(k, [...(together.get(k) || []), d]); });
+    pairs.forEach((d) => { const key = [d.p.a, d.p.b].sort().join("|"); together.set(key, [...(together.get(key) || []), d]); });
     together.forEach((ds) => ds.forEach((d, i) => { d.bend = (i - (ds.length - 1) / 2) * 0.75 * (d.p.a < d.p.b ? 1 : -1); }));
-    const lineData = links.filter((l) => byId.has(l.artwork_id)).map((l) => ({ l, node: byId.get(l.artwork_id), theme: themes.find((d) => d.t.id === l.theme_id) }));
+    const lineData = links.filter((l) => byId.has(l.artwork_id)).map((l) => ({ l, node: byId.get(l.artwork_id), theme: at.get(l.theme_id) }));
 
-    // ---- idea arcs (ideas layout): a band along the ring behind each idea's themes, its title curved along it ----
+    // ---- idea arcs: a band along the ring behind each idea's themes, its title curved along it ----
     const arcPts = (a0, a1, dr, reverse) => {
-      const pts = d3.range(0, 41).map((i) => a0 + ((a1 - a0) * i) / 40).map((a) => [cx + (this.ring.RX + dr) * Math.cos(a), cy + (this.ring.RY + dr) * Math.sin(a)]);
+      const pts = d3.range(0, 41).map((i) => a0 + ((a1 - a0) * i) / 40).map((a) => [cx + (RX + dr) * Math.cos(a), cy + (RY + dr) * Math.sin(a)]);
       return "M" + (reverse ? pts.reverse() : pts).map((p) => p.join(",")).join("L");
     };
-    const arcs = view.mode === "ideas" ? this.arcs : [];
-    const region = this.gRegions.selectAll("g.reg").data(arcs, (d) => d.idea.id).join((e) => {
+    const region = this.gRegions.selectAll("g.reg").data(this.arcs, (d) => d.idea.id).join((e) => {
       const g = e.append("g").attr("class", "reg"); g.append("path").attr("class", "arc-band"); g.append("path").attr("class", "arc-guide");
       g.append("text").attr("class", "region-label").append("textPath"); return g;
     });
+    region.classed("off", (d) => !d.on);
     region.select("path.arc-band").attr("d", (d) => arcPts(d.a0, d.a1, 0, false));
     // titles read left to right: on the lower half the guide runs the other way
     region.select("path.arc-guide").attr("id", (d) => "arc-" + d.idea.id).attr("fill", "none")
       .attr("d", (d) => { const mid = (d.a0 + d.a1) / 2, low = Math.sin(mid) > 0.2; return arcPts(d.a0, d.a1, low ? 26 : 16, low); });
     region.select("textPath").attr("href", (d) => "#arc-" + d.idea.id).attr("startOffset", "50%").attr("text-anchor", "middle")
-      .text((d) => clip(d.idea.title, Math.max(12, Math.round(((d.a1 - d.a0) * (this.ring.RX + this.ring.RY) / 2) / 7))));
+      .text((d) => clip(d.idea.title, Math.max(12, Math.round(((d.a1 - d.a0) * (RX + RY) / 2) / 7))));
 
-    // ---- theme dots (lens and theme layouts) ----
+    // ---- theme dots: faint when outside the chosen lenses or angle, still there and still clickable ----
     const theme = this.gThemes.selectAll("g.theme").data(themes, (d) => d.t.id).join((e) => {
       const g = e.append("g").attr("class", "theme"); g.append("circle"); g.append("text"); return g;
     });
-    theme.attr("transform", (d) => `translate(${d.x},${d.y})`).style("cursor", view.mode === "theme" ? null : "pointer")
-      .on("click", (ev, d) => view.mode !== "theme" && this.h.openTheme(d.t.id))   // a dot opens its angle
-      .on("mouseenter", (ev, d) => this.showTip(ev, `<b>${esc(d.t.label)}</b><br>${esc(d.t.summary || "")}${view.mode !== "theme" ? '<br><span class="k">Click for this angle alone</span>' : ""}`))
+    theme.attr("transform", (d) => `translate(${d.x},${d.y})`).classed("off", (d) => !d.on).style("cursor", "pointer")
+      .on("click", (ev, d) => this.h.openTheme(d.t.id))   // a dot opens its angle (the open one again: closes it)
+      .on("mouseenter", (ev, d) => this.showTip(ev, `<b>${esc(d.t.label)}</b> <span class="k">· ${esc(M.LENS[d.t.lens]?.label || d.t.lens)}</span><br>${esc(d.t.summary || "")}<br><span class="k">${view.theme === d.t.id ? "Click to close this angle" : "Click for this angle alone"}</span>`))
       .on("mousemove", (ev) => this.showTip(ev)).on("mouseleave", () => this.hideTip());
-    theme.select("circle").attr("r", themes.length === 1 ? 9 : 7).attr("fill", (d) => M.LENS[d.t.lens]?.color || "#888");
-    // Labels centred on their dot (above in the top half, below in the bottom), so none runs off the edge
-    // ideas layout: no names on the ring (the dot's tooltip gives the theme and its description)
-    if (view.mode === "ideas") {
-      theme.select("text").text("");
-    } else theme.select("text").attr("class", null).attr("transform", null).text((d) => clip(d.t.label, 28)).attr("text-anchor", "middle").attr("x", 0)
-      .attr("y", (d) => (themes.length === 1 || d.y <= cy ? -13 : 20));
+    theme.select("circle").attr("r", (d) => (view.theme === d.t.id ? 9 : 7)).attr("fill", (d) => M.LENS[d.t.lens]?.color || "#888");
+    // Names only when few angles are lit, inside the ring, toward the centre; otherwise the
+    // dot's tooltip gives the theme
+    theme.select("text").text((d) => (named && d.on ? clip(d.t.label, 26) : ""))
+      .attr("text-anchor", (d) => (Math.cos(d.a) > 0.35 ? "end" : Math.cos(d.a) < -0.35 ? "start" : "middle"))
+      .attr("x", (d) => -14 * Math.cos(d.a)).attr("y", (d) => -14 * Math.sin(d.a) + 4);
 
     // ---- painting -> theme lines ----
-    const line = this.gLinks.selectAll("line.tlink").data(lineData, (d) => `${d.l.artwork_id}|${d.l.theme_id}`).join("line")
-      .attr("class", view.mode === "ideas" ? "tlink quiet" : "tlink").attr("stroke", (d) => M.LENS[d.l.lens]?.color || "#888");
+    const line = this.gLinks.selectAll("line.tlink").data(lineData, (d) => `${d.l.artwork_id}|${d.l.theme_id}`)
+      .join((e) => e.append("line").style("opacity", detail ? 0 : null), (u) => u, fadeOut)
+      .attr("class", detail ? "tlink" : "tlink quiet").attr("stroke", (d) => M.LENS[d.l.lens]?.color || "#888");
+    if (detail) fadeIn(line); else line.style("opacity", null);   // quiet lines are the CSS's to show and hide
 
     // ---- pairs ----
     const pairTip = (d) => `<b>${esc(d.p.label.replace(/-/g, " "))}</b> <span class="k">· ${esc(M.LENS[d.p.lens]?.label || d.p.lens)} · proposed by ${esc(d.p.proposed_by)}</span><br>${esc(d.source.p.title)} ↔ ${esc(d.target.p.title)}<br>${esc(d.p.explanation)}`;
     const linkTip = (d) => `<b>${esc(d.node.p.title)}</b> → ${esc(d.theme.t.label)}<br>${esc(d.l.explanation)}`;
-    const pair = this.gPairs.selectAll("path.pair").data(pairs, (d) => `${d.p.a}|${d.p.b}|${d.p.type}`).join("path")
+    const pair = this.gPairs.selectAll("path.pair").data(pairs, (d) => `${d.p.a}|${d.p.b}|${d.p.type}`)
+      .join((e) => e.append("path").style("opacity", 0), (u) => u, fadeOut)
       .attr("class", "pair").attr("stroke", (d) => M.LENS[d.p.lens]?.color || "#888");
+    fadeIn(pair);
     // every line the pointer can pick (see nearest())
     this.lines = [...pairs.map((d) => ({ kind: "pair", key: `p|${d.p.a}|${d.p.b}|${d.p.type}`, d, ends: [d.p.a, d.p.b] })),
-                  ...lineData.filter(() => view.mode !== "ideas").map((d) => ({ kind: "link", key: `l|${d.l.artwork_id}|${d.l.theme_id}`, d, ends: [d.l.artwork_id], theme: d.l.theme_id }))];
+                  ...(detail ? lineData : []).map((d) => ({ kind: "link", key: `l|${d.l.artwork_id}|${d.l.theme_id}`, d, ends: [d.l.artwork_id], theme: d.l.theme_id }))];
     this.tipOf = (h) => (h.kind === "pair" ? pairTip(h.d) : linkTip(h.d));
 
     // ---- paintings ----
     this.defs.selectAll("clipPath").data(nodes, (d) => d.id).join((e) => { const c = e.append("clipPath").attr("id", (d) => "c-" + d.id.replace(/\W/g, "_")); c.append("circle"); return c; })
       .select("circle").attr("r", (d) => d.r - 2);
     const node = this.gNodes.selectAll("g.node").data(nodes, (d) => d.id).join((e) => {
-      const g = e.append("g").attr("class", "node");
+      const g = e.append("g").attr("class", "node").style("opacity", 0);
       g.append("circle").attr("class", "ring"); g.append("image").attr("preserveAspectRatio", "xMidYMid slice"); g.append("text");
       return g;
-    });
+    }, (u) => u, fadeOut);
     node.classed("candidate", (d) => d.cand).style("cursor", "pointer")
       .on("click", (ev, d) => { this.edge = null; this.h.select(d.id); })   // a painting replaces a highlighted line
       .on("mouseenter", (ev, d) => { this.showTip(ev, `<b>${esc(d.p.title)}</b><br>${esc(d.p.artist || "Unknown artist")}${d.p.date ? ", " + esc(d.p.date) : ""}<br><span class="k">${d.cand ? "Not in the exhibit: click to see it and add it" : "In the exhibit"}</span>`); this.focus(d.id); })
       .on("mousemove", (ev) => this.showTip(ev)).on("mouseleave", () => { this.hideTip(); this.focus(null); });
-    node.select("circle.ring").attr("r", (d) => d.r).attr("stroke", (d) => this.ringColor(M, d.id, view));
+    node.select("circle.ring").attr("r", (d) => d.r).attr("stroke", (d) => this.ringColor(M, d.id, lensOn));
     node.select("image").attr("href", (d) => this.imageUrl(d.id)).attr("x", (d) => -d.r + 2).attr("y", (d) => -d.r + 2)
       .attr("width", (d) => 2 * d.r - 4).attr("height", (d) => 2 * d.r - 4).attr("clip-path", (d) => `url(#c-${d.id.replace(/\W/g, "_")})`);
     node.select("text").attr("y", (d) => d.r + 12).text((d) => (d.cand ? "" : surname(d.p.artist)));
+    fadeIn(node);
 
     // ---- layout ----
     this.view = view; this.M = M;
-    const sim = d3.forceSimulation(nodes).force("collide", d3.forceCollide((d) => d.r + (d.cand ? 11 : 17))).force("charge", d3.forceManyBody().strength(-25));
-    if (view.mode === "theme") sim.force("r", d3.forceRadial(Math.min(W, H) * 0.32, cx, cy).strength(0.25));
-    else sim.force("x", d3.forceX((d) => d.tx).strength(0.18)).force("y", d3.forceY((d) => d.ty).strength(0.18));
-    // Settled before it is drawn: the layout is computed up front (300 steps, a few ms) and drawn once, so nothing
-    // drifts under the pointer while the curator clicks
+    const sim = d3.forceSimulation([...nodes, ...guards])
+      .force("collide", d3.forceCollide((d) => (d.guard ? d.r : d.r + (d.cand ? (many ? 6 : 11) : 17))))
+      .force("charge", d3.forceManyBody().strength((d) => (d.guard ? 0 : -25)))
+      .force("x", d3.forceX((d) => d.tx).strength(0.18)).force("y", d3.forceY((d) => d.ty).strength(0.18));
+    const clamp = (d) => { d.x = Math.max(d.r, Math.min(W - d.r, d.x)); d.y = Math.max(d.r + 16, Math.min(H - d.r - 14, d.y)); };
+    // Same filter as before (a painting was selected, swap suggestions appeared): the paintings already there stay
+    // exactly where they are and only new ones are placed among them. A new filter is settled from where everything
+    // was (300 steps, a few ms), then animated there: what stays makes room, what comes glides in, what goes fades
+    if (sameFilter) nodes.forEach((d) => { const p = this.positions.get(d.id); if (p) { d.fx = p.x; d.fy = p.y; } });
+    sim.stop();
+    const steps = sameFilter && nodes.every((d) => d.fx !== undefined) ? 0 : 300;
+    for (let i = 0; i < steps; i++) { sim.tick(); nodes.forEach(clamp); }
+    nodes.forEach((d) => {
+      if (d.fx !== undefined) { d.x = d.fx; d.y = d.fy; delete d.fx; delete d.fy; }
+      clamp(d); d.x1 = d.x; d.y1 = d.y; this.positions.set(d.id, { x: d.x1, y: d.y1 });
+    });
     const draw = () => {
-      nodes.forEach((d) => { d.x = Math.max(d.r, Math.min(W - d.r, d.x)); d.y = Math.max(d.r + 16, Math.min(H - d.r - 14, d.y)); this.positions.set(d.id, { x: d.x, y: d.y }); });
       node.attr("transform", (d) => `translate(${d.x},${d.y})`);
       pair.attr("d", pairPath);
       line.attr("x1", (d) => d.node.x).attr("y1", (d) => d.node.y).attr("x2", (d) => d.theme.x).attr("y2", (d) => d.theme.y);
     };
-    // Same layout as before (e.g. a painting was selected): the paintings already there stay exactly where they are,
-    // and only new ones (a swap's suggestions) are placed among them. A new layout is laid out from scratch.
-    const key = `${view.mode}|${view.lens}|${view.theme}|${W}x${H}`;   // a resize lays the map out again
-    const sameLayout = this.layoutKey === key;
-    this.layoutKey = key;
-    if (sameLayout) nodes.forEach((d) => { const p = this.positions.get(d.id); if (p) { d.fx = p.x; d.fy = p.y; } });
-    sim.stop();
-    const steps = sameLayout && nodes.every((d) => d.fx !== undefined) ? 0 : 300;
-    for (let i = 0; i < steps; i++) { sim.tick(); nodes.forEach((d) => { d.x = Math.max(d.r, Math.min(W - d.r, d.x)); d.y = Math.max(d.r + 16, Math.min(H - d.r - 14, d.y)); }); }
-    nodes.forEach((d) => { if (d.fx !== undefined) { d.x = d.fx; d.y = d.fy; delete d.fx; delete d.fy; } });
-    draw();
+    if (nodes.some((d) => Math.hypot(d.x1 - d.x0, d.y1 - d.y0) > 0.5)) {
+      const ease = d3.easeCubicOut;
+      this.svg.transition("layout").duration(MOVE).tween("positions", () => (t) => {
+        const e = ease(t); nodes.forEach((d) => { d.x = d.x0 + (d.x1 - d.x0) * e; d.y = d.y0 + (d.y1 - d.y0) * e; }); draw();
+      });
+    } else draw();
     this.highlight(view.selected);
+    return { detail, paintings: ids.length, lines: links.length };   // what was drawn, for the note above the map
   }
 
-  /** A painting's ring: in the lens layout, that lens's colour; otherwise the lens it's most strongly linked to. */
-  ringColor(M, id, view) {
-    if (view.mode === "lens") return M.LENS[view.lens]?.color || "var(--line-2)";
+  /** A painting's ring: the lens it's most strongly linked to, among the chosen lenses when there are any. */
+  ringColor(M, id, lensOn) {
     const links = Object.values(M.paintings.get(id)?.themes || {}).sort((a, b) => b.strength - a.strength);
-    return M.LENS[links[0]?.lens]?.color || "var(--line-2)";
+    const best = links.find((l) => !lensOn.size || lensOn.has(l.lens)) || links[0];
+    return M.LENS[best?.lens]?.color || "var(--line-2)";
   }
 
   /** The line nearest to (x, y) within NEAR pixels, or null. Each line is sampled along its current shape (straight,

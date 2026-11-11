@@ -18,8 +18,10 @@ const byline = (p) => [p.artist || "Unknown artist", p.date].filter(Boolean).joi
 // ---------- state ----------
 const S = {
   resp: null, M: null, ideas: [], ideaOf: new Map(),   // ideaOf: painting -> the idea (section) it belongs to
-  exhibit: [], selected: null, swapping: false, browsing: false, lens: null,
-  theme: null,   // the panel shows: a painting (selected) > a theme (clicked angle) > a lens (clicked in the filter)
+  exhibit: [], selected: null, swapping: false, browsing: false,
+  scope: "exhibit",   // the map shows the current exhibit, or "all": every painting the lenses found...
+  only: new Set(),    // ...or, when lenses are chosen above the map, everything those lenses found
+  theme: null,   // the panel shows: a painting (selected) > a theme (clicked angle) > the chosen lenses
   lenses: [], records: new Map(), near: null, busy: false,   // near: image neighbours in the pool, fetched on first use
   keep: new Set(),   // paintings the user chose (swapped in, added, or marked Keep): a refinement keeps them
 };
@@ -49,16 +51,20 @@ function load(resp) {
   S.ideas = ideasOf(S.M);
   S.ideaOf = new Map([...S.M.paintings.keys()].map((id) => [id, bestIdea(S.M, S.ideas, id)]));
   Object.entries(S.M.bench).forEach(([idea, ids]) => ids.forEach((id) => !S.M.pickOf.has(id) && S.ideaOf.set(id, idea)));   // a bench painting: its idea
-  S.exhibit = [...resp.exhibit]; S.selected = null; S.swapping = false; S.browsing = false; S.lens = null; S.theme = null;
-  S.keep = new Set();
+  S.exhibit = [...resp.exhibit]; S.selected = null; S.swapping = false; S.browsing = false; S.theme = null;
+  S.scope = "exhibit"; S.only = new Set(); S.keep = new Set();
+  map.reset();
   $("#brief").value = resp.brief;
   render();
 }
 
 // ---------- actions ----------
 function select(id) { S.selected = id; S.swapping = false; S.browsing = false; render(); }
-function openTheme(themeId) { S.theme = themeId; S.selected = null; S.swapping = false; S.browsing = false; render(); }
-function back() { S.selected = null; S.swapping = false; S.browsing = false; render(); }   // to the theme or lens it came from
+/** Open an angle: its paintings on the map, its page in the panel. The open angle again closes it. */
+function openTheme(themeId) { S.theme = S.theme === themeId ? null : themeId; S.selected = null; S.swapping = false; S.browsing = false; render(); }
+function back() { S.selected = null; S.swapping = false; S.browsing = false; render(); }   // to the theme or lenses it came from
+/** What the map shows, in words: for the map's title and the panel's Back link. */
+const lensNames = (ids) => ids.map((l) => S.M.LENS[l]?.label || l).join(" + ");
 /** Every link to a theme, strongest first. */
 const themeLinks = (themeId) => S.M.links.filter((l) => l.theme_id === themeId).sort((a, b) => b.strength - a.strength);
 /** The paintings a lens found. */
@@ -103,17 +109,28 @@ function alternatives(outId) {
 function render() {
   renderExhibit(); renderLensFilter(); renderPanel();
   if (!S.M) return;
-  // The map's layout follows the question: an open theme (its paintings around it), an open lens (its themes on a
-  // ring, every painting linked to them), or the exhibit's ideas (the default)
-  const mode = S.theme ? "theme" : S.lens ? "lens" : "ideas";
+  // One ring for the exhibit: every theme, grouped by idea; themes no idea uses on a last arc. What's inside follows
+  // the buttons above the map: the exhibit (default), every candidate, the chosen lenses' paintings, or an angle's
+  const onRing = new Set(S.ideas.flatMap((i) => i.themes.map((t) => t.id)));
+  const rest = S.M.themes.filter((t) => !onRing.has(t.id));
+  const ideas = rest.length ? [...S.ideas, { id: "_rest", title: "Also found", idea: "", themes: rest }] : S.ideas;
   const candidates = S.browsing ? [...S.M.paintings.keys()] : S.swapping && S.selected ? alternatives(S.selected).slice(0, 5).map((a) => a.id) : [];
   if (S.selected && !inExhibit(S.selected)) candidates.push(S.selected);
-  const t = S.M.THEME[S.theme], l = S.M.LENS[S.lens];
-  $("#mapTitle").textContent = mode === "theme" ? `"${t.label}": its ${themeLinks(S.theme).length} paintings`
-    : mode === "lens" ? `The ${l.label.toLowerCase()} lens: ${S.M.themes.filter((x) => x.lens === S.lens).length} angles, ${new Set(S.M.links.filter((x) => x.lens === S.lens).map((x) => x.artwork_id)).size} paintings`
-    : "Map of the exhibit";
-  $("#mapNote").textContent = mode === "ideas" ? "" : "Large: in the exhibit · lines: a painting's links to the angles";
-  map.render(S.M, { mode, lens: S.lens, theme: S.theme, ideas: S.ideas, ideaOf: S.ideaOf, exhibit: S.exhibit, candidates, selected: S.selected });
+  const lenses = [...S.only], t = S.M.THEME[S.theme];
+  let title;
+  if (S.theme) title = `"${t.label}": its ${themeLinks(S.theme).length} paintings`;
+  else if (lenses.length) {
+    const found = new Set(S.M.links.filter((l) => S.only.has(l.lens)).map((l) => l.artwork_id));
+    const shared = [...found].filter((id) => lenses.every((l) => P(id).lenses.has(l))).length;
+    title = `${lenses.length === 1 ? `The ${lensNames(lenses).toLowerCase()} lens` : lensNames(lenses)}: ${S.M.themes.filter((x) => S.only.has(x.lens)).length} angles, ${found.size} paintings`
+      + (lenses.length > 1 ? ` (${shared} found by ${lenses.length > 2 ? "all of them" : "both"})` : "");
+  } else title = S.scope === "all" ? `Every painting the lenses found: ${S.M.paintings.size}` : "Map of the exhibit";
+  $("#mapTitle").textContent = title;
+  const drawn = map.render(S.M, { scope: S.scope, lenses, theme: S.theme, ideas, exhibit: S.exhibit, candidates, selected: S.selected });
+  // The note: what size means (when not everything is in the exhibit), and whether lines are drawn or on hover
+  const sizes = S.theme || lenses.length || S.scope === "all" || candidates.length ? "Large: in the exhibit · " : "";
+  const how = drawn.detail ? "lines: a painting's links to the angles" : "hover a painting for its angles";
+  $("#mapNote").textContent = sizes + how[0][sizes ? "toLowerCase" : "toUpperCase"]() + how.slice(1);
 }
 
 function angleChip(t) {
@@ -139,9 +156,10 @@ function thumbs(ids) {
   return row;
 }
 
-/** Back from a painting to the theme or lens it was opened from. */
+/** Back from a painting to the theme or lenses it was opened from. */
 function backLink(pane) {
-  const to = S.theme ? `"${S.M.THEME[S.theme]?.label}"` : S.lens ? `the ${S.M.LENS[S.lens]?.label.toLowerCase()} lens` : null;
+  const to = S.theme ? `"${S.M.THEME[S.theme]?.label}"` : S.only.size ? `the ${lensNames([...S.only]).toLowerCase()} lens${S.only.size > 1 ? "es" : ""}`
+    : S.scope === "all" ? "every painting found" : null;
   if (!to) return;
   const b = el("button", "link back", `← Back to ${esc(to)}`); b.addEventListener("click", back); pane.appendChild(b);
 }
@@ -196,25 +214,44 @@ function renderExhibit() {
   }
 }
 
+/** The buttons above the map: what it shows. Current exhibit (the default) · All lenses · then one toggle per lens:
+ *  everything the lenses that are on found, together. All lenses is every toggle on (and turning the last one on
+ *  becomes it); turning one off from there leaves the others. */
 function renderLensFilter() {
   const f = $("#lensFilter"); f.replaceChildren(); if (!S.M) return;
-  const lenses = S.M.lenses.filter((l) => l.result);
-  [{ id: null, label: "All lenses" }, ...lenses].forEach((l) => {
-    const b = el("button", S.lens === l.id ? "on" : "", `${l.id ? '<span class="dot"></span>' : ""}${esc(l.label)}`);
-    if (l.id) b.querySelector(".dot").style.setProperty("--lc", l.color);
-    b.title = l.id ? `Show only what the ${l.label.toLowerCase()} lens saw` : "Show every lens";
-    b.addEventListener("click", () => { S.lens = S.lens === l.id ? null : l.id; S.theme = null; S.selected = null; S.swapping = false; render(); });
-    f.appendChild(b);
-  });
+  const lenses = S.M.lenses.filter((l) => l.result), every = lenses.map((l) => l.id);
+  const all = !S.theme && !S.only.size && S.scope === "all";   // every lens on
+  const on = (id) => S.only.has(id) || all;
+  const clear = () => { S.theme = null; S.selected = null; S.swapping = false; S.browsing = false; };
+  const button = (label, lit, title, click, color) => {
+    const b = el("button", lit ? "on" : "", `${color ? '<span class="dot"></span>' : ""}${esc(label)}`);
+    if (color) b.querySelector(".dot").style.setProperty("--lc", color);
+    b.title = title; b.addEventListener("click", () => { click(); render(); }); f.appendChild(b);
+  };
+  button("Current exhibit", !S.theme && !S.only.size && S.scope === "exhibit", "The exhibit as it stands", () => { S.scope = "exhibit"; S.only = new Set(); clear(); });
+  button("All lenses", all, "Every painting the lenses found: every lens on", () => { S.scope = "all"; S.only = new Set(); clear(); });
+  f.appendChild(el("span", "sep"));
+  lenses.forEach((l) => button(l.label, on(l.id),
+    on(l.id) ? `Take the ${l.label.toLowerCase()} lens off the map` : `Everything the ${l.label.toLowerCase()} lens found${S.only.size ? ", with the lenses already on" : "; add another lens to see what they share"}`,
+    () => {
+      if (all) S.only = new Set(every);   // from every lens on: this one goes off, the others stay
+      S.only.has(l.id) ? S.only.delete(l.id) : S.only.add(l.id);
+      S.scope = "exhibit";
+      if (every.every((id) => S.only.has(id))) { S.only = new Set(); S.scope = "all"; }   // every lens on: that is "All lenses"
+      clear();
+    }, l.color));
 }
 
 function renderPanel() {
   const pane = $("#panel"); pane.replaceChildren();
   if (!S.M) return;
   if (!S.selected && S.theme) return renderTheme(pane);
-  if (!S.selected && S.lens) return renderLens(pane);
+  if (!S.selected && S.only.size === 1) return renderLens(pane, [...S.only][0]);
+  if (!S.selected && S.only.size > 1) return renderLenses(pane);
   if (!S.selected) {
-    pane.appendChild(el("p", "hint", "Click a painting to see why it's here, its pairs and paintings like it, and to swap or remove it. Click an angle (the coloured chips) for every painting on it, or a lens above the map for what that lens saw."));
+    pane.appendChild(el("p", "hint", S.scope === "all"
+      ? "Every painting the lenses found is on the map; the large ones are in the exhibit. Click one to see why it was found and to add it. Choose a lens above the map for what that lens found alone."
+      : "Click a painting to see why it's here, its pairs and paintings like it, and to swap or remove it. Click an angle (the coloured chips) for every painting on it. The buttons above the map choose what it shows: a lens brings in everything that lens found; a second lens adds what it found and what the two share."));
     return;
   }
   backLink(pane);
@@ -337,8 +374,8 @@ function renderTheme(pane) {
 }
 
 /** A lens: what it found in the brief, how it read it (and what the collection lacked), its angles and paintings. */
-function renderLens(pane) {
-  const l = S.M.LENS[S.lens], r = l.result;
+function renderLens(pane, lensId) {
+  const l = S.M.LENS[lensId], r = l.result;
   const head = el("div", null, `<h3><span class="dot"></span> The ${esc(l.label.toLowerCase())} lens</h3><p>${esc(r.summary)}</p>`);
   head.querySelector(".dot").style.setProperty("--lc", l.color);
   pane.appendChild(head);
@@ -347,8 +384,37 @@ function renderLens(pane) {
   const chips = el("div", "angles"); S.M.themes.filter((t) => t.lens === l.id).forEach((t) => chips.appendChild(angleChip(t))); pane.appendChild(chips);
   const found = lensPaintings(l.id);
   pane.appendChild(el("h4", null, `Paintings it found (${found.length})`));
-  pane.appendChild(el("p", "k", "Outlined: in the exhibit. Click one to open it."));
+  pane.appendChild(el("p", "k", "Outlined: in the exhibit. Click one to open it. Add another lens above the map to see what the two share."));
   pane.appendChild(thumbs(found));
+}
+
+/** Two or more lenses together: what they found in common, the pairs between their paintings, each one's summary. */
+function renderLenses(pane) {
+  const ls = [...S.only].map((id) => S.M.LENS[id]);
+  const h = el("h3"); ls.forEach((l, i) => {
+    if (i) h.appendChild(document.createTextNode(" + "));
+    const dot = el("span", "dot"); dot.style.setProperty("--lc", l.color); h.append(dot, " ", l.label);
+  });
+  pane.appendChild(h);
+  pane.appendChild(el("p", "k", "The map shows everything these lenses found. A painting with lines in more than one colour was found by more than one of them; a line between two paintings is a pair one of them proposed."));
+  const shared = [...S.M.paintings.values()].filter((p) => ls.every((l) => p.lenses.has(l.id))).sort((a, b) => b.score - a.score).map((p) => p.id);
+  pane.appendChild(el("h4", null, `Found by ${ls.length > 2 ? "all of them" : "both"} (${shared.length})`));
+  pane.appendChild(shared.length ? thumbs(shared) : el("p", "hint", "None: these lenses found different paintings."));
+  // The pairs among their paintings that join one lens's painting to another's: the connections between the lenses
+  const pairs = S.M.pairs.filter((x) => S.only.has(x.lens) && [x.a, x.b].every((id) => ls.some((l) => P(id).lenses.has(l.id))))
+    .filter((x) => ![x.a, x.b].every((id) => ls.every((l) => P(id).lenses.has(l.id))) || shared.length < 2);
+  if (pairs.length) {
+    pane.appendChild(el("h4", null, `Pairs between them (${pairs.length})`));
+    pairs.forEach((x) => {
+      const lens = S.M.LENS[x.lens];
+      const row = el("div", "row", `<span class="dot"></span><div><button class="link" data-a></button> ↔ <button class="link" data-b></button> <span class="k">· ${esc(x.label.replace(/-/g, " "))}</span><div>${esc(x.explanation)}</div></div>`);
+      row.querySelector(".dot").style.setProperty("--lc", lens?.color || "#888");
+      row.querySelector("[data-a]").textContent = P(x.a).title; row.querySelector("[data-a]").addEventListener("click", () => select(x.a));
+      row.querySelector("[data-b]").textContent = P(x.b).title; row.querySelector("[data-b]").addEventListener("click", () => select(x.b));
+      pane.appendChild(row);
+    });
+  }
+  ls.forEach((l) => pane.appendChild(el("details", "more", `<summary>What the ${esc(l.label.toLowerCase())} lens found</summary><p class="desc">${esc(l.result.summary)}</p>`)));
 }
 
 function exportJson() {
@@ -412,6 +478,23 @@ $("#briefForm").addEventListener("submit", async (e) => {
   } catch (err) { setStatus(`Couldn't start the exhibit: ${err.message}`, "error"); }
 });
 window.addEventListener("resize", () => S.M && render());
+
+// The divider between the exhibit and the map: drag it to give one side more room (kept in the browser). The map is
+// laid out again as it goes, once a frame, and settles when the drag ends
+const SIDE_KEY = "polyhistor-side";
+const setSide = (px) => document.documentElement.style.setProperty("--side", Math.round(Math.max(340, Math.min(window.innerWidth * 0.7, px))) + "px");
+try { const saved = localStorage.getItem(SIDE_KEY); if (saved) setSide(+saved); } catch { /* storage unavailable */ }
+$("#divider").addEventListener("pointerdown", (e) => {
+  e.preventDefault(); const bar = e.currentTarget; bar.setPointerCapture(e.pointerId); bar.classList.add("dragging"); document.body.classList.add("resizing");
+  let pending = null;
+  const move = (ev) => { setSide(window.innerWidth - ev.clientX - 3); if (!pending) pending = requestAnimationFrame(() => { pending = null; S.M && render(); }); };
+  const up = () => {
+    bar.removeEventListener("pointermove", move); bar.classList.remove("dragging"); document.body.classList.remove("resizing");
+    try { localStorage.setItem(SIDE_KEY, parseInt(getComputedStyle(document.documentElement).getPropertyValue("--side"))); } catch { /* storage unavailable */ }
+    S.M && render();
+  };
+  bar.addEventListener("pointermove", move); bar.addEventListener("pointerup", up, { once: true }); bar.addEventListener("pointercancel", up, { once: true });
+});
 
 async function boot() {
   render();
