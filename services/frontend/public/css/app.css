@@ -75,9 +75,12 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visib
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* ---- layout: the exhibit (left) · the map and the painting panel (right) ---- */
-.layout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(380px, 1fr); height: calc(100vh - 64px); }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 6px var(--side, 46%); height: calc(100vh - 64px); }   /* --side: the map column, dragged by the divider */
+.divider { cursor: col-resize; background: var(--line); transition: background .15s; touch-action: none; }
+.divider:hover, .divider.dragging { background: var(--ink-2); }
+body.resizing { cursor: col-resize; user-select: none; }
 .exhibit { overflow: auto; padding: 22px 28px 60px; }
-.side { border-left: 1px solid var(--line); background: var(--surface); display: grid; grid-template-rows: auto minmax(340px, 58%) 1fr; min-height: 0; }
+.side { background: var(--surface); display: grid; grid-template-rows: auto minmax(340px, 58%) 1fr; min-height: 0; }
 
 /* ---- the exhibit: argument, ideas with their angles, cards ---- */
 .exhibit h1 { font-family: var(--serif); font-weight: 600; font-size: 26px; margin: 0 0 6px; }
@@ -122,6 +125,7 @@ button.angle:hover, button.angle.on { border-color: var(--ink-2); background: va
 .lens-filter { display: flex; gap: 4px; flex-wrap: wrap; }
 .lens-filter button { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 2px 9px; font-size: 12px; display: inline-flex; align-items: center; gap: 5px; color: var(--ink-2); }
 .lens-filter button.on { border-color: var(--ink-2); color: var(--ink); background: var(--surface-2); }
+.lens-filter .sep { width: 1px; align-self: stretch; background: var(--line); margin: 0 4px; }   /* the two views | the lenses */
 .map-wrap { position: relative; min-height: 0; border-bottom: 1px solid var(--line); }
 #map { width: 100%; height: 100%; display: block; }
 #map .arc-band { fill: none; stroke: var(--surface-2); stroke-width: 22; stroke-linecap: round; pointer-events: none; }   /* an idea's stretch of the ring */
@@ -130,6 +134,10 @@ button.angle:hover, button.angle.on { border-color: var(--ink-2); background: va
 #map .pair { fill: none; stroke-width: 2.5; stroke-linecap: round; pointer-events: none; }
 #map .tlink { stroke-width: 1.2; stroke-opacity: .45; }
 #map .theme.dim { opacity: .2; }
+#map .theme.off { opacity: .22; }   /* an angle outside the chosen lenses or angle: still on the ring, still clickable */
+#map .reg.off { opacity: .45; }     /* an idea none of whose angles is lit */
+#map .reg { transition: opacity .3s; }
+#map .theme { transition: opacity .3s; }
 #map .tlink.lit { stroke-width: 2.5; stroke-opacity: .9; }
 #map .theme text { font-size: 11.5px; fill: var(--ink-2); paint-order: stroke; stroke: var(--surface); stroke-width: 3px; }
 #map .node.candidate:not(.dim):not(.end) { opacity: .75; }   /* a bench painting: softer, but it fades like the rest */
