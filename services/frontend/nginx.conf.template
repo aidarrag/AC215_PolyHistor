@@ -1,0 +1,40 @@
+# nginx for the page. Rendered at container start from this template: ${API_UPSTREAM} and ${AGENT_UPSTREAM} come from
+# the environment (defaults in the Dockerfile: the compose containers), so the same image serves the page against the
+# local API or a deployed one (API_UPSTREAM=https://polyhistor-api-....run.app). Only those two names are substituted
+# (NGINX_ENVSUBST_FILTER); nginx's own $variables below are left alone.
+server {
+    listen 80;
+    root /usr/share/nginx/html;
+
+    location / {
+        try_files $uri /index.html;
+    }
+
+    # /api/search -> ${API_UPSTREAM}/search. The upstream's address is looked up per request (resolver), so this
+    # container starts even while the API is still loading; the page shows "API not reachable" until then.
+    location /api/ {
+        resolver 127.0.0.11 valid=10s ipv6=off;
+        set $api_upstream ${API_UPSTREAM};
+        rewrite ^/api/(.*)$ /$1 break;
+        proxy_pass $api_upstream;
+        proxy_ssl_server_name on;               # an https upstream (Cloud Run) needs SNI and its own Host
+        proxy_set_header Host $proxy_host;
+        # Tag each request so the API's log can say where it came from and match its lines (request id)
+        proxy_set_header X-Request-ID $request_id;
+        proxy_set_header X-Request-Source web-page;
+        proxy_read_timeout 120s;
+    }
+
+    # /agent/exhibits -> ${AGENT_UPSTREAM}/exhibits: the lens agents (an exhibit takes 30 s to a few minutes)
+    location /agent/ {
+        resolver 127.0.0.11 valid=10s ipv6=off;
+        set $agent_upstream ${AGENT_UPSTREAM};
+        rewrite ^/agent/(.*)$ /$1 break;
+        proxy_pass $agent_upstream;
+        proxy_ssl_server_name on;
+        proxy_set_header Host $proxy_host;
+        proxy_set_header X-Request-ID $request_id;
+        proxy_set_header X-Request-Source web-page;
+        proxy_read_timeout 600s;
+    }
+}

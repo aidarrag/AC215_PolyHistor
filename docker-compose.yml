@@ -90,7 +90,7 @@ services:
   mcp:
     build: { context: ., dockerfile: services/mcp/Dockerfile }
     environment:
-      API_URL: http://api:8000
+      API_URL: ${API_URL:-http://api:8000}     # the tools' API; a deployed one: API_URL=https://polyhistor-api-....run.app
       DATA_VERSION: ${DATA_VERSION:-data-v1}
       LOG_FORMAT: ${LOG_FORMAT:-text}
     ports: ["${MCP_HOST_PORT:-8003}:8000"]
@@ -120,6 +120,10 @@ services:
   # nginx serves services/frontend/public and forwards /api/* to the api service.
   frontend:
     build: { context: ., dockerfile: services/frontend/Dockerfile }
+    environment:
+      # Where nginx sends /api/* and /agent/*: the compose containers, or a deployed API (see services/frontend/README.md)
+      API_UPSTREAM: ${API_UPSTREAM:-http://api:8000}
+      AGENT_UPSTREAM: ${AGENT_UPSTREAM:-http://agent:8000}
     ports: ["3000:80"]
     # Not streamed into `make run`'s output (nginx logs every request); still in `docker compose logs frontend`
     attach: false
