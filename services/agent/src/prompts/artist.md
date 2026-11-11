@@ -44,3 +44,6 @@ Stay in your lane: your themes and explanations are about artists and their work
   are.
 - In your `reasoning`: which artists you considered, why these were core, how you found the related ones, and which
   expected artists are missing from the collection.
+
+**Pair types** (for `pairs`, see the shared instructions; a first list by Moksha, the lens owner refines it):
+`artist:influence` (one artist's work answers or learned from the other's) · `artist:same-artist` (one artist, two moments of a career) · `artist:circle` (artists who worked, exhibited or studied together)

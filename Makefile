@@ -5,14 +5,14 @@ GIT_COMMIT := $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
 export GIT_COMMIT
 
 .PHONY: run api down pull-data push-data data-status pipeline rebuild fixture rag-example logs test clean lock \
-	test-ingest test-preprocess test-index-images test-index-text test-api test-mcp test-agent tag tag-batch tag-eval describe describe-tidy eda viewer \
+	test-ingest test-preprocess test-index-images test-index-text test-api test-agent tag tag-batch tag-eval describe describe-tidy eda viewer \
 	exhibit exhibit-viewer cloud-setup release-data deploy-api test-api-live
 # ---- Run the app ---------------------------------------------------------------------------------------------
 
 ## make run: one command from a fresh clone. First makes data/ match the DVC pointers committed in git (make pull-data:
 ## downloads what's missing, restores anything edited, does nothing if it already matches), then runs the whole
-## pipeline in order (steps whose output exists skip themselves) and starts the API (:8000), the agents' tools
-## (mcp, :8003), the agents (:8002) and the web page (:3000).
+## pipeline in order (steps whose output exists skip themselves) and starts the API (:8000), the agents (:8002) and
+## the web page (:3000).
 ## Needs the gcloud login once; without bucket access use make fixture.
 run: pull-data
 	@docker compose build --quiet
@@ -21,7 +21,7 @@ run: pull-data
 ## make api: just ChromaDB, the API, the agents' tools, the agents and the web page, on the data already on this
 ## machine (no pull, no pipeline)
 api:
-	docker compose up --build --no-deps chromadb api mcp agent frontend
+	docker compose up --build --no-deps chromadb api agent frontend
 
 down:
 	docker compose down
@@ -173,8 +173,8 @@ logs:
 LENSES ?=
 SIZE ?= 10
 exhibit:
-	@docker compose build --quiet api mcp agent
-	@docker compose up -d --no-deps chromadb api mcp
+	@docker compose build --quiet api agent
+	@docker compose up -d --no-deps chromadb api
 	@echo "waiting for the API to load its models and indexes..."; \
 	  until docker compose exec -T api python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')" 2>/dev/null; do sleep 2; done
 	docker compose run --rm --no-deps agent uv run --frozen --no-sync python -m src.cli "$(BRIEF)" --lenses "$(LENSES)" --size $(SIZE)
@@ -191,7 +191,7 @@ exhibit-viewer:
 ## stay as they are. They never touch data/.
 PYTEST = uv run --frozen --no-sync --with "pytest>=8,<9" python -m pytest -v --no-header -p no:cacheprovider
 TEST_RUN = docker compose run --rm --no-deps
-test: test-ingest test-preprocess test-index-images test-index-text test-api test-mcp test-agent
+test: test-ingest test-preprocess test-index-images test-index-text test-api test-agent
 
 test-ingest:
 	@docker compose build --quiet ingest
@@ -221,11 +221,6 @@ test-api:
 	  -v ./packages/polyhistor_search/tests:/repo/packages/polyhistor_search/tests \
 	  api $(PYTEST) tests ../../packages/polyhistor_schema/tests ../../packages/polyhistor_search/tests
 
-test-mcp:
-	@docker compose build --quiet mcp
-	@echo; echo "=== mcp ==="
-	@$(TEST_RUN) -v ./services/mcp/tests:/repo/services/mcp/tests mcp $(PYTEST) tests
-
 test-agent:
 	@docker compose build --quiet agent
 	@echo; echo "=== agent ==="
@@ -240,4 +235,4 @@ clean:
 
 ## make lock: refresh every service's uv.lock after editing its pyproject.toml
 lock:
-	@for s in ingest preprocess index_images index_text api mcp agent data_versioning tag; do echo "== $$s"; (cd services/$$s && uv lock); done
+	@for s in ingest preprocess index_images index_text api agent data_versioning tag; do echo "== $$s"; (cd services/$$s && uv lock); done

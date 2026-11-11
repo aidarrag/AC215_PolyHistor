@@ -156,29 +156,6 @@ def test_orchestrator_runs_lenses_reports_failures_and_prefers_agreement():
     assert {t.lens for t in out.graph.themes} == {"artist", "historical"}
 
 
-def test_mcp_tools_become_claude_tools_and_images_stay_images():
-    from mcp.server.fastmcp import FastMCP, Image
-    from mcp.shared.memory import create_connected_server_and_client_session
-
-    from src.tools import McpTools
-
-    server = FastMCP("test")
-
-    @server.tool(structured_output=False)
-    def get_painting(artwork_id: str) -> list:
-        """Read one painting."""
-        return [json.dumps({"artwork_id": artwork_id}), Image(data=b"\xff\xd8jpeg", format="jpeg")]
-
-    async def go():
-        async with create_connected_server_and_client_session(server._mcp_server) as session:
-            tools = McpTools(session, (await session.list_tools()).tools)
-            return tools.definitions(), await tools.call("get_painting", {"artwork_id": "aic:1"})
-    definitions, (content, failed) = run(go())
-    assert definitions[0]["name"] == "get_painting" and "artwork_id" in definitions[0]["input_schema"]["properties"]
-    assert not failed and content[0] == {"type": "text", "text": '{"artwork_id": "aic:1"}'}
-    assert content[1]["type"] == "image" and content[1]["source"]["media_type"] == "image/jpeg"
-
-
 def test_unknown_lens_is_refused():
     with pytest.raises(ValueError, match="unknown lens"):
         run(build_exhibit(ExhibitRequest(brief="x", lenses=["astrology"]), connect=None, client=None))
@@ -194,3 +171,16 @@ def test_exhibits_endpoint_without_api_key_answers_503(monkeypatch):
     assert c.get("/lenses").json() == available_lenses()
     response = c.post("/exhibits", json={"brief": "The modern city"})
     assert response.status_code == 503 and "ANTHROPIC_API_KEY" in response.json()["detail"]
+
+
+def test_lens_pairs_must_join_its_own_links_and_use_its_own_types():
+    sub = submission([("aic:1", 0.9), ("aic:2", 0.8)])
+    pair = {"explanation": "x", "evidence": [{"kind": "knowledge", "detail": "d"}]}
+    sub["pairs"] = [{**pair, "a": "aic:1", "b": "aic:2", "type": "historical:counterpoint"},   # kept
+                    {**pair, "a": "aic:1", "b": "aic:2", "type": "artist:influence"},          # another lens's type
+                    {**pair, "a": "aic:1", "b": "aic:9", "type": "historical:counterpoint"}]    # aic:9 not linked
+    claude = FakeClaude(reply(tool_use("search_paintings", {"query": "q"})),
+                        reply(tool_use("submit_result", sub, id="s")))
+    result = run(run_lens("historical", REQ, FakeTools(), client=claude, model="fake")).result
+    assert [(p.a, p.b, p.type, p.proposed_by) for p in result.pairs] == [
+        ("aic:1", "aic:2", "historical:counterpoint", "historical")]

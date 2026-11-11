@@ -16,7 +16,7 @@ request, one module per component, one state object. Every string from the API o
 | `public/js/graph.js` | The D3 concept graph: an ellipse of theme dots grouped into one band per lens, the paintings inside on a force layout (or a timeline), hover and lock, tooltips | `components/ConceptGraph.jsx` |
 | `public/js/app.js` | State, actions (generate, lock, select, add, remove, swap, pair, weights) and the render functions for every region | components + a store |
 | `public/search.html` | The MS2 search page (one `POST /api/search`, cards), reachable from "Explore" | — |
-| `nginx.conf` | Serves `public/` on port 80 (published as :3000); forwards `/api/*` to the `api` container and `/agent/*` to the `agent` container (10 min timeout: an exhibit takes 30 s to a few minutes) | — |
+| `nginx.conf.template` | Serves `public/` on port 80 (published as :3000); forwards `/api/*` and `/agent/*` to `API_UPSTREAM` / `AGENT_UPSTREAM` (the `api` and `agent` containers by default; a deployed API with `API_UPSTREAM=https://…run.app`), rendered at container start (10 min timeout on `/agent/`: an exhibit takes 30 s to a few minutes) | — |
 
 ## How it works
 
@@ -45,6 +45,16 @@ make run                 # everything; the page is http://localhost:3000
 AGENT_FAKE=1 make run    # the page with fake lenses: no ANTHROPIC_API_KEY needed, answers in milliseconds
 docker compose up --build --no-deps frontend   # the page alone (it says what it can't reach)
 ```
+
+**The page and the agents here, the API on Cloud Run** (no local API, ChromaDB or indexes needed; the lenses' tools
+search the deployed catalog):
+
+```bash
+export CLOUD_API=$(gcloud run services describe polyhistor-api --region us-central1 --format='value(status.url)')
+API_UPSTREAM=$CLOUD_API API_URL=$CLOUD_API docker compose up --build --no-deps mcp agent frontend
+```
+
+`API_UPSTREAM` is what nginx forwards `/api/*` to (thumbnails, records); `API_URL` is what the MCP tools call.
 
 The page loads without the API or the agents and says so in the sidebar; `/agent/exhibits` needs both.
 

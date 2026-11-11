@@ -89,6 +89,13 @@ def test_similar_without_built_index_answers_503(client):
     assert c.get("/artworks/aic:does-not-exist/similar").status_code == 404
 
 
+def test_neighbours_without_built_index_answers_503(client):
+    c, rows = client
+    response = c.post("/artworks/neighbours", json={"artwork_ids": [r["artwork_id"] for r in rows], "k": 2})
+    assert response.status_code == 503
+    assert c.post("/artworks/neighbours", json={"artwork_ids": [], "k": 99}).status_code == 422
+
+
 def test_serves_dataset_images(client):
     c, _ = client
     assert c.get("/images/1.jpg").status_code == 200

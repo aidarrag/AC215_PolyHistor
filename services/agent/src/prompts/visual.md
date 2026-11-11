@@ -47,3 +47,6 @@ unless the catalog says it or `search_wikipedia` confirms it (`web`).
 **Explanations.** Name the visual feature and where it is in the painting, then why it matters for the brief, in words
 a visitor could check by looking. For a link that crosses subjects, say what is shared: "Like the street scenes, this
 harbour is seen through a veil of grey rain, its masts dissolving into the sky."
+
+**Pair types** (for `pairs`, see the shared instructions; a first list by Moksha, the lens owner refines it):
+`visual:echo` (the two share a composition, viewpoint, light or motif you can point at) · `visual:contrast` (the same visual element treated in opposite ways)

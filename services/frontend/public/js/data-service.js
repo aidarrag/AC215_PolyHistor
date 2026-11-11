@@ -21,18 +21,24 @@ const post = (url, body) => request(url, { method: "POST", headers: { "Content-T
 
 export const DataService = {
   // ---- the agents (services/agent) ----
-  /** GET /agent/health -> {status, model, lenses, fake_lenses, mcp_url, web_search} */
+  /** GET /agent/health -> {status, model, lenses, fake_lenses, api_url, web_search} */
   agentHealth: () => request(`${AGENT}/health`),
   /** GET /agent/lenses -> ["artist", "historical", ...] */
   lenses: () => request(`${AGENT}/lenses`),
-  /** POST /agent/exhibits: ExhibitRequest -> ExhibitResponse (30 s to a few minutes with real lenses) */
-  exhibits: (req) => post(`${AGENT}/exhibits`, req),
+  /** POST /agent/exhibits/jobs: ExhibitRequest -> {id}; the run continues in the background (2–3 minutes) */
+  startExhibit: (req) => post(`${AGENT}/exhibits/jobs`, req),
+  /** GET /agent/exhibits/jobs/{id} -> {status: running|done|failed, progress: [{seconds, message}], result, error} */
+  job: (id) => request(`${AGENT}/exhibits/jobs/${encodeURIComponent(id)}`),
+  /** POST /agent/exhibits/refine/jobs: {exhibit, feedback, keep} -> {id}; only the curator again (~40 s), polled like a job */
+  refine: (body) => post(`${AGENT}/exhibits/refine/jobs`, body),
 
   // ---- the API (services/api) ----
   /** GET /api/health -> {status, catalog_size, versions: {...}} */
   apiHealth: () => request(`${API}/health`),
   /** GET /api/artworks/{id} -> Artwork (the full catalog record) */
   artwork: (id) => request(`${API}/artworks/${encodeURIComponent(id)}`),
+  /** POST /api/artworks/neighbours: {artwork_ids, k} -> {id: [[other_id, cosine], ...]}, the k most alike among them */
+  neighbours: (artworkIds, k = 3) => post(`${API}/artworks/neighbours`, { artwork_ids: artworkIds, k }),
   /** GET /api/artworks/{id}/tags -> PaintingTags, or null when the painting has none (404) */
   tags: (id) => request(`${API}/artworks/${encodeURIComponent(id)}/tags`).catch((e) => (e.status === 404 ? null : Promise.reject(e))),
   /** The painting's image, served by the API from the versioned dataset. Derived from the id so the page can show
