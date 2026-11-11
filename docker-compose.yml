@@ -90,7 +90,7 @@ services:
   agent:
     build: { context: ., dockerfile: services/agent/Dockerfile }
     environment:
-      API_URL: http://api:8000                # the agents' tools call the API (src/tools.py)
+      API_URL: ${API_URL:-http://api:8000}     # the agents' tools call the API (src/tools.py); a deployed one: https://polyhistor-api-....run.app
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       AGENT_MODEL: ${AGENT_MODEL:-claude-sonnet-5-5}
       AGENT_WEB_SEARCH: ${AGENT_WEB_SEARCH:-0}
@@ -109,6 +109,10 @@ services:
   # nginx serves services/frontend/public and forwards /api/* to the api service.
   frontend:
     build: { context: ., dockerfile: services/frontend/Dockerfile }
+    environment:
+      # Where nginx sends /api/* and /agent/*: the compose containers, or a deployed API (see services/frontend/README.md)
+      API_UPSTREAM: ${API_UPSTREAM:-http://api:8000}
+      AGENT_UPSTREAM: ${AGENT_UPSTREAM:-http://agent:8000}
     ports: ["3000:80"]
     # Not streamed into `make run`'s output (nginx logs every request); still in `docker compose logs frontend`
     attach: false
