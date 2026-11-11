@@ -29,7 +29,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 const surname = (a) => (a ? a.split(" ").slice(-1)[0] : "");
 const NEAR = 9;       // how close (px) the pointer must be to a line to pick it
 const MOVE = 450;     // ms: paintings gliding to their new places; entering and leaving fade in half that
-const DETAIL_LINES = 40;   // up to this many painting -> angle lines, all are drawn; past it, on hover
+const DETAIL_LINES = 25;   // up to this many painting -> angle lines, all are drawn; past it, on hover
 const NAMED_ANGLES = 10;   // up to this many lit angles are named inside the ring; past it, the dots' tooltips name them
 const clip = (s, n) => (s && s.length > n ? s.slice(0, n - 1) + "…" : s || "");
 /** A pair's line: straight, or curved by its bend when the same two paintings have several relations. */
