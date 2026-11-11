@@ -42,7 +42,7 @@ Settings: `AGENT_CURATOR_MODEL`.
 | --- | --- |
 | Reads | the API (`API_URL`), Claude (`ANTHROPIC_API_KEY`), Wikipedia |
 | Serves | port 8000: `localhost:8002`, or `localhost:3000/agent/...` through nginx |
-| Settings | `ANTHROPIC_API_KEY`, `AGENT_MODEL` (default `claude-sonnet-5-5`), `AGENT_WEB_SEARCH` (Anthropic's web search, off by default), `AGENT_FAKE` (fake lenses, below), `API_URL` |
+| Settings | `ANTHROPIC_API_KEY`, `AGENT_MODEL` (default `claude-sonnet-5-5`), `AGENT_EFFORT` (the lenses' effort level; empty = the model's default), `AGENT_WEB_SEARCH` (Anthropic's web search, off by default), `AGENT_FAKE` (fake lenses, below), `API_URL` |
 | Errors | 422 unknown lens · 503 no API key · 502 every lens failed |
 
 | Endpoint | |
