@@ -182,7 +182,7 @@ async def run_lens(lens: str, req: ExhibitRequest, tools, client=None, model: st
         _cacheable(messages)
         response = await client.messages.create(
             model=model, max_tokens=llm.MAX_TOKENS, system=system_blocks, tools=tool_defs, messages=messages,
-            **({"tool_choice": {"type": "tool", "name": "submit_result"}} if must_submit else {}))
+            **llm.effort(), **({"tool_choice": {"type": "tool", "name": "submit_result"}} if must_submit else {}))
         usage = response.usage
         cached = getattr(usage, "cache_read_input_tokens", 0) or 0
         tokens["in"] += usage.input_tokens + cached + (getattr(usage, "cache_creation_input_tokens", 0) or 0)

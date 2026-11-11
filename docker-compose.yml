@@ -92,7 +92,8 @@ services:
     environment:
       API_URL: ${API_URL:-http://api:8000}     # the agents' tools call the API (src/tools.py); a deployed one: https://polyhistor-api-....run.app
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-      AGENT_MODEL: ${AGENT_MODEL:-claude-sonnet-5-5}
+      AGENT_MODEL: ${AGENT_MODEL:-claude-haiku-5-5}
+      AGENT_EFFORT: ${AGENT_EFFORT:-high}
       AGENT_WEB_SEARCH: ${AGENT_WEB_SEARCH:-0}
       AGENT_FAKE: ${AGENT_FAKE:-0}        # 1: every lens answers from the fixture (no key); or a list: visual,historical
       AGENT_CURATOR_MODEL: ${AGENT_CURATOR_MODEL:-claude-opus-5-5}    # the orchestrator's curator (src/curator.py)

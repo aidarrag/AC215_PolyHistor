@@ -42,7 +42,7 @@ Settings: `AGENT_CURATOR_MODEL`.
 | --- | --- |
 | Reads | the API (`API_URL`), Claude (`ANTHROPIC_API_KEY`), Wikipedia |
 | Serves | port 8000: `localhost:8002`, or `localhost:3000/agent/...` through nginx |
-| Settings | `ANTHROPIC_API_KEY`, `AGENT_MODEL` (default `claude-sonnet-5-5`), `AGENT_WEB_SEARCH` (Anthropic's web search, off by default), `AGENT_FAKE` (fake lenses, below), `API_URL` |
+| Settings | `ANTHROPIC_API_KEY`, `AGENT_MODEL` (default `claude-haiku-5-5`; `claude-sonnet-5-5` to compare), `AGENT_EFFORT` (the lenses' effort level, default `high`; empty = the model's default), `AGENT_WEB_SEARCH` (Anthropic's web search, off by default), `AGENT_FAKE` (fake lenses, below), `API_URL` |
 | Errors | 422 unknown lens · 503 no API key · 502 every lens failed |
 
 | Endpoint | |
@@ -56,7 +56,7 @@ Settings: `AGENT_CURATOR_MODEL`.
 
 ## Run it
 
-Needs `ANTHROPIC_API_KEY` in `.env`. Each brief costs real API credits (roughly a few cents to $0.50 with Sonnet).
+Needs `ANTHROPIC_API_KEY` in `.env`. Each brief costs real API credits: the curator's Opus call is most of it now that the lenses run on Haiku (set `AGENT_MODEL=claude-sonnet-5-5` to compare: roughly a few cents to $0.50 a brief).
 
 ```bash
 make exhibit BRIEF="The modern city, 1860-1930"                 # every lens; saves examples/exhibits/<date>-<brief>.json
