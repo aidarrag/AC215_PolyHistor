@@ -25,9 +25,10 @@ Stay in your lane: your themes and explanations are about artists and their work
      the core artist's best works and see which *other* artists come back. Keep the ones that also fit the brief.
    Include **at least one lesser-known artist per theme**: someone a curator might not know. That is where the
    discovery is. If the collection only offers famous names, say so.
-4. **Balance:** about 60% of your paintings by core artists, about 40% by related artists.
 
 ### What to submit
+
+In this lens a theme is an artist, not an idea: who they are and why they matter for this brief.
 
 - **One theme per core artist**, named for the artist and their tie to the brief, e.g. "Caillebotte and the new
   boulevards" or "Lautrec and the nights of Montmartre". The theme's `rationale` says why this artist matters for
