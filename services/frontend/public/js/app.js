@@ -485,8 +485,10 @@ window.addEventListener("resize", () => S.M && render());
 // The divider between the exhibit and the map: drag it to give one side more room (kept in the browser). The map is
 // laid out again as it goes, once a frame, and settles when the drag ends
 const SIDE_KEY = "polyhistor-side";
-const setSide = (px) => document.documentElement.style.setProperty("--side", Math.round(Math.max(340, Math.min(window.innerWidth * 0.7, px))) + "px");
-try { const saved = localStorage.getItem(SIDE_KEY); if (saved) setSide(+saved); } catch { /* storage unavailable */ }
+const setSide = (px) => {   // a bad value would make the grid invalid and stack the page, so only a number is set
+  if (Number.isFinite(px)) document.documentElement.style.setProperty("--side", Math.round(Math.max(340, Math.min(window.innerWidth * 0.7, px))) + "px");
+};
+try { setSide(parseFloat(localStorage.getItem(SIDE_KEY))); } catch { /* storage unavailable */ }
 $("#divider").addEventListener("pointerdown", (e) => {
   e.preventDefault(); const bar = e.currentTarget; bar.setPointerCapture(e.pointerId); bar.classList.add("dragging"); document.body.classList.add("resizing");
   let pending = null;
