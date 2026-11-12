@@ -216,6 +216,16 @@ async def run_lens(lens: str, req: ExhibitRequest, tools, client=None, model: st
             continue
 
         uses = [b for b in response.content if b.type == "tool_use"]
+        if response.stop_reason == "max_tokens":
+            # Cut at MAX_TOKENS. A strict tool call still comes back as valid JSON, only shorter (a submission with
+            # one theme where the lens had five), so it is not accepted: every call is answered with an error
+            log("agent", "LENS", f"{lens}: reply cut at {llm.MAX_TOKENS} tokens on turn {turn}; asked to submit again, briefly")
+            cut = "Your reply was cut off at the length limit before it was complete. Keep each explanation to one sentence and submit again."
+            messages.append({"role": "user", "content": [{"type": "tool_result", "tool_use_id": u.id, "content": cut, "is_error": True} for u in uses]
+                             or [{"type": "text", "text": cut}]})
+            for u in uses:
+                step.calls.append({"name": u.name, "arguments": {} if u.name == "submit_result" else u.input, "is_error": True, "result": cut})
+            continue
         if not uses:
             messages.append({"role": "user", "content": [
                 {"type": "text", "text": "Use the tools, then call submit_result with your result."}]})

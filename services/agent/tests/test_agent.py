@@ -108,6 +108,21 @@ def test_an_invalid_submission_goes_back_with_the_errors():
     assert result.links[0].strength == 0.7
 
 
+def test_a_submission_cut_at_the_length_limit_is_sent_back():
+    short = submission([("aic:1", 0.5)])                                  # valid JSON, but the reply was cut
+    claude = FakeClaude(
+        reply(tool_use("search_paintings", {"query": "q"})),
+        reply(tool_use("submit_result", short, id="t2"), stop="max_tokens"),
+        reply(tool_use("submit_result", submission([("aic:1", 0.5), ("aic:2", 0.9)]), id="t3")),
+    )
+    result = run(run_lens("visual", REQ, FakeTools(), client=claude, model="fake"))
+    feedback = claude.requests[2]["messages"][-1]["content"][0]
+    assert feedback["type"] == "tool_result" and feedback["tool_use_id"] == "t2" and feedback["is_error"]
+    assert "cut off" in feedback["content"]
+    assert len(result.result.links) == 2                                   # the second, complete submission
+    assert result.trace[1].calls[0]["is_error"]
+
+
 def test_tools_instructions_and_the_conversation_so_far_are_cached():
     claude = FakeClaude(reply(tool_use("search_paintings", {"query": "q"})),
                         reply(tool_use("submit_result", submission([("aic:1", 0.5)]), id="s")))
