@@ -109,13 +109,16 @@ function alternatives(outId) {
 function render() {
   renderExhibit(); renderLensFilter(); renderPanel();
   if (!S.M) return;
-  // One ring for the exhibit: every theme, grouped by idea; themes no idea uses on a last arc. What's inside follows
-  // the buttons above the map: the exhibit (default), every candidate, the chosen lenses' paintings, or an angle's
-  const onRing = new Set(S.ideas.flatMap((i) => i.themes.map((t) => t.id)));
-  const rest = S.M.themes.filter((t) => !onRing.has(t.id));
-  const ideas = rest.length ? [...S.ideas, { id: "_rest", title: "Also found", idea: "", themes: rest }] : S.ideas;
+  // One ring for the exhibit: every theme, grouped by idea. What's inside follows the buttons above the map: the
+  // exhibit (default), every candidate, the chosen lenses' paintings, or an angle's
   const candidates = S.browsing ? [...S.M.paintings.keys()] : S.swapping && S.selected ? alternatives(S.selected).slice(0, 5).map((a) => a.id) : [];
   if (S.selected && !inExhibit(S.selected)) candidates.push(S.selected);
+  // The exhibit view is the curator's ideas alone. The themes no idea uses sit on a last arc, "Also found", when a
+  // lens, every painting or an angle is shown (a painting's links to them are in its panel, "Also connects to")
+  const onRing = new Set(S.ideas.flatMap((i) => i.themes.map((t) => t.id)));
+  const plain = !S.theme && !S.only.size && S.scope !== "all";
+  const rest = plain ? [] : S.M.themes.filter((t) => !onRing.has(t.id));
+  const ideas = rest.length ? [...S.ideas, { id: "_rest", title: "Also found", idea: "", themes: rest }] : S.ideas;
   const lenses = [...S.only], t = S.M.THEME[S.theme];
   let title;
   if (S.theme) title = `"${t.label}": its ${themeLinks(S.theme).length} paintings`;

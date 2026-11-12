@@ -157,12 +157,16 @@ export class ExhibitMap {
       const pts = d3.range(0, 41).map((i) => a0 + ((a1 - a0) * i) / 40).map((a) => [cx + (RX + dr) * Math.cos(a), cy + (RY + dr) * Math.sin(a)]);
       return "M" + (reverse ? pts.reverse() : pts).map((p) => p.join(",")).join("L");
     };
+    // The ring changes between views (the exhibit view has no "Also found" arc): arcs and dots glide to their new
+    // places, newcomers fade in where they belong, leavers fade out
     const region = this.gRegions.selectAll("g.reg").data(this.arcs, (d) => d.idea.id).join((e) => {
-      const g = e.append("g").attr("class", "reg"); g.append("path").attr("class", "arc-band"); g.append("path").attr("class", "arc-guide");
-      g.append("text").attr("class", "region-label").append("textPath"); return g;
-    });
+      const g = e.append("g").attr("class", "reg").style("opacity", 0);
+      g.append("path").attr("class", "arc-band").attr("d", (d) => arcPts(d.a0, d.a1, 0, false));
+      g.append("path").attr("class", "arc-guide"); g.append("text").attr("class", "region-label").append("textPath"); return g;
+    }, (u) => u, (x) => fadeOut(x));
+    fadeIn(region);
     region.classed("off", (d) => !d.on);
-    region.select("path.arc-band").attr("d", (d) => arcPts(d.a0, d.a1, 0, false));
+    region.select("path.arc-band").transition("ring").duration(MOVE).attr("d", (d) => arcPts(d.a0, d.a1, 0, false));
     // titles read left to right: on the lower half the guide runs the other way
     region.select("path.arc-guide").attr("id", (d) => "arc-" + d.idea.id).attr("fill", "none")
       .attr("d", (d) => { const mid = (d.a0 + d.a1) / 2, low = Math.sin(mid) > 0.2; return arcPts(d.a0, d.a1, low ? 26 : 16, low); });
@@ -179,9 +183,12 @@ export class ExhibitMap {
 
     // ---- theme dots: faint when outside the chosen lenses or angle, still there and still clickable ----
     const theme = this.gThemes.selectAll("g.theme").data(themes, (d) => d.t.id).join((e) => {
-      const g = e.append("g").attr("class", "theme"); g.append("circle"); g.append("text"); return g;
-    });
-    theme.attr("transform", (d) => `translate(${d.x},${d.y})`).classed("off", (d) => !d.on).style("cursor", "pointer")
+      const g = e.append("g").attr("class", "theme").style("opacity", 0).attr("transform", (d) => `translate(${d.x},${d.y})`);
+      g.append("circle"); g.append("text"); return g;
+    }, (u) => u, (x) => fadeOut(x));
+    fadeIn(theme);
+    theme.transition("ring").duration(MOVE).attr("transform", (d) => `translate(${d.x},${d.y})`);
+    theme.classed("off", (d) => !d.on).style("cursor", "pointer")
       .on("click", (ev, d) => this.h.openTheme(d.t.id))   // a dot opens its angle (the open one again: closes it)
       .on("mouseenter", (ev, d) => this.showTip(ev, `<b>${esc(d.t.label)}</b> <span class="k">· ${esc(M.LENS[d.t.lens]?.label || d.t.lens)}</span><br>${esc(d.t.summary || "")}<br><span class="k">${view.theme === d.t.id ? "Click to close this angle" : "Click for this angle alone"}</span>`))
       .on("mousemove", (ev) => this.showTip(ev)).on("mouseleave", () => this.hideTip());
