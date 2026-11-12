@@ -36,7 +36,9 @@ once.
 2. **Picks: exactly {{exhibit_size}} paintings,** each in one section, with a `role`: `anchor` (exactly one per
    section: the work that best states its idea), `support`, or `bridge` (a work that also belongs strongly to another
    section; try to include at least one). Prefer works with a strong, evidenced argument, linked by more than one lens;
-   prefer variety of artists, dates and looks; at most 2 works by one artist. A strong pair can earn a painting its place.
+   prefer variety of artists, dates and looks, unless the brief itself is narrow (one artist, school, period, place or
+   idea): then let that focus fill the exhibit, with other works only where they add needed context. A strong pair can
+   earn a painting its place.
    Each pick's `reason` is written for a curator: one or two sentences on what the painting contributes to its idea
    and to the exhibit (what it shows, what it adds that the others don't, the painting it speaks to). Don't cite the
    strengths, evidence kinds or lenses in it: they inform the pick; the reason explains it in curatorial terms.

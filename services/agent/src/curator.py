@@ -8,8 +8,9 @@ reasoning, themes with their rationale, its pairs and pair types); and every can
 description, a small image), the paintings it looks like (CLIP image neighbours), and every link the lenses made to it,
 each with its explanation and evidence. Connections across lenses are the curator's to find: sections join themes from
 several lenses, bridges and pairs cross them. Its output is checked by code (check()): known ids, exactly the exhibit
-size, one anchor per section, at most 2 works per artist, pair types from the lenses' lists, visual echoes only
-between image neighbours. One retry with the errors; if it still fails, the caller falls back to the rule (src/selection.py choose).
+size, one anchor per section, pair types from the lenses' lists, visual echoes only between image neighbours.
+Variety (of artists, dates, looks) is asked for in the prompt, not checked: a brief about one artist or a narrow idea
+should be allowed to fill the exhibit with it. One retry with the errors; if it still fails, the caller falls back to the rule (src/selection.py choose).
 
 AGENT_CURATOR_MODEL   default Opus: one call per exhibit, and the judgement is what the exhibit stands on
 """
@@ -24,7 +25,7 @@ from polyhistor_schema import ConceptGraph, Evidence, LensResult, Pair, Painting
 from polyhistor_schema.logging import log
 from src import llm
 from src.lens import _inline_refs, pair_type_definitions, pair_types
-from src.selection import MAX_PER_ARTIST, scores
+from src.selection import scores
 
 MODEL = os.environ.get("AGENT_CURATOR_MODEL", "claude-opus-5-5")
 # A safety bound, not a budget: the curator reads the whole pool (4 lenses x 10-20 paintings, ~850 tokens each). Only a
@@ -177,12 +178,6 @@ def check(c: Curation, d: dict, paintings: dict[str, PaintingSummary]) -> list[s
     used = [t for s in c.sections for t in s.theme_ids]
     errors += [f"theme {t} is in more than one section" for t in set(used) if used.count(t) > 1]
     errors += [f"pick {p.artwork_id} names unknown section {p.section_id}" for p in c.picks if p.section_id not in sections]
-    by_artist: dict[str, int] = {}
-    for a in picked:
-        artist = paintings[a].artist if a in paintings else None
-        if artist:
-            by_artist[artist] = by_artist.get(artist, 0) + 1
-    errors += [f"{n} works by {artist}: at most {MAX_PER_ARTIST}" for artist, n in by_artist.items() if n > MAX_PER_ARTIST]
     shown = set(picked) | {a for b in c.bench for a in b.artwork_ids}
     for p in c.pairs:
         if p.type not in types:
