@@ -109,13 +109,16 @@ function alternatives(outId) {
 function render() {
   renderExhibit(); renderLensFilter(); renderPanel();
   if (!S.M) return;
-  // One ring for the exhibit: every theme, grouped by idea; themes no idea uses on a last arc. What's inside follows
-  // the buttons above the map: the exhibit (default), every candidate, the chosen lenses' paintings, or an angle's
-  const onRing = new Set(S.ideas.flatMap((i) => i.themes.map((t) => t.id)));
-  const rest = S.M.themes.filter((t) => !onRing.has(t.id));
-  const ideas = rest.length ? [...S.ideas, { id: "_rest", title: "Also found", idea: "", themes: rest }] : S.ideas;
+  // One ring for the exhibit: every theme, grouped by idea. What's inside follows the buttons above the map: the
+  // exhibit (default), every candidate, the chosen lenses' paintings, or an angle's
   const candidates = S.browsing ? [...S.M.paintings.keys()] : S.swapping && S.selected ? alternatives(S.selected).slice(0, 5).map((a) => a.id) : [];
   if (S.selected && !inExhibit(S.selected)) candidates.push(S.selected);
+  // The exhibit view is the curator's ideas alone. The themes no idea uses sit on a last arc, "Also found", when a
+  // lens, every painting or an angle is shown (a painting's links to them are in its panel, "Also connects to")
+  const onRing = new Set(S.ideas.flatMap((i) => i.themes.map((t) => t.id)));
+  const plain = !S.theme && !S.only.size && S.scope !== "all";
+  const rest = plain ? [] : S.M.themes.filter((t) => !onRing.has(t.id));
+  const ideas = rest.length ? [...S.ideas, { id: "_rest", title: "Also found", idea: "", themes: rest }] : S.ideas;
   const lenses = [...S.only], t = S.M.THEME[S.theme];
   let title;
   if (S.theme) title = `"${t.label}": its ${themeLinks(S.theme).length} paintings`;
@@ -482,8 +485,10 @@ window.addEventListener("resize", () => S.M && render());
 // The divider between the exhibit and the map: drag it to give one side more room (kept in the browser). The map is
 // laid out again as it goes, once a frame, and settles when the drag ends
 const SIDE_KEY = "polyhistor-side";
-const setSide = (px) => document.documentElement.style.setProperty("--side", Math.round(Math.max(340, Math.min(window.innerWidth * 0.7, px))) + "px");
-try { const saved = localStorage.getItem(SIDE_KEY); if (saved) setSide(+saved); } catch { /* storage unavailable */ }
+const setSide = (px) => {   // a bad value would make the grid invalid and stack the page, so only a number is set
+  if (Number.isFinite(px)) document.documentElement.style.setProperty("--side", Math.round(Math.max(340, Math.min(window.innerWidth * 0.7, px))) + "px");
+};
+try { setSide(parseFloat(localStorage.getItem(SIDE_KEY))); } catch { /* storage unavailable */ }
 $("#divider").addEventListener("pointerdown", (e) => {
   e.preventDefault(); const bar = e.currentTarget; bar.setPointerCapture(e.pointerId); bar.classList.add("dragging"); document.body.classList.add("resizing");
   let pending = null;
