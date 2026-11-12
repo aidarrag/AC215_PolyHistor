@@ -33,13 +33,23 @@ PAINTINGS = {f"p{i}": PaintingSummary(artwork_id=f"p{i}", title=f"P{i}", artist=
 
 
 # ---------------------------------------------------------------------------- the rule
-def test_rule_spreads_across_themes_caps_artists_and_prefers_grounded_evidence():
+def test_rule_spreads_across_themes_and_artists_and_prefers_grounded_evidence():
     picked = selection.choose(GRAPH, PAINTINGS, 4)
     assert picked[0] == "p4"                                    # two lenses: 0.6 + 0.6 + agreement bonus
     assert "p3" in picked                                       # the only painting for "rain"
-    assert sum(a in picked for a in ("p1", "p2", "p5")) <= selection.MAX_PER_ARTIST
+    assert sum(a in picked for a in ("p1", "p2", "p5")) <= 2    # the artist penalty spreads a balanced pool
     g = selection.Graph(GRAPH)
     assert g.value("p1", []) > g.value("p5", [])                # same strength, p5 rests on knowledge alone
+
+
+def test_rule_lets_one_artist_fill_the_exhibit_when_every_lens_points_to_them():
+    # a brief about one artist: every lens links m1-m4 strongly; o1 and o2 are weak context
+    links = [link(f"m{i}", t, 0.9) for i in range(1, 5) for t in ("historical:boulevards", "visual:rain")]
+    links += [link("o1", "artist:caillebotte", 0.3), link("o2", "literary:flaneur", 0.3)]
+    graph = ConceptGraph(themes=THEMES, artwork_ids=["m1", "m2", "m3", "m4", "o1", "o2"], links=links)
+    paintings = {a: PaintingSummary(artwork_id=a, title=a, artist="Monet" if a[0] == "m" else a) for a in graph.artwork_ids}
+    picked = selection.choose(graph, paintings, 5)
+    assert sum(a.startswith("m") for a in picked) >= 3
 
 
 # ---------------------------------------------------------------------------- the curator
@@ -90,7 +100,7 @@ def test_the_checks_catch_broken_rules():
                            "evidence": [{"kind": "image", "detail": "d"}]}])
     errors = " | ".join(curator.check(curator.Curation(**bad), dossier(), PAINTINGS))
     assert "s1 needs exactly one anchor" in errors
-    assert "3 works by Same" in errors
+    assert "works by" not in errors                             # variety is the prompt's, not a check
     assert "not image neighbours" in errors or "must be in the picks or the bench" in errors
 
 
