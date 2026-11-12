@@ -166,8 +166,16 @@ export class ExhibitMap {
     // titles read left to right: on the lower half the guide runs the other way
     region.select("path.arc-guide").attr("id", (d) => "arc-" + d.idea.id).attr("fill", "none")
       .attr("d", (d) => { const mid = (d.a0 + d.a1) / 2, low = Math.sin(mid) > 0.2; return arcPts(d.a0, d.a1, low ? 26 : 16, low); });
+    // the title is cut to what its arc can hold: measured, since an ellipse's arcs are shorter at the ends than an
+    // average radius says (a long title at the right end came out missing its first and last letters)
     region.select("textPath").attr("href", (d) => "#arc-" + d.idea.id).attr("startOffset", "50%").attr("text-anchor", "middle")
-      .text((d) => clip(d.idea.title, Math.max(12, Math.round(((d.a1 - d.a0) * (RX + RY) / 2) / 7))));
+      .each(function (d) {
+        const room = d3.select(this.parentNode.parentNode).select("path.arc-guide").node().getTotalLength() - 10;
+        const el = d3.select(this).text(d.idea.title);
+        let n = d.idea.title.length;
+        while (n > 8 && this.getComputedTextLength() > room) el.text(clip(d.idea.title, --n));
+      });
+    region.select("text").selectAll("title").data((d) => [d]).join("title").text((d) => d.idea.title);
 
     // ---- theme dots: faint when outside the chosen lenses or angle, still there and still clickable ----
     const theme = this.gThemes.selectAll("g.theme").data(themes, (d) => d.t.id).join((e) => {
