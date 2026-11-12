@@ -116,10 +116,28 @@ def _inline_refs(schema: dict) -> dict:
     return resolve(schema)
 
 
+UNSUPPORTED = {"minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf", "minLength", "maxLength",
+               "minItems", "maxItems"}
+
+
+def strict_schema(schema: dict) -> dict:
+    """The schema as strict tool use wants it: additionalProperties false on every object, and without the
+    constraints it doesn't support (Submission(**input) still checks those, below)."""
+    if isinstance(schema, dict):
+        out = {k: strict_schema(v) for k, v in schema.items() if k not in UNSUPPORTED}
+        if out.get("type") == "object":
+            out["additionalProperties"] = False
+        return out
+    return [strict_schema(v) for v in schema] if isinstance(schema, list) else schema
+
+
+# strict: the API guarantees the call matches the schema. Without it a small model leaves fields out (links, a
+# pair's evidence), each attempt costs a turn, and a lens can run out of turns before it submits.
 SUBMIT_TOOL = {
     "name": "submit_result",
     "description": "Submit your reasoning, themes and painting links. Call this once, at the end.",
-    "input_schema": _inline_refs(Submission.model_json_schema()),
+    "input_schema": strict_schema(_inline_refs(Submission.model_json_schema())),
+    "strict": True,
 }
 
 
