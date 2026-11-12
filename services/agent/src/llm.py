@@ -14,7 +14,8 @@ import os
 
 MODEL = os.environ.get("AGENT_MODEL", "claude-haiku-5-5")
 EFFORT = os.environ.get("AGENT_EFFORT", "high").strip()
-MAX_TOKENS = 8000          # per reply: room for a full submit_result
+MAX_TOKENS = 16000         # per reply: the model's thinking and a full submit_result (5 themes, 15 links with
+                           # evidence: ~6k tokens) share it. At 8000 Haiku's submissions were cut short
 WEB_SEARCH = os.environ.get("AGENT_WEB_SEARCH", "0") == "1"
 
 _client = None
