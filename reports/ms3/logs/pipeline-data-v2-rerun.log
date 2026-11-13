@@ -1,0 +1,38 @@
+ Container ac215_polyhistor-chromadb-1 Running 
+ Container ac215_polyhistor-ingest-1 Creating 
+ Container ac215_polyhistor-ingest-1 Created 
+ Container ac215_polyhistor-preprocess-1 Creating 
+ Container ac215_polyhistor-preprocess-1 Created 
+ Container ac215_polyhistor-index-text-1 Creating 
+ Container ac215_polyhistor-index-images-1 Creating 
+ Container ac215_polyhistor-index-text-1 Created 
+ Container ac215_polyhistor-index-images-1 Created 
+Attaching to index-images-1, index-text-1, ingest-1, preprocess-1
+ Container ac215_polyhistor-ingest-1 Starting 
+ Container ac215_polyhistor-ingest-1 Started 
+ Container ac215_polyhistor-ingest-1 Waiting 
+ingest-1  | 23:44:36  ingest        data-v2   SKIPPED   data-v2 is already built (data/processed/data-v2/manifest.json exists)
+
+[Kingest-1 exited with code 0
+ Container ac215_polyhistor-ingest-1 Exited 
+ Container ac215_polyhistor-preprocess-1 Starting 
+ Container ac215_polyhistor-preprocess-1 Started 
+ Container ac215_polyhistor-preprocess-1 Waiting 
+ Container ac215_polyhistor-preprocess-1 Waiting 
+preprocess-1  | 23:44:37  preprocess    data-v2   SKIPPED   data-v2 is already built (data/processed/data-v2/manifest.json exists)
+
+[Kpreprocess-1 exited with code 0
+ Container ac215_polyhistor-preprocess-1 Exited 
+ Container ac215_polyhistor-index-text-1 Starting 
+ Container ac215_polyhistor-preprocess-1 Exited 
+ Container ac215_polyhistor-index-images-1 Starting 
+ Container ac215_polyhistor-index-text-1 Started 
+ Container ac215_polyhistor-index-images-1 Started 
+index-images-1  | 23:44:41  index-images  data-v2   START     12,534 paintings from data/processed/data-v2/artworks.parquet, CLIP ViT-B-32/laion2b_s34b_b79k, writes data/indexes/data-v2/images
+index-text-1    | 23:44:43  index-text    data-v2   START     collection artworks-data-v2, model BAAI/bge-base-en-v1.5, ChromaDB at chromadb:8000, writes data/indexes/data-v2/text
+index-text-1    | 23:44:44  index-text    data-v2   SKIPPED   ChromaDB collection artworks-data-v2 already holds all 12,613 chunks
+
+[Kindex-text-1 exited with code 0
+index-images-1  | 23:44:47  index-images  data-v2   SKIPPED   index already built for this data version, CLIP model and image files (12,510 vectors in data/indexes/data-v2/images/faiss.index)
+
+[Kindex-images-1 exited with code 0
