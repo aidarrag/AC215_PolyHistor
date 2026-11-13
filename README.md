@@ -1,34 +1,37 @@
 # PolyHistor
 
-An AI assistant for curators. Write a thematic brief, such as *rainy Paris streets in the 19th century*, and PolyHistor finds matching paintings in the Art Institute of Chicago's public-domain collection, with the catalog text that explains each match.
+An AI assistant for art curators. 
 
-It searches two ways at once: **by meaning**, comparing the brief with each painting's catalog text, and **by look**, comparing it with the paintings themselves through CLIP, a model that puts text and images in the same space. Paintings both searches agree on rank first. AC215, Fall 2026.
+Write a thematic prompt, such as *the modern city, 1860–1930*, and PolyHistor's agents will retrieve paintings and conceptual relationships (visual, artist, historical, literary) while a curator agent merges them into an exhibit. Then, explore the concept graph of paintings.
 
-![The PolyHistor web page: a brief, and the matching paintings as cards](reports/ms2/screenshots/web-page.png)
+The collection is the Art Institute of Chicago's public-domain paintings plus, 10,660 WikiArt paintings with generated descriptions. Search runs two ways at once: **by text**, comparing the brief with each painting's associated text embeddings, and **by image**, through CLIP. 
 
-![Every container after `make run`: the pipeline steps finished with exit code 0, ChromaDB, the API and the web page running](reports/ms2/screenshots/containers.png)
+![The concept-graph page: the brief, the exhibit, and the graph of themes by lens with the paintings inside](reports/ms3/frontend/01-generate-review.png)
+
+![A locked theme and a selected painting: every lens's explanation and the kind of evidence behind it](reports/ms3/frontend/02-locked-theme-selected-painting.png)
 
 ## Quick start
 
-You need [Docker Desktop](https://www.docker.com/products/docker-desktop/) running and, for the real data, the [gcloud CLI](https://cloud.google.com/sdk/docs/install) with read access to the bucket.
+To run, requires at minimum [Docker Desktop](https://www.docker.com/products/docker-desktop/) running and, for the real data, the [gcloud CLI](https://cloud.google.com/sdk/docs/install) with read access to the bucket.
 
 ```bash
-cp .env.example .env                       # the defaults work
+cp .env.example .env                       # then set DATA_VERSION=data-v2 and AGENT_FAKE=1 (see below)
 gcloud auth application-default login      # once: lets the data-versioning container read the bucket
-make run                                   # makes data/ match the versioned data (pulls from the bucket; ~2.6 GB the first time), runs every container, starts the app
+make run                                   # makes data/ match the versioned data (pulls from the bucket; ~3 GB the first time), runs every container, starts the app
 ```
 
-Open **http://localhost:3000**, type a brief, and the matching paintings appear as cards. The API's interactive docs are at http://localhost:8000/docs.
+Open **http://localhost:3000**, type a brief, and generate an exhibit. With `AGENT_FAKE=1` every lens answers from a fixture in under a second and no API key is needed. To test the lens agents for real, put an `ANTHROPIC_API_KEY` in `.env`. To test lenses seperately, set `AGENT_FAKE` to the lenses that should be served from a pre-computed framework (e.g. `AGENT_FAKE=visual,historical,literary` runs only the artist lens, a few cents to ~$0.50 per full brief on Sonnet). The API's interactive docs are at http://localhost:8000/docs; the agents' at http://localhost:8002/docs.
 
 **No bucket access?** `make fixture` runs the same pipeline on 50 paintings committed in the repo, with no credentials. Every other command is in [docs/development.md](docs/development.md#all-commands).
 
-## How it's built
+## Build Pipeline
 
 ```
-                pipeline: runs once per data version                                  app: always on
-AIC API ─► ingest ─► preprocess ─┬─► index-images (CLIP ─► FAISS) ───────┐
-                                 └─► index-text (bge ─► ChromaDB) ────────┴─► api (:8000) ─► frontend (:3000)
-            data versioned with DVC in a GCS bucket: make pull-data / make push-data
+                full pipeline runs once per data version                                  app remains on
+AIC API ──► ingest ─► preprocess ─┬─► index-images (CLIP ─► FAISS) ──────┐
+WikiArt + desc-v1 ──┘             └─► index-text (bge ─► ChromaDB) ───────┴─► api (:8000) ◄── agent (:8002) ◄── frontend (:3000)
+            data versioned with DVC in a GCS bucket: make pull-data / make push-data        Claude ─┘
+            deployed: the api on Cloud Run, reading a data release from the bucket (deploy/)
 ```
 
 Each step is its own container with a `Dockerfile` and a README; the Python ones also have a uv-managed `pyproject.toml` with a committed `uv.lock`, and tests (`make test`). `docker-compose.yml` runs them in order.
@@ -39,18 +42,19 @@ Each step is its own container with a `Dockerfile` and a README; the Python ones
 | preprocess | Builds the catalog (one record per painting) and downloads the images | [services/preprocess](services/preprocess/README.md) |
 | index-images | Embeds every image with CLIP into a FAISS index | [services/index_images](services/index_images/README.md) |
 | index-text | Chunks and embeds the catalog text into ChromaDB | [services/index_text](services/index_text/README.md) |
-| api | FastAPI: searches both indexes and merges the results | [services/api](services/api/README.md) |
-| agent | The lens sub-agents and the orchestrator: a brief in, a concept graph and an exhibit out | [services/agent](services/agent/README.md) |
-| frontend | The web page | [services/frontend](services/frontend/README.md) |
+| api | FastAPI: searches both indexes and merges the results; serves records, tags and images. Also the Cloud Run service | [services/api](services/api/README.md) |
+| agent | The lens sub-agents, their tools, and the curator: a brief in, a concept graph and an exhibit out. `AGENT_FAKE` for fake lenses | [services/agent](services/agent/README.md) |
+| frontend | The concept-graph web page (nginx; `/api/*` and `/agent/*` forwarded to the containers or to a deployed API) | [services/frontend](services/frontend/README.md) |
 | data-versioning | DVC: pushes and pulls versioned data to the bucket | [services/data_versioning](services/data_versioning/README.md) |
-| tag | LLM tags for every painting (Claude Haiku): object type, subjects, themes, mood, period, place, context. Run by Alex only (API credits); everyone else gets the tags with the data | [services/tag](services/tag/src/main.py) |
+| tag | LLM tags for every painting (Claude Haiku): object type, subjects, themes, mood, period, place, context.| [services/tag](services/tag/src/main.py) |
+| describe | Generated descriptions for WikiArt paintings (Gemma 4, locally on a Mac; not a container) | [services/describe](services/describe/README.md) |
 | explore | `make eda` (a profile of the raw data) and `make viewer` (paintings with their tags, on localhost:8765) | [viewer](services/preprocess/viewer/README.md) |
 
 Code shared between containers (data formats, file paths, logging, the search tools, the CLIP model) is in [packages/](packages/README.md). How everything connects: [docs/architecture.md](docs/architecture.md).
 
-## The agent layer
+## Agent Layer
 
-MS2 built one search. The next step is the concept graph of [wireframe 1](docs/mockup.md): a brief explored through several lenses at once, with the reasons each painting belongs.
+[wireframe 1](docs/mockup.md): a brief explored through several concepts at once
 
 ```
 brief ─► lens sub-agents, in parallel (visual · artist · historical · literary · …)
@@ -63,11 +67,9 @@ brief ─► lens sub-agents, in parallel (visual · artist · historical · lit
 - **The orchestrator** joins their work into one graph, then one curator call reads all of it (and looks at every painting), finds the connections across lenses, organises the exhibit into 3-5 sections (ideas that combine the lenses), picks the paintings for each with a role and a reason, and adds pairs: paintings that say something together. The page shows it by section and lets the curator swap any painting. Details: [services/agent](services/agent/README.md#the-orchestrator).
 - **Built so far** (the skeleton): four lenses (visual, artist and artist relations, historical context, subjects and literary references), each a prompt file; the tools (Python functions in the agent that call the API); the shared format in `polyhistor_schema`; a placeholder orchestrator. Try it with `make exhibit BRIEF="..."` (needs `ANTHROPIC_API_KEY`). Details: [services/agent](services/agent/README.md).
 
-### Where your code goes
+### Code Components
 
-The skeleton runs end to end; each piece below is a working first draft or placeholder for its owner to replace. Owners marked TBD: claim one by putting your name here and in the file's first line.
-
-| Piece | Owner | Where | What's there now |
+| Piece | Owner | Where | Status |
 | --- | --- | --- | --- |
 | Visual lens | Andrew | [services/agent/src/prompts/visual.md](services/agent/src/prompts/visual.md) | A first-draft prompt |
 | Artist and artist relations lens | Moksha | [services/agent/src/prompts/artist.md](services/agent/src/prompts/artist.md) | A first-draft prompt |
@@ -79,7 +81,7 @@ The skeleton runs end to end; each piece below is a working first draft or place
 | Web search for the agents | Kyle | `search_wikipedia` in [services/agent/src/tools.py](services/agent/src/tools.py) | Done: Wikipedia; Anthropic's own (`AGENT_WEB_SEARCH=1`) if it falls short |
 | Any other tool the agents need | whoever needs it | one `@tool` function per tool in [services/agent/src/tools.py](services/agent/src/tools.py); its API endpoint in [services/api/src/main.py](services/api/src/main.py) | Search, lookups, a painting in full, similar |
 | Generated descriptions for WikiArt | Kyle | [services/describe](services/describe/README.md): Gemma 4, locally, 10% of each style | Done: `desc-v1`, 10,660 paintings across 137 styles |
-| `data-v2` (AIC + WikiArt) catalog and indexes | Alex (catalog), Andrew (image index), Benedict (text index) | [services/preprocess](services/preprocess/README.md), [services/index_images](services/index_images/README.md), [services/index_text](services/index_text/README.md) | Not built; the agents run on `data-v1` until then |
+| `data-v2` (AIC + WikiArt) catalog and indexes | Alex (catalog), Andrew (image index), Benedict (text index) | [services/preprocess](services/preprocess/README.md), [services/index_images](services/index_images/README.md), [services/index_text](services/index_text/README.md) | Built: 12,534 paintings; `WIKIART_SOURCE=described`. Open: a tags passage in the text index for WikiArt rows (Benedict); `common.md` still describes an AIC-only collection (Moksha) |
 | Evaluating exhibits (briefs with expected paintings, an LLM judge) | TBD | a new `services/agent/eval/` | Not built |
 | The shared format (Theme, PaintingLink, LensResult, …) | Moksha; change only after telling everyone | [packages/polyhistor_schema/.../models.py](packages/polyhistor_schema/src/polyhistor_schema/models.py) | Done |
 | The concept-graph web page | Alex | [services/frontend](services/frontend/README.md) (calls `/agent/exhibits`) | Built: brief → exhibit grid, the graph (themes by lens, grounded/inferred edges), each lens's reasoning and evidence, replace/add/remove; saving needs accounts (MS4) |
@@ -88,30 +90,51 @@ The skeleton runs end to end; each piece below is a working first draft or place
 
 ## Data
 
-**data-v1**, pulled from AIC on Oct 14, 2026: all 1,874 public-domain AIC paintings with an image (1,851 image files; AIC refuses 23). It is frozen: new data becomes a new version, never an overwrite. DVC stores it in `gs://polyhistor-215-project-data/dvc_store`, and git holds small `.dvc` pointer files, so a commit always identifies exactly one dataset. Every container logs the data version it used.
+Versions are frozen: new data becomes a new version, never an overwrite. DVC stores every version in `gs://polyhistor-215-project-data/dvc_store`, and git holds small `.dvc` pointer files, so a commit always identifies exactly one dataset. Every container logs the data version it used; `DATA_VERSION` in `.env` picks the one the app serves.
 
-**WikiArt**: 103,250 paintings with metadata and images from Painter by Numbers (`data/raw/wikiart/`, 2.4 GB), the next step in coverage. Raw only for now: not yet in a catalog or the search indexes.
+**data-v1** (Oct 14, 2026): all 1,874 public-domain AIC paintings with an image (1,851 image files; AIC refuses 23).
 
-**LLM tags**: object type, subjects, themes, mood, period, place and context for all 1,874 AIC and 103,250 WikiArt paintings (`data/tags/`, prompt `tags-v2c`, Claude Haiku). Tags are separate files, so `data-v1` itself never changes. Prompts are versioned files in `services/tag/prompts/`, scored on a 40-painting eval set ([reports/ms3/tagging-eval/](reports/ms3/tagging-eval/summary.md)).
+**data-v2** (Nov 9, 2026): data-v1 plus the 10,660 WikiArt paintings that have a generated description (`desc-v1`): 12,534 paintings, 12,511 images, both indexes rebuilt (12,613 text chunks). A WikiArt row carries its title, artist, year, style, the genre as a subject term, the description with `description_source: "generated"`, and a `rights_status` that says "public domain by date" only for works before 1930 (5,634) and "unclear (may be in copyright)" for the rest (5,026), which is what a public showcase should filter on. Built with `DATA_VERSION=data-v2 INGEST_MODE=aic DOWNLOAD_IMAGES=1 WIKIART_SOURCE=described make pipeline` ([services/preprocess](services/preprocess/README.md)). Released to the bucket as plain files for the deployed API (`make release-data`).
 
-Both are versioned with DVC like `data-v1` and come with `make run` (or `make pull-data`).
+**WikiArt raw**: 103,250 paintings with metadata and images from Painter by Numbers (`data/raw/wikiart/`, 2.4 GB). The ~92,600 without a description are not in a catalog yet; they become `data-v3` as the descriptions grow.
 
-## MS2 evidence
+**Generated descriptions** (`desc-v1`, Kyle): one paragraph for 10,660 WikiArt paintings, 10% of every style, written locally by Gemma 4 from the image and metadata ([services/describe](services/describe/README.md)). Separate versioned folder (`data/descriptions/`); coverage grows by re-running with a larger `--fraction`.
 
-- **Logs:** [reports/ms2/logs/](reports/ms2/logs/README.md), with a guide to reading them: pulling the data, the pipeline on `data-v1` (with traced searches) and on sample data, the tests, and the retrieval example
-- **Retrieval example:** [examples/rag_example_01.json](examples/rag_example_01.json), one complete flow from a brief to the retrieved context
-- **Screenshots:** [reports/ms2/screenshots/](reports/ms2/screenshots/)
-- **Mock-up:** [docs/mockup.md](docs/mockup.md), the MS1 wireframes and what the MS2 web page keeps and defers from them
+**LLM tags** (`tags-v2c`, Alex): object type, subjects, themes, mood, period, place and context for all 1,874 AIC and 103,250 WikiArt paintings (`data/tags/`, Claude Haiku). Prompts are versioned files in `services/tag/prompts/`, scored on a 40-painting eval set ([reports/ms3/tagging-eval/](reports/ms3/tagging-eval/summary.md)).
+
+All of it is versioned with DVC and comes with `make run` (or `make pull-data`).
+
+## Deployment
+
+The API runs on **Cloud Run** as `polyhistor-api`: the same image as `make run`, with the bucket mounted as its data folder (`DATA_DIR=/bucket/releases/<version>`) and the text index searched in memory from the saved vectors (`CHROMA_MODE=embedded`), since there is no ChromaDB container there. It scales to zero between requests (a cold start loads CLIP, bge and the vectors, 10–20 s), caps at three instances, and logs every step as structured JSON to Cloud Logging. Three scripts in [deploy/](deploy/README.md), with their settings in `.env`:
+
+```bash
+make cloud-setup                            # once per GCP project (idempotent): APIs, Artifact Registry, the runtime service account, deployer roles
+DATA_VERSION=data-v2 make release-data      # once per data version: a plain copy of the version to gs://<bucket>/releases/<version>/
+DATA_VERSION=data-v2 make deploy-api        # after every code change: build for linux/amd64, push, deploy, smoke test
+API_URL=https://<service url> make test-api-live    # services/api/tests/test_live.py against the deployed service
+```
+
+The page and the agents then run anywhere against it (`API_UPSTREAM` for nginx, `API_URL` for the agents' tools; see [services/frontend](services/frontend/README.md)). The agent service is not deployed publicly: every call to it spends Claude credits, so it stays behind IAM when it moves to the cloud (MS5). The service is deleted between demos; `bash deploy/cloudrun-deploy.sh --no-build` brings it back from the pushed image in about a minute.
+
+## MS3 evidence
+
+- **Serverless deployment:** the API on Cloud Run, reading `data-v2` from the bucket; the deploy scripts and guide in [deploy/](deploy/README.md); the service's logs, description and the live-test run in [reports/ms3/cloudrun/](reports/ms3/cloudrun/)
+- **Working, tested API:** `make test-api` (unit tests on a tiny catalog, the shared packages, the embedded text search) and `make test-api-live` (health, text/image/combined search, a record and its image, a date filter, against the deployed URL: 5 passed)
+- **Monitoring and logging:** every container logs one readable line per step with the data version (`LOG_FORMAT=json` for a log system); on Cloud Run those lines are structured entries in Cloud Logging, next to the service's request, latency, memory and instance metrics ([reports/ms3/cloudrun/](reports/ms3/cloudrun/))
+- **The agent layer and the page:** four lens sub-agents, their tools, the curator, and the concept-graph page; screenshots in [reports/ms3/frontend/](reports/ms3/frontend/); a real-lens run against the deployed API on `data-v2` in [reports/ms3/agent/](reports/ms3/agent/); fake lenses (`AGENT_FAKE`) so the whole app runs with no key and `make test-agent` covers it
+- **Data:** `data-v2` (AIC + WikiArt with generated descriptions and tags), versioned with DVC; the tagging and description work in [reports/ms3/tagging-eval/](reports/ms3/tagging-eval/summary.md) and [services/describe](services/describe/README.md)
+- **MS2 evidence** stays where it was: [reports/ms2/](reports/ms2/logs/README.md) (logs, the retrieval example, screenshots) and [docs/mockup.md](docs/mockup.md)
 
 ## Team
 
 | Area | Owner |
 | --- | --- |
-| Ingest, preprocess, data versioning, LLM tags, EDA, viewer | Alex |
-| Image index (CLIP, FAISS) | Andrew |
-| Text index (chunking, embeddings, ChromaDB) | Benedict |
-| Search tools, retrieval example | Kyle |
-| API, web page, Docker and compose | Moksha |
+| Ingest, preprocess, data versioning, LLM tags, the data-v2 catalog, the concept-graph page, fake lenses, Cloud Run deployment | Alex |
+| Image index (CLIP, FAISS), the visual lens | Andrew |
+| Text index (chunking, embeddings, ChromaDB), the literary lens | Benedict |
+| Search tools, the historical lens, Wikipedia search, generated descriptions | Kyle |
+| API, the agent layer (lens loop, shared format, artist lens, curator), Docker and compose | Moksha |
 
 ## More
 

@@ -1,10 +1,10 @@
 # Decisions
 
-What we chose and why, and what's still open. Settle an open item, then update this file in the same pull request.
+Settle an open item, then update this file in the same pull request.
 
 ## Decided
 
-| Area | Decision | Why |
+| Area | Decision | Rationale |
 | --- | --- | --- |
 | Data source | All public-domain AIC paintings with an image (1,874), pulled once and frozen as `data-v1` | Public domain images and CC-BY catalog text can be stored and shown; a frozen version makes results reproducible |
 | Data versioning | DVC in a container, remote `gs://polyhistor-215-project-data/dvc_store`, private bucket, access by IAM grant. Versions the raw pull, the catalog and images, and both indexes | Git tracks code and small pointer files; DVC tracks the data; no shared keys; a new machine downloads everything instead of rebuilding |

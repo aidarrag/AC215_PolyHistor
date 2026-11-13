@@ -1,0 +1,254 @@
+ Image ac215_polyhistor-ingest Building 
+ Image ac215_polyhistor-ingest Built 
+=== ingest ===
+ Network ac215_polyhistor_default Creating 
+ Network ac215_polyhistor_default Creating 
+ Network ac215_polyhistor_default Created 
+ Network ac215_polyhistor_default Created 
+ Container ac215_polyhistor-ingest-run-8dbba403577b Creating 
+ Container ac215_polyhistor-ingest-run-8dbba403577b Created 
+Downloading pygments (1.2MiB)
+ Downloaded pygments
+Installed 5 packages in 139ms
+Bytecode compiled 455 files in 145ms
+============================= test session starts ==============================
+collecting ... collected 5 items
+
+tests/test_ingest.py::test_pass_query_splits_paintings_by_description PASSED [ 20%]
+tests/test_ingest.py::test_pass_query_continues_after_last_saved_id PASSED [ 40%]
+tests/test_ingest.py::test_fixture_mode_writes_to_its_own_raw_folder PASSED [ 60%]
+tests/test_ingest.py::test_fixture_mode_refuses_a_real_version PASSED    [ 80%]
+tests/test_ingest.py::test_skips_a_version_that_is_already_built PASSED  [100%]
+
+============================== 5 passed in 0.09s ===============================
+ Image ac215_polyhistor-preprocess Building 
+ Image ac215_polyhistor-preprocess Built 
+
+=== preprocess ===
+ Container ac215_polyhistor-preprocess-run-ae1fa2976c1e Creating 
+ Container ac215_polyhistor-preprocess-run-ae1fa2976c1e Created 
+Downloading pygments (1.2MiB)
+ Downloaded pygments
+Installed 5 packages in 142ms
+Bytecode compiled 455 files in 151ms
+============================= test session starts ==============================
+collecting ... collected 13 items
+
+tests/test_preprocess.py::test_clean_html_strips_tags_and_entities PASSED [  7%]
+tests/test_preprocess.py::test_map_aic_record PASSED                     [ 15%]
+tests/test_preprocess.py::test_map_aic_record_without_image_or_title PASSED [ 23%]
+tests/test_preprocess.py::test_builds_catalog_and_manifest PASSED        [ 30%]
+tests/test_preprocess.py::test_refuses_to_build_a_real_version_from_the_fixture PASSED [ 38%]
+tests/test_wikiart.py::test_described_mode_keeps_only_paintings_with_a_description PASSED [ 46%]
+tests/test_wikiart.py::test_all_mode_keeps_undescribed_paintings_with_description_none PASSED [ 53%]
+tests/test_wikiart.py::test_none_mode_adds_nothing_and_is_the_default PASSED [ 61%]
+tests/test_wikiart.py::test_described_mode_without_the_descriptions_says_what_to_pull PASSED [ 69%]
+tests/test_wikiart.py::test_images_are_copied_under_the_wikiart_prefix PASSED [ 76%]
+tests/test_wikiart.py::test_year_parsing PASSED                          [ 84%]
+tests/test_wikiart.py::test_aic_rows_get_description_source_catalog PASSED [ 92%]
+tests/test_wikiart.py::test_aic_images_are_reused_from_another_built_version PASSED [100%]
+
+============================== 13 passed in 0.47s ==============================
+ Image ac215_polyhistor-index-images Building 
+ Image ac215_polyhistor-index-images Built 
+
+=== index-images ===
+ Container ac215_polyhistor-index-images-run-4bad0afdf81f Creating 
+ Container ac215_polyhistor-index-images-run-4bad0afdf81f Created 
+Downloading pygments (1.2MiB)
+ Downloaded pygments
+Installed 5 packages in 128ms
+Bytecode compiled 455 files in 120ms
+============================= test session starts ==============================
+collecting ... collected 5 items
+
+tests/test_index_images.py::test_accepts_normalized_vectors_with_a_few_skipped PASSED [ 20%]
+tests/test_index_images.py::test_stops_when_no_image_was_readable PASSED [ 40%]
+tests/test_index_images.py::test_stops_when_too_many_images_are_missing PASSED [ 60%]
+tests/test_index_images.py::test_stops_on_vectors_that_are_not_length_one PASSED [ 80%]
+tests/test_index_images.py::test_fingerprint_changes_only_when_an_image_changes PASSED [100%]
+
+============================== 5 passed in 2.28s ===============================
+ Image ac215_polyhistor-index-text Building 
+ Image ac215_polyhistor-index-text Built 
+
+=== index-text ===
+ Container ac215_polyhistor-index-text-run-f752ce98196d Creating 
+ Container ac215_polyhistor-index-text-run-f752ce98196d Created 
+Installed 5 packages in 107ms
+Bytecode compiled 455 files in 100ms
+============================= test session starts ==============================
+collecting ... collected 8 items
+
+tests/test_index_text.py::test_build_document_template PASSED            [ 12%]
+tests/test_index_text.py::test_short_document_stays_whole PASSED         [ 25%]
+tests/test_index_text.py::test_long_document_splits_at_sentences_with_header_and_overlap PASSED [ 37%]
+tests/test_index_text.py::test_chunk_ids_and_metadata PASSED             [ 50%]
+tests/test_index_text.py::test_chunk_metadata_drops_unknown_values PASSED [ 62%]
+tests/test_index_text.py::test_saved_vectors_are_reused_when_everything_matches PASSED [ 75%]
+tests/test_index_text.py::test_saved_vectors_are_not_reused_for_another_model_or_catalog PASSED [ 87%]
+tests/test_index_text.py::test_old_index_without_saved_vectors_is_rebuilt PASSED [100%]
+
+============================== 8 passed in 4.11s ===============================
+ Image ac215_polyhistor-api Building 
+ Image ac215_polyhistor-api Built 
+
+=== api, and the shared packages (packages/polyhistor_schema, packages/polyhistor_search) ===
+ Container ac215_polyhistor-api-run-77d928e84181 Creating 
+ Container ac215_polyhistor-api-run-77d928e84181 Created 
+Installed 5 packages in 145ms
+Bytecode compiled 455 files in 104ms
+============================= test session starts ==============================
+collecting ... collected 36 items
+
+tests/test_api.py::test_health_reports_catalog_and_versions PASSED       [  2%]
+tests/test_api.py::test_get_artwork PASSED                               [  5%]
+tests/test_api.py::test_search_rejects_bad_requests[body0] PASSED        [  8%]
+tests/test_api.py::test_search_rejects_bad_requests[body1] PASSED        [ 11%]
+tests/test_api.py::test_search_rejects_bad_requests[body2] PASSED        [ 13%]
+tests/test_api.py::test_search_rejects_bad_requests[body3] PASSED        [ 16%]
+tests/test_api.py::test_search_without_built_indexes_answers_503 PASSED  [ 19%]
+tests/test_api.py::test_tags_are_loaded_for_catalog_paintings_only PASSED [ 22%]
+tests/test_api.py::test_find_artworks_by_field_and_tag PASSED            [ 25%]
+tests/test_api.py::test_similar_without_built_index_answers_503 PASSED   [ 27%]
+tests/test_api.py::test_neighbours_without_built_index_answers_503 PASSED [ 30%]
+tests/test_api.py::test_serves_dataset_images PASSED                     [ 33%]
+tests/test_live.py::test_health_names_the_data_version SKIPPED (API_...) [ 36%]
+tests/test_live.py::test_search_returns_paintings_with_records SKIPPED   [ 38%]
+tests/test_live.py::test_text_and_image_modes_both_answer SKIPPED (A...) [ 41%]
+tests/test_live.py::test_a_record_and_its_image_are_served SKIPPED (...) [ 44%]
+tests/test_live.py::test_date_filter_is_respected SKIPPED (API_URL n...) [ 47%]
+test_schema.py::test_artwork_from_a_pandas_row PASSED                    [ 50%]
+test_schema.py::test_search_request_defaults PASSED                      [ 52%]
+test_schema.py::test_paths_follow_data_dir_and_version PASSED            [ 55%]
+test_schema.py::test_fixture_and_real_versions_never_mix[fixture-fixture-True-fixture] PASSED [ 58%]
+test_schema.py::test_fixture_and_real_versions_never_mix[aic-data-v2-True-aic] PASSED [ 61%]
+test_schema.py::test_fixture_and_real_versions_never_mix[fixture-data-v1-False-fixture] PASSED [ 63%]
+test_schema.py::test_fixture_and_real_versions_never_mix[aic-fixture-False-aic] PASSED [ 66%]
+test_schema.py::test_log_prints_one_readable_line_with_the_data_version PASSED [ 69%]
+test_schema.py::test_log_as_json_keeps_every_field PASSED                [ 72%]
+test_combined.py::test_painting_found_by_both_lists_ranks_first PASSED   [ 75%]
+test_combined.py::test_scores_are_summed_reciprocal_ranks PASSED         [ 77%]
+test_combined.py::test_top_k_and_empty_lists PASSED                      [ 80%]
+test_combined.py::test_inputs_are_not_modified PASSED                    [ 83%]
+test_neighbours.py::test_neighbours_rank_within_the_set_and_skip_paintings_without_vectors PASSED [ 86%]
+test_text_embedded.py::test_embedded_mode_loads_the_saved_vectors_and_searches PASSED [ 88%]
+test_text_embedded.py::test_embedded_mode_applies_date_filters PASSED    [ 91%]
+test_text_embedded.py::test_embedded_mode_answers_like_chroma_nearest_first_with_distances PASSED [ 94%]
+test_text_embedded.py::test_embedded_mode_loads_once PASSED              [ 97%]
+test_text_embedded.py::test_embedded_mode_says_what_is_missing PASSED    [100%]
+
+======================== 31 passed, 5 skipped in 6.80s =========================
+ Image ac215_polyhistor-agent Building 
+ Image ac215_polyhistor-agent Built 
+
+=== agent ===
+ Container ac215_polyhistor-agent-run-f20d52f04160 Creating 
+ Container ac215_polyhistor-agent-run-f20d52f04160 Created 
+Downloading pygments (1.2MiB)
+ Downloaded pygments
+Installed 5 packages in 112ms
+Bytecode compiled 455 files in 110ms
+============================= test session starts ==============================
+collecting ... collected 50 items
+
+tests/test_agent.py::test_every_prompt_file_is_a_lens_and_placeholders_are_filled PASSED [  2%]
+tests/test_agent.py::test_lens_searches_then_submits_and_invented_paintings_are_dropped PASSED [  4%]
+tests/test_agent.py::test_an_invalid_submission_goes_back_with_the_errors PASSED [  6%]
+tests/test_agent.py::test_tools_instructions_and_the_conversation_so_far_are_cached PASSED [  8%]
+tests/test_agent.py::test_the_last_turns_force_a_submission PASSED       [ 10%]
+tests/test_agent.py::test_orchestrator_runs_lenses_reports_failures_and_prefers_agreement FAILED [ 12%]
+tests/test_agent.py::test_unknown_lens_is_refused PASSED                 [ 14%]
+tests/test_agent.py::test_exhibits_endpoint_without_api_key_answers_503 PASSED [ 16%]
+tests/test_agent.py::test_lens_pairs_must_join_its_own_links_and_use_its_own_types PASSED [ 18%]
+tests/test_fake.py::test_fixture_is_in_the_shared_format_and_covers_every_lens PASSED [ 20%]
+tests/test_fake.py::test_agent_fake_setting_picks_the_fake_lenses[0-expected0] PASSED [ 22%]
+tests/test_fake.py::test_agent_fake_setting_picks_the_fake_lenses[-expected1] PASSED [ 24%]
+tests/test_fake.py::test_agent_fake_setting_picks_the_fake_lenses[1-expected2] PASSED [ 26%]
+tests/test_fake.py::test_agent_fake_setting_picks_the_fake_lenses[visual,historical-expected3] PASSED [ 28%]
+tests/test_fake.py::test_agent_fake_setting_picks_the_fake_lenses[ Visual , literary -expected4] PASSED [ 30%]
+tests/test_fake.py::test_an_unknown_lens_in_agent_fake_is_refused PASSED [ 32%]
+tests/test_fake.py::test_fake_run_is_a_lens_run_with_only_the_paintings_it_links PASSED [ 34%]
+tests/test_fake.py::test_fake_run_warns_when_the_brief_is_not_the_fixtures PASSED [ 36%]
+tests/test_fake.py::test_orchestrator_builds_an_exhibit_from_fake_lenses_without_tools_or_a_model PASSED [ 38%]
+tests/test_fake.py::test_mixed_fake_and_real_lenses PASSED               [ 40%]
+tests/test_fake.py::test_exhibits_endpoint_needs_no_api_key_when_every_requested_lens_is_fake PASSED [ 42%]
+tests/test_jobs.py::test_a_job_reports_its_progress_then_its_exhibit PASSED [ 44%]
+tests/test_jobs.py::test_a_failed_job_says_why PASSED                    [ 46%]
+tests/test_jobs.py::test_endpoints_refuse_unknown_lenses_and_unknown_jobs PASSED [ 48%]
+tests/test_orchestrator.py::test_rule_spreads_across_themes_caps_artists_and_prefers_grounded_evidence PASSED [ 50%]
+tests/test_orchestrator.py::test_pair_types_come_from_each_lens_prompt_file PASSED [ 52%]
+tests/test_orchestrator.py::test_a_valid_curation_passes_the_checks PASSED [ 54%]
+tests/test_orchestrator.py::test_the_checks_catch_broken_rules PASSED    [ 56%]
+tests/test_orchestrator.py::test_curator_fixes_its_answer_once_from_the_errors PASSED [ 58%]
+tests/test_orchestrator.py::test_curator_is_reminded_when_it_answers_without_the_tool PASSED [ 60%]
+tests/test_orchestrator.py::test_build_exhibit_uses_the_curator_and_falls_back_to_the_rule PASSED [ 62%]
+tests/test_orchestrator.py::test_a_curator_pair_needs_evidence PASSED    [ 64%]
+tests/test_orchestrator.py::test_the_curator_reads_the_full_research_every_link_and_each_card PASSED [ 66%]
+tests/test_orchestrator.py::test_a_pair_is_shown_once_whoever_proposed_it_and_in_whatever_order PASSED [ 68%]
+tests/test_orchestrator.py::test_refine_reruns_only_the_curator_with_the_feedback_and_keeps_the_users_paintings PASSED [ 70%]
+tests/test_orchestrator.py::test_an_exhibit_holds_at_most_15_paintings PASSED [ 72%]
+tests/test_tools.py::test_tools_are_listed_for_claude_from_their_docstrings_and_signatures PASSED [ 74%]
+tests/test_tools.py::test_an_unknown_tool_is_an_error_not_a_crash PASSED [ 76%]
+tests/test_tools.py::test_search_returns_compact_hits PASSED             [ 78%]
+tests/test_tools.py::test_find_includes_tags PASSED                      [ 80%]
+tests/test_tools.py::test_get_painting_returns_record_tags_and_a_small_image PASSED [ 82%]
+tests/test_tools.py::test_an_id_without_its_collection_is_refused_with_a_fix PASSED [ 84%]
+tests/test_tools.py::test_get_painting_says_who_wrote_the_description PASSED [ 86%]
+tests/test_tools.py::test_orchestrator_tools_find_image_neighbours PASSED [ 88%]
+tests/test_tools.py::test_cards_give_the_curator_each_paintings_record_and_a_thumbnail PASSED [ 90%]
+tests/test_tools.py::test_api_errors_reach_the_agent_as_tool_errors PASSED [ 92%]
+tests/test_tools.py::test_wikipedia_returns_articles_best_first_with_short_summaries PASSED [ 94%]
+tests/test_tools.py::test_wikipedia_caps_results_and_caches_repeat_lookups PASSED [ 96%]
+tests/test_tools.py::test_wikipedia_with_no_matches_returns_an_empty_list PASSED [ 98%]
+tests/test_tools.py::test_wikipedia_being_down_reaches_the_agent_as_a_tool_error PASSED [100%]
+
+=================================== FAILURES ===================================
+_____ test_orchestrator_runs_lenses_reports_failures_and_prefers_agreement _____
+
+    def test_orchestrator_runs_lenses_reports_failures_and_prefers_agreement():
+        scripts = {   # each lens's fake Claude: one search, then a submission
+            "artist": [reply(tool_use("search_paintings", {"query": "a"})),
+                       reply(tool_use("submit_result", submission([("aic:1", 0.6), ("aic:2", 0.9)], ("Caillebotte",)), id="s"))],
+            "historical": [reply(tool_use("search_paintings", {"query": "h"})),
+                           reply(tool_use("submit_result", submission([("aic:1", 0.6)]), id="s"))],
+        }
+    
+        class PerLensClaude:   # routes each request to its lens's script by the lens name in the system prompt
+            def __init__(self):
+                self.messages = SimpleNamespace(create=self.create)
+    
+            async def create(self, **request):
+                lens = next(l for l in scripts if f"**{l}**" in request["system"][0]["text"])
+                return scripts[lens].pop(0)
+    
+        @asynccontextmanager
+        async def connect():
+            yield FakeTools()
+    
+        req = ExhibitRequest(brief="The modern city", lenses=["artist", "historical", "visual"], exhibit_size=1, debug=True)
+        out = run(build_exhibit(req, connect=connect, client=PerLensClaude()))
+>       assert set(out.lenses) == {"artist", "historical"}
+E       AssertionError: assert {'artist', 'h...al', 'visual'} == {'artist', 'historical'}
+E         
+E         Extra items in the left set:
+E         'visual'
+E         
+E         Full diff:
+E           {
+E               'artist',...
+E         
+E         ...Full output truncated (3 lines hidden), use '-vv' to show
+
+tests/test_agent.py:152: AssertionError
+----------------------------- Captured stdout call -----------------------------
+23:38:21  agent         data-v1   LENS      artist: started on "The modern city"
+23:38:21  agent         data-v1   TOOLS     artist: turn 1: search_paintings(query="a")
+23:38:21  agent         data-v1   LENS      artist: done in 2 turns · 1 themes · 2 links · 2 paintings · 200 tokens in (0 from cache), 40 out
+23:38:21  agent         data-v1   CURATOR   falling back to the rule: TypeError: string indices must be integers, not 'str'
+23:38:21  agent         data-v1   EXHIBIT   "The modern city" -> 10 themes · 12 candidates · 21 links · 0 sections · 0 pairs · exhibit of 1 by the rule in 1 ms
+=========================== short test summary info ============================
+FAILED tests/test_agent.py::test_orchestrator_runs_lenses_reports_failures_and_prefers_agreement
+========================= 1 failed, 49 passed in 0.45s =========================
+
+make: *** [test-agent] Error 1

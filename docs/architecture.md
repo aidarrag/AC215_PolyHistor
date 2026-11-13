@@ -4,7 +4,7 @@ How PolyHistor's pieces connect: what each container does, the formats passed be
 
 ## Two halves
 
-**The pipeline** is a batch job. It turns the AIC collection into a catalog and two search indexes, then stops. It runs once per data version.
+**The pipeline** is a batch job. It turns the AIC and WikiArt collections into a catalog and two search indexes, then stops. It runs once per data version.
 
 **The app** is always on. The API loads the catalog and indexes and answers searches; the web page calls the API.
 
@@ -22,7 +22,7 @@ browser ─► frontend (nginx :3000) ─/api/*─► api (FastAPI :8000) ─►
 
 `docker-compose.yml` enforces the order: each pipeline container starts only after the one before it exits successfully (`service_completed_successfully`), and the API starts after both indexes. Every service mounts `./data` at `/data` and gets the same `DATA_VERSION`.
 
-## The containers
+## Containers
 
 Each container's own README has the details: what it reads and writes, when it skips, its settings, and how to run it alone.
 
