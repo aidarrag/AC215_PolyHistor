@@ -23,9 +23,22 @@ from polyhistor_schema.logging import duration, log
 
 AIC_SEARCH_URL = "https://api.artic.edu/api/v1/artworks/search"
 AIC_FIELDS = [
-    "id", "title", "artist_title", "date_display", "date_start", "date_end",
-    "medium_display", "place_of_origin", "style_title", "subject_titles", "theme_titles",
-    "description", "image_id", "is_public_domain", "exhibition_history", "inscriptions",
+    "id",
+    "title",
+    "artist_title",
+    "date_display",
+    "date_start",
+    "date_end",
+    "medium_display",
+    "place_of_origin",
+    "style_title",
+    "subject_titles",
+    "theme_titles",
+    "description",
+    "image_id",
+    "is_public_domain",
+    "exhibition_history",
+    "inscriptions",
 ]
 AIC_FILTER = [
     {"term": {"artwork_type_title.keyword": "Painting"}},
@@ -33,9 +46,9 @@ AIC_FILTER = [
     {"exists": {"field": "image_id"}},
 ]
 HAS_DESCRIPTION = {"exists": {"field": "description"}}
-PASSES = ["described", "undescribed"]          # fetched in this order
-PAGE_SIZE = 100                                 # AIC maximum per request
-REQUEST_DELAY = 1.1                             # AIC: about 1 request/second for scrapers, no parallel runs
+PASSES = ["described", "undescribed"]  # fetched in this order
+PAGE_SIZE = 100  # AIC maximum per request
+REQUEST_DELAY = 1.1  # AIC: about 1 request/second for scrapers, no parallel runs
 
 
 def pass_query(name: str, after_id: int | None = None) -> dict:
@@ -91,16 +104,21 @@ def fetch_pass(client, pages_dir: Path, name: str, want: int) -> int:
 
     page_no = len(files)
     while have < target:
-        body = {"query": pass_query(name, last_id), "sort": [{"id": "asc"}],
-                "fields": AIC_FIELDS, "limit": min(PAGE_SIZE, target - have), "page": 1}
+        body = {
+            "query": pass_query(name, last_id),
+            "sort": [{"id": "asc"}],
+            "fields": AIC_FIELDS,
+            "limit": min(PAGE_SIZE, target - have),
+            "page": 1,
+        }
         data = post_with_retry(client, body).get("data", [])
         if not data:
-            break                               # nothing left after last_id
+            break  # nothing left after last_id
         page_no += 1
         page_file = pages_dir / f"{name}-{page_no:03d}.json"
         tmp = page_file.with_suffix(".tmp")
         tmp.write_text(json.dumps({"data": data}))
-        tmp.rename(page_file)                   # never leave a half-written page behind
+        tmp.rename(page_file)  # never leave a half-written page behind
         have += len(data)
         last_id = max(r["id"] for r in data)
         log("ingest", "FETCH", f"{name} paintings: page {page_no}, {have:,} of {target:,} saved")
@@ -140,10 +158,20 @@ def main() -> None:
     started = time.time()
     # Once a DATA_VERSION is frozen, its raw pull is no longer needed: don't hit AIC again
     if paths.manifest_path().exists() and not paths.force_rebuild():
-        log("ingest", "SKIPPED", f"{paths.data_version()} is already built ({paths.show(paths.manifest_path())} exists)")
+        log(
+            "ingest", "SKIPPED", f"{paths.data_version()} is already built ({paths.show(paths.manifest_path())} exists)"
+        )
         return
-    log("ingest", "START", f"INGEST_MODE={paths.ingest_mode()}: "
-        + ("pull from the AIC search API" if paths.ingest_mode() == "aic" else "copy the 50 committed fixture paintings"))
+    log(
+        "ingest",
+        "START",
+        f"INGEST_MODE={paths.ingest_mode()}: "
+        + (
+            "pull from the AIC search API"
+            if paths.ingest_mode() == "aic"
+            else "copy the 50 committed fixture paintings"
+        ),
+    )
 
     mode = paths.ingest_mode()
     paths.check_ingest_mode()
@@ -160,8 +188,13 @@ def main() -> None:
     else:
         raise SystemExit(f"Unknown INGEST_MODE={mode}")
 
-    log("ingest", "DONE", f"{count:,} raw records -> {paths.show(out_path)} in {duration(time.time() - started)}",
-        records=count, snapshot=snapshot)
+    log(
+        "ingest",
+        "DONE",
+        f"{count:,} raw records -> {paths.show(out_path)} in {duration(time.time() - started)}",
+        records=count,
+        snapshot=snapshot,
+    )
 
 
 if __name__ == "__main__":

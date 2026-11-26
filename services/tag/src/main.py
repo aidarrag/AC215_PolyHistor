@@ -29,7 +29,6 @@ import time
 from pathlib import Path
 
 import pandas as pd
-
 from polyhistor_schema import Artwork, paths
 from polyhistor_schema.logging import log
 
@@ -45,6 +44,7 @@ def client():
     global _client
     if _client is None:
         import anthropic
+
         _client = anthropic.Anthropic(max_retries=5)  # the SDK retries 429/5xx with exponential backoff
     return _client
 
@@ -62,8 +62,12 @@ def build_schema(fields: dict) -> dict:
             "enum_list": {"type": "array", "items": {"type": "string", **enum}},
         }[f["kind"]]
     item = {"type": "object", "properties": props, "required": list(props), "additionalProperties": False}
-    return {"type": "object", "properties": {"paintings": {"type": "array", "items": item}},
-            "required": ["paintings"], "additionalProperties": False}
+    return {
+        "type": "object",
+        "properties": {"paintings": {"type": "array", "items": item}},
+        "required": ["paintings"],
+        "additionalProperties": False,
+    }
 
 
 def load_prompt(version: str) -> dict:
@@ -94,7 +98,7 @@ def clean(fields: dict, tags: dict, meta: dict | None = None) -> dict:
             values = [f["aliases"].get(v.lower(), v) for v in values]
         if "values" in f:
             values = [v for v in values if v in f["values"]]
-        values = list(dict.fromkeys(values))[: f.get("max", 99)]       # dedupe, keep order
+        values = list(dict.fromkeys(values))[: f.get("max", 99)]  # dedupe, keep order
         out[name] = values if many else (values[0] if values else None)
         if "from_meta" in f:
             known = f["from_meta"]["map"].get((meta or {}).get(f["from_meta"]["key"]))
@@ -116,14 +120,23 @@ def load_aic(all_records: bool) -> list[dict]:
     for row in df.to_dict(orient="records"):
         a = Artwork.from_row(row)
         if not all_records and a.description and a.subjects:
-            continue                                      # already well described by AIC
+            continue  # already well described by AIC
         image = paths.processed_dir() / a.image_local_path if a.image_local_path else None
-        items.append({
-            "id": a.artwork_id,
-            "meta": {"title": a.title, "artist": a.artist, "date": a.date_display, "medium": a.medium,
-                     "style": a.style, "place_of_origin": a.place_of_origin, "aic_subjects": a.subjects or None},
-            "image": image if image and image.exists() else None,
-        })
+        items.append(
+            {
+                "id": a.artwork_id,
+                "meta": {
+                    "title": a.title,
+                    "artist": a.artist,
+                    "date": a.date_display,
+                    "medium": a.medium,
+                    "style": a.style,
+                    "place_of_origin": a.place_of_origin,
+                    "aic_subjects": a.subjects or None,
+                },
+                "image": image if image and image.exists() else None,
+            }
+        )
     return items
 
 
@@ -134,14 +147,25 @@ def load_wikiart() -> list[dict]:
     df = pd.read_csv(WIKIART_CSV, dtype=str).fillna("")
     items = []
     for r in df.to_dict(orient="records"):
-        date = r["date"][:-2] if r["date"].endswith(".0") else r["date"]   # "1955.0" -> "1955"
+        date = r["date"][:-2] if r["date"].endswith(".0") else r["date"]  # "1955.0" -> "1955"
         image = Path(images_dir) / r["filename"] if images_dir else None
-        items.append({
-            "id": f"wikiart:{Path(r['filename']).stem}",
-            "meta": {k: v for k, v in {"title": r["title"].strip(), "artist": r["artist"], "date": date,
-                                        "style": r["style"], "genre": r["genre"]}.items() if v},
-            "image": image if image and image.exists() else None,
-        })
+        items.append(
+            {
+                "id": f"wikiart:{Path(r['filename']).stem}",
+                "meta": {
+                    k: v
+                    for k, v in {
+                        "title": r["title"].strip(),
+                        "artist": r["artist"],
+                        "date": date,
+                        "style": r["style"],
+                        "genre": r["genre"],
+                    }.items()
+                    if v
+                },
+                "image": image if image and image.exists() else None,
+            }
+        )
     return items
 
 
@@ -171,30 +195,45 @@ def request_params(prompt: dict, batch: list[dict], model: str = MODEL) -> dict:
             try:
                 content.append(image_block(item["image"]))
             except OSError as err:
-                log("tag", level="warning", artwork_id=item["id"], message="unreadable image; metadata only", error=str(err)[:120])
+                log(
+                    "tag",
+                    level="warning",
+                    artwork_id=item["id"],
+                    message="unreadable image; metadata only",
+                    error=str(err)[:120],
+                )
                 item["image"] = None
         content.append({"type": "text", "text": json.dumps({"id": item["id"], **item["meta"]}, ensure_ascii=False)})
-    return dict(model=model, max_tokens=400 * len(batch) + 600, system=prompt["system_text"],
-                messages=[{"role": "user", "content": content}], thinking={"type": "disabled"},
-                output_config={"format": {"type": "json_schema", "schema": prompt["schema"]}})
+    return dict(
+        model=model,
+        max_tokens=400 * len(batch) + 600,
+        system=prompt["system_text"],
+        messages=[{"role": "user", "content": content}],
+        thinking={"type": "disabled"},
+        output_config={"format": {"type": "json_schema", "schema": prompt["schema"]}},
+    )
 
 
 def parse_reply(response) -> dict:
     if response.stop_reason == "max_tokens":
         raise RuntimeError("reply cut off at max_tokens; rerun with a smaller --batch-size")
-    return json.loads("".join(b.text for b in response.content if b.type == "text"))   # as in the tutorial
+    return json.loads("".join(b.text for b in response.content if b.type == "text"))  # as in the tutorial
 
 
 def to_records(batch: list[dict], result: dict, prompt: dict, model: str = MODEL) -> list[dict]:
     """One tag record per painting the model returned; a painting it dropped is retried by the next run."""
     by_id = {p["id"]: p for p in result.get("paintings", [])}
-    return [{
-        "artwork_id": item["id"],
-        **clean(prompt["fields"], by_id[item["id"]], item["meta"]),
-        "basis": "image+metadata" if item["image"] is not None else "metadata",
-        "model": model,
-        "prompt_version": prompt["version"],
-    } for item in batch if item["id"] in by_id]
+    return [
+        {
+            "artwork_id": item["id"],
+            **clean(prompt["fields"], by_id[item["id"]], item["meta"]),
+            "basis": "image+metadata" if item["image"] is not None else "metadata",
+            "model": model,
+            "prompt_version": prompt["version"],
+        }
+        for item in batch
+        if item["id"] in by_id
+    ]
 
 
 def tag_batch(batch: list[dict], prompt: dict, model: str = MODEL) -> tuple[list[dict], dict]:
@@ -211,12 +250,21 @@ def main() -> None:
     parser.add_argument("--prompt", default="tags-v2c", help="prompt version in services/tag/prompts/")
     parser.add_argument("--all", action="store_true", help="aic: tag every painting, not only the under-described")
     parser.add_argument("--limit", type=int, default=0, help="tag at most N new paintings (0 = no limit)")
-    parser.add_argument("--sample", type=int, default=0,
-                        help="wikiart: only a stratified random sample of N rows (style x genre x era; src/sample.py)")
+    parser.add_argument(
+        "--sample",
+        type=int,
+        default=0,
+        help="wikiart: only a stratified random sample of N rows (style x genre x era; src/sample.py)",
+    )
     parser.add_argument("--seed", type=int, default=215, help="--sample: random seed (same seed, same rows)")
-    parser.add_argument("--batch-size", type=int, default=0, help="paintings per request (default: 1 with images, 20 without)")
-    parser.add_argument("--batch", action="store_true",
-                        help="use the Message Batches API (half price, results within 24 h); rerun to check and collect")
+    parser.add_argument(
+        "--batch-size", type=int, default=0, help="paintings per request (default: 1 with images, 20 without)"
+    )
+    parser.add_argument(
+        "--batch",
+        action="store_true",
+        help="use the Message Batches API (half price, results within 24 h); rerun to check and collect",
+    )
     parser.add_argument("--wait", action="store_true", help="--batch: keep checking every minute until the batch ends")
     args = parser.parse_args()
 
@@ -226,6 +274,7 @@ def main() -> None:
         if args.source != "wikiart":
             raise SystemExit("--sample is for --source wikiart")
         from .sample import stratified_ids
+
         keep = stratified_ids(args.sample, args.seed)
         items = [i for i in items if i["id"] in keep]
 
@@ -241,17 +290,28 @@ def main() -> None:
 
     if args.batch:
         from .batch import run_batches
+
         run_batches(prompt, MODEL, args.source, {i["id"]: i for i in items}, batches, out, wait=args.wait)
         return
 
-    log("tag", source=args.source, model=MODEL, prompt_version=prompt["version"], candidates=len(items),
-        already_tagged=len(done), to_tag=len(todo), with_images=with_images, requests=len(batches), out=str(out))
+    log(
+        "tag",
+        source=args.source,
+        model=MODEL,
+        prompt_version=prompt["version"],
+        candidates=len(items),
+        already_tagged=len(done),
+        to_tag=len(todo),
+        with_images=with_images,
+        requests=len(batches),
+        out=str(out),
+    )
     tagged, failed, start = 0, 0, time.time()
     with out.open("a") as f:
         for n, batch in enumerate(batches, 1):
             try:
                 records, _ = tag_batch(batch, prompt)
-            except Exception as err:                      # one bad request must not stop a long run
+            except Exception as err:  # one bad request must not stop a long run
                 failed += len(batch)
                 log("tag", level="warning", error=f"{type(err).__name__}: {str(err)[:200]}", first_id=batch[0]["id"])
                 continue
@@ -260,8 +320,13 @@ def main() -> None:
             f.flush()
             tagged += len(records)
             if n % 50 == 0 or n == len(batches):
-                log("tag", progress=f"{n}/{len(batches)} requests", tagged=tagged, failed=failed,
-                    elapsed_s=round(time.time() - start))
+                log(
+                    "tag",
+                    progress=f"{n}/{len(batches)} requests",
+                    tagged=tagged,
+                    failed=failed,
+                    elapsed_s=round(time.time() - start),
+                )
     log("tag", status="done", source=args.source, tagged=tagged, failed_or_skipped=len(todo) - tagged, out=str(out))
 
 

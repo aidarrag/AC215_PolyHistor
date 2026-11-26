@@ -24,6 +24,7 @@ Run:  make describe ARGS="--dry-run"       the sample only: how many paintings p
 """
 
 import argparse
+import contextlib
 import json
 import time
 from pathlib import Path
@@ -34,8 +35,8 @@ from PIL import Image
 MODEL = "mlx-community/gemma-4-26b-a4b-it-4bit"
 PROMPTS = Path(__file__).resolve().parents[1] / "prompts"
 DATA = Path(__file__).resolve().parents[3] / "data"
-IMAGE_MAX_SIDE = 768   # WikiArt originals can be thousands of pixels; the model sees far fewer
-MAX_TOKENS = 400       # ~100 words needs ~140; room to finish the sentence
+IMAGE_MAX_SIDE = 768  # WikiArt originals can be thousands of pixels; the model sees far fewer
+MAX_TOKENS = 400  # ~100 words needs ~140; room to finish the sentence
 
 
 def load_wikiart(data: Path) -> pd.DataFrame:
@@ -43,24 +44,28 @@ def load_wikiart(data: Path) -> pd.DataFrame:
     if not csv.exists():
         raise SystemExit(f"{csv} not found: get WikiArt with `make pull-data`")
     df = pd.read_csv(csv, dtype=str, keep_default_na=False)
-    df["artwork_id"] = "wikiart:" + df["filename"].str.rsplit(".", n=1).str[0]   # as services/tag names them
+    df["artwork_id"] = "wikiart:" + df["filename"].str.rsplit(".", n=1).str[0]  # as services/tag names them
     df["style"] = df["style"].replace("", "(none)")
-    df["date"] = df["date"].str.replace(r"\.0$", "", regex=True)                 # "1955.0" -> "1955"
+    df["date"] = df["date"].str.replace(r"\.0$", "", regex=True)  # "1955.0" -> "1955"
     return df
 
 
 def select(df: pd.DataFrame, fraction: float, minimum: int, seed: int) -> pd.DataFrame:
     """fraction of every style (at least `minimum`, or all of a smaller style), then shuffled together."""
-    picks = [group.sample(n=min(len(group), max(minimum, round(len(group) * fraction))), random_state=seed)
-             for _, group in df.groupby("style", sort=True)]
+    picks = [
+        group.sample(n=min(len(group), max(minimum, round(len(group) * fraction))), random_state=seed)
+        for _, group in df.groupby("style", sort=True)
+    ]
     return pd.concat(picks).sample(frac=1, random_state=seed)
 
 
 def details(row) -> str:
-    parts = [f"Title: {row.title.strip()}." if row.title.strip() else "",
-             f"Artist: {row.artist}{', ' + row.date if row.date else ''}." if row.artist else "",
-             f"Style: {row.style}." if row.style != "(none)" else "",
-             f"Genre: {row.genre}." if row.genre else ""]
+    parts = [
+        f"Title: {row.title.strip()}." if row.title.strip() else "",
+        f"Artist: {row.artist}{', ' + row.date if row.date else ''}." if row.artist else "",
+        f"Style: {row.style}." if row.style != "(none)" else "",
+        f"Genre: {row.genre}." if row.genre else "",
+    ]
     return " ".join(p for p in parts if p)
 
 
@@ -69,10 +74,8 @@ def already_done(out: Path) -> set[str]:
     done = set()
     if out.exists():
         for line in out.read_text().splitlines():
-            try:
+            with contextlib.suppress(ValueError, KeyError):
                 done.add(json.loads(line)["artwork_id"])
-            except (ValueError, KeyError):
-                pass
     return done
 
 
@@ -106,19 +109,37 @@ def main() -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
     out = out_dir / "wikiart.jsonl"
 
-    per_style = {style: {"wikiart": int((df["style"] == style).sum()), "sample": int(n)}
-                 for style, n in sample["style"].value_counts().sort_index().items()}
-    (out_dir / "sample.json").write_text(json.dumps(
-        {"version": args.version, "fraction": args.fraction, "minimum": args.minimum, "seed": args.seed,
-         "wikiart_paintings": len(df), "sample": len(sample), "styles": len(per_style), "per_style": per_style,
-         "artwork_ids": sample["artwork_id"].tolist()}, indent=1, ensure_ascii=False))
+    per_style = {
+        style: {"wikiart": int((df["style"] == style).sum()), "sample": int(n)}
+        for style, n in sample["style"].value_counts().sort_index().items()
+    }
+    (out_dir / "sample.json").write_text(
+        json.dumps(
+            {
+                "version": args.version,
+                "fraction": args.fraction,
+                "minimum": args.minimum,
+                "seed": args.seed,
+                "wikiart_paintings": len(df),
+                "sample": len(sample),
+                "styles": len(per_style),
+                "per_style": per_style,
+                "artwork_ids": sample["artwork_id"].tolist(),
+            },
+            indent=1,
+            ensure_ascii=False,
+        )
+    )
 
     done = already_done(out)
     todo = sample[~sample["artwork_id"].isin(done)]
-    goal = min(args.limit, len(todo)) if args.limit else len(todo)   # paintings to describe (skips don't count)
-    print(f"sample: {len(sample):,} of {len(df):,} WikiArt paintings across {len(per_style)} styles "
-          f"({args.fraction:.0%} of each, at least {args.minimum}); already described: {len(done & set(sample['artwork_id'])):,}; "
-          f"this run: {goal:,}  -> {out}", flush=True)
+    goal = min(args.limit, len(todo)) if args.limit else len(todo)  # paintings to describe (skips don't count)
+    print(
+        f"sample: {len(sample):,} of {len(df):,} WikiArt paintings across {len(per_style)} styles "
+        f"({args.fraction:.0%} of each, at least {args.minimum}); already described: {len(done & set(sample['artwork_id'])):,}; "
+        f"this run: {goal:,}  -> {out}",
+        flush=True,
+    )
     if args.dry_run or todo.empty:
         return
 
@@ -135,23 +156,38 @@ def main() -> None:
                     break
                 try:
                     image = open_image(images / row.filename)
-                except (OSError, ValueError) as err:   # missing, truncated or not an image
+                except (OSError, ValueError) as err:  # missing, truncated or not an image
                     skipped.append(f"{row.artwork_id}: {type(err).__name__}")
                     continue
-                prompt = apply_chat_template(processor, model.config,
-                                             prompt_template.format(details=details(row)), num_images=1)
+                prompt = apply_chat_template(
+                    processor, model.config, prompt_template.format(details=details(row)), num_images=1
+                )
                 started = time.time()
                 result = generate(model, processor, prompt, image=[image], max_tokens=MAX_TOKENS, temperature=0.0)
                 seconds.append(time.time() - started)
-                f.write(json.dumps({
-                    "artwork_id": row.artwork_id, "description": " ".join(result.text.split()),
-                    "description_source": "generated", "model": args.model, "prompt_version": args.version,
-                    "basis": "image+metadata", "finish_reason": result.finish_reason,
-                    "seconds": round(seconds[-1], 2)}, ensure_ascii=False) + "\n")
+                f.write(
+                    json.dumps(
+                        {
+                            "artwork_id": row.artwork_id,
+                            "description": " ".join(result.text.split()),
+                            "description_source": "generated",
+                            "model": args.model,
+                            "prompt_version": args.version,
+                            "basis": "image+metadata",
+                            "finish_reason": result.finish_reason,
+                            "seconds": round(seconds[-1], 2),
+                        },
+                        ensure_ascii=False,
+                    )
+                    + "\n"
+                )
                 f.flush()
                 left = (goal - len(seconds)) * sum(seconds) / len(seconds)
-                print(f"{len(seconds):,}/{goal:,}  {seconds[-1]:4.1f} s  {hours(left)} left  "
-                      f"{row.artwork_id}  {row.title.strip()[:50]}", flush=True)
+                print(
+                    f"{len(seconds):,}/{goal:,}  {seconds[-1]:4.1f} s  {hours(left)} left  "
+                    f"{row.artwork_id}  {row.title.strip()[:50]}",
+                    flush=True,
+                )
     except KeyboardInterrupt:
         print("\nstopped: run the same command again to carry on", flush=True)
     if seconds:

@@ -3,7 +3,6 @@ Run with `make test` (inside the index-images container). CLIP is not loaded."""
 
 import numpy as np
 import pytest
-
 from polyhistor_schema import Artwork
 from src.main import EMBEDDING_DIM, check_vectors, image_fingerprint
 
@@ -40,8 +39,15 @@ def test_fingerprint_changes_only_when_an_image_changes(tmp_path, monkeypatch):
     images = tmp_path / "processed" / "test" / "images"
     images.mkdir(parents=True)
     (images / "1.jpg").write_bytes(b"first image")
-    art = [Artwork(artwork_id="aic:1", title="One", image_local_path="images/1.jpg",
-                   source_url="https://www.artic.edu/artworks/1", dataset_version="test")]
+    art = [
+        Artwork(
+            artwork_id="aic:1",
+            title="One",
+            image_local_path="images/1.jpg",
+            source_url="https://www.artic.edu/artworks/1",
+            dataset_version="test",
+        )
+    ]
     before = image_fingerprint(art)
     assert image_fingerprint(art) == before  # same files, same fingerprint: the step skips
     (images / "1.jpg").write_bytes(b"replaced image")

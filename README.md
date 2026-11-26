@@ -117,6 +117,41 @@ API_URL=https://<service url> make test-api-live    # services/api/tests/test_li
 
 The page and the agents then run anywhere against it (`API_UPSTREAM` for nginx, `API_URL` for the agents' tools; see [services/frontend](services/frontend/README.md)). The agent service is not deployed publicly: every call to it spends Claude credits, so it stays behind IAM when it moves to the cloud (MS5). The service is deleted between demos; `bash deploy/cloudrun-deploy.sh --no-build` brings it back from the pushed image in about a minute.
 
+## MS4: CI and tests (what each of us does next)
+
+Every push and pull request now runs the gate on GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)): ruff, hadolint and actionlint, then every service's tests in its own container with coverage, then a build of the images without tests. The same checks run locally with `make check`. How it all works, and how to add tests: [docs/development.md](docs/development.md#checks-tests-and-ci).
+
+**Everyone, once:**
+1. Merge `main` into your branch, or rebase onto it. The CI PR reformatted every Python file with ruff, so expect conflicts on older branches. Resolve them, then run `make format`.
+2. Run `make hook` (needs uv). Git never installs a hook from a clone, so each of us does it once. It then runs ruff and the small file checks on each commit, so format problems are caught before they reach CI.
+
+You don't need to run the tests yourself before a pull request: CI runs them on every push and shows the result on the PR. To get the answer before you push, run `make test-<service>` for one service, or `make check` for everything (slow: it builds every image).
+3. Mark any test that needs the network, real data, a model or a key with `@pytest.mark.system`, so `make test` and CI leave it out.
+
+**Coverage today, and the floor CI enforces** (MS4 asks for at least 50%). When you raise a service's coverage, raise its floor in the Makefile (`$(call COV,<service>,<floor>)`) to just under the new figure:
+
+| Service | Coverage | Floor | Owner | To do |
+| --- | --- | --- | --- | --- |
+| agent | 89% | 50 | Moksha | more tests of the endpoints and the CLI; a system test of a real lens |
+| api (+ shared packages) | 78% | 50 | Moksha | |
+| preprocess | 53% | 50 | Alex | |
+| index-text | 49% | 45 | Benedict | reach 50, then raise the floor |
+| ingest | 39% | 35 | Alex | reach 50, then raise the floor |
+| index-images | 34% | 30 | Andrew | reach 50, then raise the floor |
+
+**Without tests yet** (CI only builds their images). Each needs a `tests/` folder, a `test-<service>` target in the Makefile and a line in the `test` matrix of `ci.yml`; copy `test-agent`:
+
+| Service | Owner |
+| --- | --- |
+| `services/tag`, `services/data_versioning` | Alex |
+| `services/describe` | Kyle |
+| `packages/polyhistor_clip` | Andrew |
+| `services/frontend`: unit tests of the pure `js/model.js` (`node --test`), ESLint, and an end-to-end run | Alex |
+
+**Coming next:** a system-test job (the whole app on the fixture, the fake lenses, a brief through the page to an exhibit) and more agent tests (Moksha).
+
+**For Alex** (repository admin): in Settings → Branches, require the **CI summary** check before merging to `main`. Create the `milestone4` branch when we submit.
+
 ## MS3 evidence
 
 - **Serverless deployment:** the API on Cloud Run, reading `data-v2` from the bucket; the deploy scripts and guide in [deploy/](deploy/README.md); the service's logs, description and the live-test run in [reports/ms3/cloudrun/](reports/ms3/cloudrun/)

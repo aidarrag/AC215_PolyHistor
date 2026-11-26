@@ -1,14 +1,15 @@
 """Reciprocal rank fusion: how text and image results are merged. Run with `make test` (inside the api container)."""
 
 import pytest
-
 from polyhistor_schema import Candidate
 from polyhistor_search.combined import rrf_merge
 
 
 def ranked(ids, tool, text=None):
-    return [Candidate(artwork_id=i, score=1.0 - n / 10, found_by=[tool], matched_text=text and f"{text} {i}")
-            for n, i in enumerate(ids)]
+    return [
+        Candidate(artwork_id=i, score=1.0 - n / 10, found_by=[tool], matched_text=text and f"{text} {i}")
+        for n, i in enumerate(ids)
+    ]
 
 
 def test_painting_found_by_both_lists_ranks_first():

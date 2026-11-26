@@ -36,3 +36,7 @@ dist/
 
 # Agent runs (make exhibit): debug output, kept on your machine only
 /examples/exhibits/
+
+# Coverage reports (make test writes them; CI keeps them as artifacts)
+/coverage/
+.coverage

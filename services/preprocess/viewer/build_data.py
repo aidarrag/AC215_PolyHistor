@@ -24,18 +24,21 @@ Teammates: make pull-data first, so data/ has the catalog, images and tags.
 import json
 import os
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pandas as pd
-
 from polyhistor_schema import Artwork, paths
 from polyhistor_schema.logging import log
 
 DESCRIPTION_CHARS = 700  # enough to read in the viewer; the full text stays in the catalog
+
+
 def newest_full_run() -> str:
     """The highest prompt version with a full run in data/tags/<prompt>/ (e.g. tags-v2c)."""
     tags_dir = paths.data_dir() / "tags"
-    runs = [d.name for d in tags_dir.glob("tags-*") if d.is_dir() and any(d.glob("*.jsonl"))] if tags_dir.exists() else []
+    runs = (
+        [d.name for d in tags_dir.glob("tags-*") if d.is_dir() and any(d.glob("*.jsonl"))] if tags_dir.exists() else []
+    )
     return max(runs, default="tags-v1")
 
 
@@ -45,7 +48,7 @@ TAGS = os.environ.get("TAGS") or newest_full_run()
 def tags_file(source: str):
     """Same layout as services/tag (tags_path) and its eval runs."""
     tags_dir = paths.data_dir() / "tags"
-    if TAGS.startswith("eval/"):                          # eval/<variant>/run-<k>: one file holds both sources
+    if TAGS.startswith("eval/"):  # eval/<variant>/run-<k>: one file holds both sources
         return paths.data_dir() / "tag_eval" / f"{TAGS.removeprefix('eval/')}.jsonl"
     name = f"{source}-{paths.data_version() if source == 'aic' else 'wikiart'}.jsonl"
     return tags_dir / TAGS / name
@@ -71,23 +74,25 @@ def aic_items() -> list[dict]:
         a = Artwork.from_row(row)
         image = paths.processed_dir() / a.image_local_path if a.image_local_path else None
         description = a.description or ""
-        items.append({
-            "id": a.artwork_id,
-            "source": "aic",
-            "title": a.title,
-            "artist": a.artist,
-            "date": a.date_display,
-            "date_start": a.date_start,
-            "medium": a.medium,
-            "style": a.style,
-            "place": a.place_of_origin,
-            "aic_subjects": a.subjects,
-            "description": description[:DESCRIPTION_CHARS] + ("…" if len(description) > DESCRIPTION_CHARS else ""),
-            "source_url": a.source_url,
-            # Path from the repo root; the viewer is served from there (make viewer)
-            "image": f"data/processed/{version}/{a.image_local_path}" if image and image.exists() else None,
-            "tags": tags.get(a.artwork_id),
-        })
+        items.append(
+            {
+                "id": a.artwork_id,
+                "source": "aic",
+                "title": a.title,
+                "artist": a.artist,
+                "date": a.date_display,
+                "date_start": a.date_start,
+                "medium": a.medium,
+                "style": a.style,
+                "place": a.place_of_origin,
+                "aic_subjects": a.subjects,
+                "description": description[:DESCRIPTION_CHARS] + ("…" if len(description) > DESCRIPTION_CHARS else ""),
+                "source_url": a.source_url,
+                # Path from the repo root; the viewer is served from there (make viewer)
+                "image": f"data/processed/{version}/{a.image_local_path}" if image and image.exists() else None,
+                "tags": tags.get(a.artwork_id),
+            }
+        )
     return items
 
 
@@ -99,7 +104,7 @@ def wikiart_items(tags: dict | None = None) -> list[dict]:
     tags = load_tags(tags_file("wikiart")) if tags is None else tags
     if not tags:
         return []
-    images = paths.data_dir() / "raw" / "wikiart" / "images"   # optional; the viewer shows images found here
+    images = paths.data_dir() / "raw" / "wikiart" / "images"  # optional; the viewer shows images found here
     df = pd.read_csv(csv, dtype=str).fillna("")
     items = []
     for r in df.to_dict(orient="records"):
@@ -108,12 +113,25 @@ def wikiart_items(tags: dict | None = None) -> list[dict]:
             continue
         image = f"data/raw/wikiart/images/{r['filename']}" if (images / r["filename"]).exists() else None
         date = r["date"][:-2] if r["date"].endswith(".0") else r["date"]
-        items.append({
-            "id": aid, "source": "wikiart", "title": r["title"].strip() or "Untitled", "artist": r["artist"] or None,
-            "date": date or None, "date_start": int(date[:4]) if date[:4].isdigit() else None,
-            "medium": None, "style": r["style"] or None, "place": None, "genre": r["genre"] or None,
-            "aic_subjects": [], "description": "", "source_url": None, "image": image, "tags": tags[aid],
-        })
+        items.append(
+            {
+                "id": aid,
+                "source": "wikiart",
+                "title": r["title"].strip() or "Untitled",
+                "artist": r["artist"] or None,
+                "date": date or None,
+                "date_start": int(date[:4]) if date[:4].isdigit() else None,
+                "medium": None,
+                "style": r["style"] or None,
+                "place": None,
+                "genre": r["genre"] or None,
+                "aic_subjects": [],
+                "description": "",
+                "source_url": None,
+                "image": image,
+                "tags": tags[aid],
+            }
+        )
     return items
 
 
@@ -133,9 +151,17 @@ def tag_versions() -> list[dict]:
         runs = sorted(d.glob("run-*.jsonl"), key=lambda f: int(f.stem.split("-")[1]))
         for f in runs:
             rows = load_tags(f)
-            if rows:                                       # a run where every request failed has no rows
-                out.append({"key": f"eval/{d.name}/{f.stem}", "label": f"{d.name} · eval {f.stem.replace('-', ' ')}",
-                            "kind": "eval", "prompt": d.name.split("@")[0], "run": int(f.stem.split("-")[1]), "rows": rows})
+            if rows:  # a run where every request failed has no rows
+                out.append(
+                    {
+                        "key": f"eval/{d.name}/{f.stem}",
+                        "label": f"{d.name} · eval {f.stem.replace('-', ' ')}",
+                        "kind": "eval",
+                        "prompt": d.name.split("@")[0],
+                        "run": int(f.stem.split("-")[1]),
+                        "rows": rows,
+                    }
+                )
     # columns grouped by prompt version (tags-v1, tags-v2a, ...): the full run first, then its eval runs
     return sorted(out, key=lambda v: (v["prompt"], v["kind"] != "full", v["key"].split("@")[0], v.get("run", 0)))
 
@@ -144,7 +170,9 @@ def eval_cases() -> dict:
     path = paths.REPO_ROOT / "services" / "tag" / "eval" / "eval_set.json"
     if not path.exists():
         return {}
-    return {c["id"]: {"why": c.get("why"), "expect": c.get("expect", {})} for c in json.loads(path.read_text())["cases"]}
+    return {
+        c["id"]: {"why": c.get("why"), "expect": c.get("expect", {})} for c in json.loads(path.read_text())["cases"]
+    }
 
 
 def versions_payload(aic: list[dict]) -> dict:
@@ -160,13 +188,34 @@ def versions_payload(aic: list[dict]) -> dict:
         it = by_id.get(i)
         if not it:
             continue
-        items.append({k: it.get(k) for k in ("id", "source", "title", "artist", "date", "medium", "style", "place", "genre", "image", "source_url")}
-                     | {"eval": cases.get(i), "tags": {v["key"]: v["rows"][i] for v in versions if i in v["rows"]}})
-    return {"dataset_version": paths.data_version(),
-            "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            "versions": [{k: v[k] for k in ("key", "label", "kind", "prompt")} | {"count": sum(1 for i in ids if i in v["rows"])}
-                         for v in versions],
-            "items": items}
+        items.append(
+            {
+                k: it.get(k)
+                for k in (
+                    "id",
+                    "source",
+                    "title",
+                    "artist",
+                    "date",
+                    "medium",
+                    "style",
+                    "place",
+                    "genre",
+                    "image",
+                    "source_url",
+                )
+            }
+            | {"eval": cases.get(i), "tags": {v["key"]: v["rows"][i] for v in versions if i in v["rows"]}}
+        )
+    return {
+        "dataset_version": paths.data_version(),
+        "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "versions": [
+            {k: v[k] for k in ("key", "label", "kind", "prompt")} | {"count": sum(1 for i in ids if i in v["rows"])}
+            for v in versions
+        ],
+        "items": items,
+    }
 
 
 def main() -> None:
@@ -180,19 +229,36 @@ def main() -> None:
     payload = {
         "dataset_version": version,
         "tags_version": TAGS,
-        "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "items": aic + wikiart,
     }
     out.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
     versions = versions_payload(aic)
     (out_dir / f"versions-{version}.json").write_text(json.dumps(versions, ensure_ascii=False, separators=(",", ":")))
-    eda = paths.REPO_ROOT / "reports" / "ms3" / "eda" / f"eda-{version}.html"      # make eda; shown on the EDA page
+    eda = paths.REPO_ROOT / "reports" / "ms3" / "eda" / f"eda-{version}.html"  # make eda; shown on the EDA page
     if not eda.exists():
         log("viewer", level="warning", message=f"no EDA report at {eda}: run make eda for the viewer's EDA page")
-    (out_dir / "latest.json").write_text(json.dumps({"file": f"{version}.json", "versions": f"versions-{version}.json",
-                                                     "eda": f"/reports/ms3/eda/eda-{version}.html" if eda.exists() else None}))
-    log("viewer", tags=TAGS, tag_versions=len(versions["versions"]), versions_paintings=len(versions["items"]), aic=len(aic), aic_tagged=sum(1 for i in aic if i["tags"]), wikiart=len(wikiart),
-        wikiart_tagged=sum(1 for i in wikiart if i["tags"]), out=str(out), size_mb=round(out.stat().st_size / 1e6, 1))
+    (out_dir / "latest.json").write_text(
+        json.dumps(
+            {
+                "file": f"{version}.json",
+                "versions": f"versions-{version}.json",
+                "eda": f"/reports/ms3/eda/eda-{version}.html" if eda.exists() else None,
+            }
+        )
+    )
+    log(
+        "viewer",
+        tags=TAGS,
+        tag_versions=len(versions["versions"]),
+        versions_paintings=len(versions["items"]),
+        aic=len(aic),
+        aic_tagged=sum(1 for i in aic if i["tags"]),
+        wikiart=len(wikiart),
+        wikiart_tagged=sum(1 for i in wikiart if i["tags"]),
+        out=str(out),
+        size_mb=round(out.stat().st_size / 1e6, 1),
+    )
 
 
 if __name__ == "__main__":

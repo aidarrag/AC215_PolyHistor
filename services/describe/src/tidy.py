@@ -30,11 +30,11 @@ REAL = re.compile(r"""(?ix) ^(
   | dappl(e|ed|es|ing)
   | torsos? | torsion
 )$""")
-LETTER = r"(?:\w|[^\x00-\x7F\u2000-\u206F])"   # any alphabet, with its accents and vowel signs; not dashes or quotes
+LETTER = r"(?:\w|[^\x00-\x7F\u2000-\u206F])"  # any alphabet, with its accents and vowel signs; not dashes or quotes
 GARBLED = re.compile(rf"\b({'|'.join(MEANT)}){LETTER}*((?:-{LETTER}+)*)", re.IGNORECASE)
 WORDS = "|".join(set(MEANT.values()) | {"dapples"})
-REPEAT_AND = re.compile(rf"\b({WORDS}), \1, and\b")   # "somber, somber, and dramatic" -> "somber and dramatic"
-REPEAT = re.compile(rf"\b({WORDS}),? \1\b")           # "somber, somber" -> "somber"
+REPEAT_AND = re.compile(rf"\b({WORDS}), \1, and\b")  # "somber, somber, and dramatic" -> "somber and dramatic"
+REPEAT = re.compile(rf"\b({WORDS}),? \1\b")  # "somber, somber" -> "somber"
 ITALICS = re.compile(r"\*([^*\n]+)\*")
 
 
@@ -43,10 +43,10 @@ def meant(match: re.Match) -> str:
     if REAL.match(word.split("-")[0]):
         return word
     fixed = MEANT[match.group(1).lower()]
-    if fixed == "dappled" and word.lower().endswith("s"):   # "dapptons of gold"
+    if fixed == "dappled" and word.lower().endswith("s"):  # "dapptons of gold"
         fixed = "dapples"
     fixed = fixed.capitalize() if word[0].isupper() else fixed
-    rest = match.group(2)   # "sepinkish-brown" -> "sepia-brown"; but "somang-filled mood" -> "somber mood"
+    rest = match.group(2)  # "sepinkish-brown" -> "sepia-brown"; but "somang-filled mood" -> "somber mood"
     return fixed + ("" if rest.lower() == "-filled" else rest)
 
 
@@ -58,8 +58,11 @@ def tidy(text: str) -> str:
 
 def changed_words(before: str, after: str) -> str:
     a, b = before.split(), after.split()
-    return "; ".join(f"{' '.join(a[i1:i2])} -> {' '.join(b[j1:j2])}"
-                     for op, i1, i2, j1, j2 in SequenceMatcher(None, a, b, autojunk=False).get_opcodes() if op != "equal")
+    return "; ".join(
+        f"{' '.join(a[i1:i2])} -> {' '.join(b[j1:j2])}"
+        for op, i1, i2, j1, j2 in SequenceMatcher(None, a, b, autojunk=False).get_opcodes()
+        if op != "equal"
+    )
 
 
 def main() -> None:
@@ -86,7 +89,7 @@ def main() -> None:
     if changed and not args.dry_run:
         tmp = path.with_suffix(".tmp")
         tmp.write_text("\n".join(lines) + "\n")
-        tmp.replace(path)   # all or nothing: a crash mid-write can't leave a half-written file
+        tmp.replace(path)  # all or nothing: a crash mid-write can't leave a half-written file
 
 
 if __name__ == "__main__":

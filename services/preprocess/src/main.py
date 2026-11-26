@@ -26,10 +26,9 @@ import os
 import re
 import shutil
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pandas as pd
-
 from polyhistor_schema import Artwork, paths
 from polyhistor_schema.logging import duration, log
 
@@ -80,10 +79,8 @@ def map_aic_record(rec: dict, version: str) -> Artwork:
 
 
 def to_artwork(rec: dict, version: str) -> Artwork:
-    if "artwork_id" in rec:  # fixture records are already in Artwork shape
-        art = Artwork(**{**rec, "dataset_version": version})
-    else:
-        art = map_aic_record(rec, version)
+    # fixture records are already in Artwork shape
+    art = Artwork(**{**rec, "dataset_version": version}) if "artwork_id" in rec else map_aic_record(rec, version)
     if art.description and not art.description_source:
         art.description_source = "catalog"
     return art
@@ -107,8 +104,10 @@ def load_descriptions() -> dict[str, dict]:
     path = descriptions_path()
     if not path.exists():
         if wikiart_source() == "described":
-            raise SystemExit(f"WIKIART_SOURCE=described needs {paths.show(path)}: get it with `make pull-data` "
-                             f"(DESC_VERSION={desc_version()})")
+            raise SystemExit(
+                f"WIKIART_SOURCE=described needs {paths.show(path)}: get it with `make pull-data` "
+                f"(DESC_VERSION={desc_version()})"
+            )
         return {}
     out = {}
     for line in path.read_text().splitlines():
@@ -127,7 +126,7 @@ def year_of(text: str | None) -> int | None:
 
 def date_display(text: str | None) -> str | None:
     text = str(text or "").strip()
-    text = re.sub(r"\.0$", "", text)   # the CSV stores years as floats: "1955.0"
+    text = re.sub(r"\.0$", "", text)  # the CSV stores years as floats: "1955.0"
     return text or None
 
 
@@ -151,12 +150,13 @@ def map_wikiart_row(row: dict, desc: dict | None, version: str) -> Artwork:
         description=desc["description"] if desc else None,
         description_source="generated" if desc else None,
         description_license=f"generated ({desc.get('prompt_version', desc_version())})" if desc else "n/a",
-        image_url=None,                                        # the scans' terms are unclear: served locally only
+        image_url=None,  # the scans' terms are unclear: served locally only
         image_local_path=f"images/wikiart-{stem}.jpg",
         # US public domain by date for works first published before 1930 (the scans' own terms are unclear either
         # way); later or undated works may be in copyright. What the public showcase may show depends on this.
-        rights_status=("public_domain_by_date (scan terms unclear)" if year and year < 1930
-                       else "unclear (may be in copyright)"),
+        rights_status=(
+            "public_domain_by_date (scan terms unclear)" if year and year < 1930 else "unclear (may be in copyright)"
+        ),
         source_url=WIKIART_SOURCE_URL,
         dataset_version=version,
     )
@@ -179,8 +179,12 @@ def wikiart_artworks(version: str) -> list[Artwork]:
         if mode == "described" and not desc:
             continue
         out.append(map_wikiart_row(row, desc, version))
-    log("preprocess", "WIKIART", f"{len(out):,} of {len(rows):,} WikiArt paintings ({mode}; "
-        f"{sum(1 for a in out if a.description):,} with a {desc_version()} description)")
+    log(
+        "preprocess",
+        "WIKIART",
+        f"{len(out):,} of {len(rows):,} WikiArt paintings ({mode}; "
+        f"{sum(1 for a in out if a.description):,} with a {desc_version()} description)",
+    )
     return out
 
 
@@ -202,8 +206,14 @@ def copy_wikiart_images(artworks: list[Artwork]) -> int:
         else:
             missing.append(art.artwork_id)
     if missing:
-        log("preprocess", "WARNING", f"{len(missing)} WikiArt images not found under {paths.show(wikiart_images())}: "
-            + ", ".join(missing[:5]) + ("…" if len(missing) > 5 else ""), level="warning")
+        log(
+            "preprocess",
+            "WARNING",
+            f"{len(missing)} WikiArt images not found under {paths.show(wikiart_images())}: "
+            + ", ".join(missing[:5])
+            + ("…" if len(missing) > 5 else ""),
+            level="warning",
+        )
     return done
 
 
@@ -211,8 +221,11 @@ def reuse_images(artworks: list[Artwork]) -> int:
     """AIC images already downloaded for another built version (same file name) are copied, not downloaded again."""
     processed_root = paths.data_dir() / "processed"
     # other built versions, newest first (image_local_path is "images/<n>.jpg", relative to a version folder)
-    others = sorted((p for p in processed_root.iterdir() if p.is_dir() and p != paths.processed_dir()), reverse=True) \
-        if processed_root.is_dir() else []
+    others = (
+        sorted((p for p in processed_root.iterdir() if p.is_dir() and p != paths.processed_dir()), reverse=True)
+        if processed_root.is_dir()
+        else []
+    )
     if not others:
         return 0
     paths.images_dir().mkdir(parents=True, exist_ok=True)
@@ -255,16 +268,31 @@ def download_images(artworks: list[Artwork]) -> int:
                     done += 1
                     break
                 except httpx.HTTPStatusError as err:
-                    if 400 <= err.response.status_code < 500:   # 403/404: AIC won't serve this image; retrying can't help
-                        log("preprocess", "NO IMAGE", f"{art.artwork_id}: AIC answered {err.response.status_code} for "
-                            f"{art.image_url}; the painting stays in the catalog without an image", level="warning")
+                    if (
+                        400 <= err.response.status_code < 500
+                    ):  # 403/404: AIC won't serve this image; retrying can't help
+                        log(
+                            "preprocess",
+                            "NO IMAGE",
+                            f"{art.artwork_id}: AIC answered {err.response.status_code} for "
+                            f"{art.image_url}; the painting stays in the catalog without an image",
+                            level="warning",
+                        )
                         break
-                    log("preprocess", "RETRY", f"{art.artwork_id}: image download failed (attempt {attempt + 1}): {err}",
-                        level="warning")
+                    log(
+                        "preprocess",
+                        "RETRY",
+                        f"{art.artwork_id}: image download failed (attempt {attempt + 1}): {err}",
+                        level="warning",
+                    )
                     time.sleep(2 * (attempt + 1))
                 except httpx.HTTPError as err:
-                    log("preprocess", "RETRY", f"{art.artwork_id}: image download failed (attempt {attempt + 1}): {err}",
-                        level="warning")
+                    log(
+                        "preprocess",
+                        "RETRY",
+                        f"{art.artwork_id}: image download failed (attempt {attempt + 1}): {err}",
+                        level="warning",
+                    )
                     time.sleep(2 * (attempt + 1))
             time.sleep(1.0)
     return done
@@ -281,8 +309,12 @@ def main() -> None:
     if paths.manifest_path().exists() and not paths.force_rebuild():
         log("preprocess", "SKIPPED", f"{version} is already built ({paths.show(paths.manifest_path())} exists)")
         return
-    log("preprocess", "START", f"reads the newest snapshot in {paths.show(paths.raw_dir(paths.raw_source()))}, "
-        f"DOWNLOAD_IMAGES={os.environ.get('DOWNLOAD_IMAGES', '0')}")
+    log(
+        "preprocess",
+        "START",
+        f"reads the newest snapshot in {paths.show(paths.raw_dir(paths.raw_source()))}, "
+        f"DOWNLOAD_IMAGES={os.environ.get('DOWNLOAD_IMAGES', '0')}",
+    )
     paths.check_ingest_mode()
     raw_root = paths.raw_dir(paths.raw_source())  # data/raw/fixture for the fixture, data/raw/aic for real pulls
     snapshots = sorted(p for p in raw_root.iterdir() if p.is_dir()) if raw_root.is_dir() else []
@@ -298,14 +330,19 @@ def main() -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
     pd.DataFrame([a.model_dump() for a in artworks]).to_parquet(paths.catalog_path(), index=False)
 
-    log("preprocess", "CATALOG", f"{len(artworks):,} paintings ({len(aic):,} AIC from snapshot {snapshot.name}"
-        + (f", {len(wikiart):,} WikiArt" if wikiart else "") + f") -> {paths.show(paths.catalog_path())}")
+    log(
+        "preprocess",
+        "CATALOG",
+        f"{len(artworks):,} paintings ({len(aic):,} AIC from snapshot {snapshot.name}"
+        + (f", {len(wikiart):,} WikiArt" if wikiart else "")
+        + f") -> {paths.show(paths.catalog_path())}",
+    )
     images = 0
     if os.environ.get("DOWNLOAD_IMAGES", "0") == "1":
         reused = reuse_images(aic)
         if reused:
             log("preprocess", "IMAGES", f"{reused:,} AIC images copied from another built version")
-        log("preprocess", "IMAGES", f"downloading the AIC images not yet on disk, about 1 per second")
+        log("preprocess", "IMAGES", "downloading the AIC images not yet on disk, about 1 per second")
         images = download_images(aic)
     if wikiart:
         copied = copy_wikiart_images(wikiart)
@@ -316,7 +353,7 @@ def main() -> None:
         "dataset_version": version,
         "source": paths.raw_source(),
         "raw_snapshot": snapshot.name,
-        "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "records": len(artworks),
         "records_by_source": {"aic": len(aic), "wikiart": len(wikiart)},
         "wikiart_source": wikiart_source(),
@@ -329,9 +366,14 @@ def main() -> None:
         "git_commit": os.environ.get("GIT_COMMIT", "unknown"),
     }
     paths.manifest_path().write_text(json.dumps(manifest, indent=2))
-    log("preprocess", "DONE", f"{len(artworks):,} paintings ({manifest['with_description']:,} with a description), "
+    log(
+        "preprocess",
+        "DONE",
+        f"{len(artworks):,} paintings ({manifest['with_description']:,} with a description), "
         f"{images:,} images in {paths.show(paths.images_dir())} in {duration(time.time() - started)}\n"
-        f"details: {paths.show(paths.manifest_path())} (counts, catalog checksum, git commit)", **manifest)
+        f"details: {paths.show(paths.manifest_path())} (counts, catalog checksum, git commit)",
+        **manifest,
+    )
 
 
 if __name__ == "__main__":

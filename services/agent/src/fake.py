@@ -36,8 +36,9 @@ def fake_lenses(available: list[str]) -> set[str]:
     named = {s.strip() for s in setting.split(",") if s.strip()}
     unknown = named - set(available)
     if unknown:
-        raise ValueError(f"AGENT_FAKE names unknown lens {', '.join(sorted(unknown))}; available: "
-                         f"{', '.join(available)}")
+        raise ValueError(
+            f"AGENT_FAKE names unknown lens {', '.join(sorted(unknown))}; available: {', '.join(available)}"
+        )
     return named
 
 
@@ -53,16 +54,31 @@ def fixture_lenses() -> list[str]:
 def fake_run(lens: str, req: ExhibitRequest):
     """A LensRun for `lens` from the fixture, as run_lens would return it. Raises KeyError for a lens the fixture
     doesn't cover (the orchestrator reports it as a failed lens, like any other error)."""
-    from src.lens import LensRun   # here, not at the top: lens.py imports the Anthropic settings module
+    from src.lens import LensRun  # here, not at the top: lens.py imports the Anthropic settings module
 
     data = _fixture()
     result = LensResult(**data["lenses"][lens])
     if req.brief.strip() != data["brief"]:
-        result = result.model_copy(update={"summary": f"(Fake lens: canned result for \"{data['brief']}\", not "
-                                                      f"for this brief.) " + result.summary})
+        result = result.model_copy(
+            update={
+                "summary": f'(Fake lens: canned result for "{data["brief"]}", not for this brief.) ' + result.summary
+            }
+        )
     used = {link.artwork_id for link in result.links}
     paintings = {a: PaintingSummary(**p) for a, p in data["paintings"].items() if a in used}
-    trace = [TraceTurn(turn=1, text=f"(Fake lens {lens}: no model was called; this is fixtures/lenses_fake.json.)",
-                       calls=[{"name": c.name, "arguments": c.arguments, "is_error": c.is_error,
-                               "result": f"{len(c.artwork_ids)} paintings"} for c in result.tool_calls])]
+    trace = [
+        TraceTurn(
+            turn=1,
+            text=f"(Fake lens {lens}: no model was called; this is fixtures/lenses_fake.json.)",
+            calls=[
+                {
+                    "name": c.name,
+                    "arguments": c.arguments,
+                    "is_error": c.is_error,
+                    "result": f"{len(c.artwork_ids)} paintings",
+                }
+                for c in result.tool_calls
+            ],
+        )
+    ]
     return LensRun(result=result, trace=trace, paintings=paintings)

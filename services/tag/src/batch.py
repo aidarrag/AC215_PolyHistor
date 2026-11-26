@@ -15,16 +15,16 @@ and are not billed. Batch state lives next to the output: data/tags/<prompt>/<so
 import hashlib
 import json
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from polyhistor_schema.logging import log
 
 from . import main as tagger
 
-MAX_REQUESTS = 10_000          # per batch (the API allows 100,000)
-MAX_BYTES = 40_000_000         # per batch upload (the API allows 256 MB); smaller uploads fail less often
-PRICE_IN, PRICE_OUT = 0.05, 0.25   # Claude Haiku 5.5 batch prices, $ per million tokens (half the standard)
+MAX_REQUESTS = 10_000  # per batch (the API allows 100,000)
+MAX_BYTES = 40_000_000  # per batch upload (the API allows 256 MB); smaller uploads fail less often
+PRICE_IN, PRICE_OUT = 0.05, 0.25  # Claude Haiku 5.5 batch prices, $ per million tokens (half the standard)
 
 
 def state_path(out: Path) -> Path:
@@ -41,7 +41,7 @@ def save_state(out: Path, state: dict) -> None:
 
 
 def now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def append(out: Path, records: list[dict]) -> None:
@@ -54,7 +54,9 @@ def append(out: Path, records: list[dict]) -> None:
 def refresh(b: dict) -> None:
     info = tagger.client().messages.batches.retrieve(b["id"])
     b["status"] = info.processing_status
-    b["counts"] = info.request_counts.model_dump() if hasattr(info.request_counts, "model_dump") else dict(info.request_counts)
+    b["counts"] = (
+        info.request_counts.model_dump() if hasattr(info.request_counts, "model_dump") else dict(info.request_counts)
+    )
 
 
 def collect(b: dict, items: dict, prompt: dict, model: str, out: Path) -> None:
@@ -72,7 +74,7 @@ def collect(b: dict, items: dict, prompt: dict, model: str, out: Path) -> None:
         tok_out += message.usage.output_tokens
         try:
             result = tagger.parse_reply(message)
-        except Exception as err:                                  # cut off or unreadable: retried by the next run
+        except Exception as err:  # cut off or unreadable: retried by the next run
             failed += len(ids)
             errors[type(err).__name__] = errors.get(type(err).__name__, 0) + 1
             continue
@@ -81,9 +83,27 @@ def collect(b: dict, items: dict, prompt: dict, model: str, out: Path) -> None:
         tagged += len(records)
         failed += len(ids) - len(records)
     usd = (tok_in * PRICE_IN + tok_out * PRICE_OUT) / 1e6
-    b.update(collected=now(), tagged=tagged, failed=failed, errors=errors, input_tokens=tok_in, output_tokens=tok_out, usd=round(usd, 2))
-    log("tag-batch", batch=b["id"], status="collected", tagged=tagged, failed_or_dropped=failed, errors=errors,
-        input_tokens=tok_in, output_tokens=tok_out, usd=round(usd, 2), out=str(out))
+    b.update(
+        collected=now(),
+        tagged=tagged,
+        failed=failed,
+        errors=errors,
+        input_tokens=tok_in,
+        output_tokens=tok_out,
+        usd=round(usd, 2),
+    )
+    log(
+        "tag-batch",
+        batch=b["id"],
+        status="collected",
+        tagged=tagged,
+        failed_or_dropped=failed,
+        errors=errors,
+        input_tokens=tok_in,
+        output_tokens=tok_out,
+        usd=round(usd, 2),
+        out=str(out),
+    )
 
 
 def check(state: dict, items: dict, prompt: dict, model: str, out: Path, wait: bool) -> None:
@@ -104,8 +124,11 @@ def check(state: dict, items: dict, prompt: dict, model: str, out: Path, wait: b
         log("tag-batch", message="still processing: run the same command again later (results within 24 h)")
     else:
         total = sum(b.get("usd", 0) for b in state["batches"])
-        log("tag-batch", message="all batches collected; run the same command again to resubmit anything still untagged",
-            usd_total=round(total, 2))
+        log(
+            "tag-batch",
+            message="all batches collected; run the same command again to resubmit anything still untagged",
+            usd_total=round(total, 2),
+        )
 
 
 # ---------------------------------------------------------------------------- submit
@@ -117,7 +140,7 @@ def submit(batches: list[list[dict]], prompt: dict, model: str, source: str, out
     log("tag-batch", message="probe request ok", tagged=len(records), **usage)
     if not rest:
         return
-    stamp = datetime.now(timezone.utc).strftime("%m%d%H%M")
+    stamp = datetime.now(UTC).strftime("%m%d%H%M")
     chunk, size, ids = [], 0, {}
 
     def send() -> None:
@@ -125,10 +148,19 @@ def submit(batches: list[list[dict]], prompt: dict, model: str, source: str, out
         if not chunk:
             return
         created = tagger.client().messages.batches.create(requests=chunk)
-        state["batches"].append({"id": created.id, "submitted": now(), "requests": len(chunk), "ids": ids,
-                                 "status": created.processing_status, "model": model,
-                                 "prompt_version": prompt["version"], "prompt_sha256": state["prompt_sha256"]})
-        save_state(out, state)                                      # saved per batch, so ids survive a crash
+        state["batches"].append(
+            {
+                "id": created.id,
+                "submitted": now(),
+                "requests": len(chunk),
+                "ids": ids,
+                "status": created.processing_status,
+                "model": model,
+                "prompt_version": prompt["version"],
+                "prompt_sha256": state["prompt_sha256"],
+            }
+        )
+        save_state(out, state)  # saved per batch, so ids survive a crash
         log("tag-batch", batch=created.id, status="submitted", requests=len(chunk), mb=round(size / 1e6, 1))
         chunk, size, ids = [], 0, {}
 
@@ -137,21 +169,31 @@ def submit(batches: list[list[dict]], prompt: dict, model: str, source: str, out
         nbytes = len(json.dumps(params))
         if chunk and (len(chunk) >= MAX_REQUESTS or size + nbytes > MAX_BYTES):
             send()
-        cid = f"{source}-{stamp}-{k:05d}"                           # custom_id: letters, digits, - and _ only
+        cid = f"{source}-{stamp}-{k:05d}"  # custom_id: letters, digits, - and _ only
         chunk.append({"custom_id": cid, "params": params})
         ids[cid] = [item["id"] for item in batch]
         size += nbytes
     send()
-    log("tag-batch", message="submitted; run the same command again to check (most batches finish within an hour)",
-        batches=[b["id"] for b in state["batches"] if not b.get("collected")])
+    log(
+        "tag-batch",
+        message="submitted; run the same command again to check (most batches finish within an hour)",
+        batches=[b["id"] for b in state["batches"] if not b.get("collected")],
+    )
 
 
-def run_batches(prompt: dict, model: str, source: str, items: dict, batches: list[list[dict]], out: Path, wait: bool) -> None:
+def run_batches(
+    prompt: dict, model: str, source: str, items: dict, batches: list[list[dict]], out: Path, wait: bool
+) -> None:
     state = load_state(out)
     digest = hashlib.sha256((tagger.PROMPTS_DIR / f"{prompt['version']}.json").read_bytes()).hexdigest()[:12]
     if state.get("prompt_sha256") and state["prompt_sha256"] != digest:
-        log("tag-batch", level="warning", message="the prompt file changed since the earlier batches; new requests use the new text",
-            before=state["prompt_sha256"], now=digest)
+        log(
+            "tag-batch",
+            level="warning",
+            message="the prompt file changed since the earlier batches; new requests use the new text",
+            before=state["prompt_sha256"],
+            now=digest,
+        )
     state["prompt_sha256"] = digest
     if any(not b.get("collected") for b in state["batches"]):
         check(state, items, prompt, model, out, wait)
@@ -160,8 +202,15 @@ def run_batches(prompt: dict, model: str, source: str, items: dict, batches: lis
         log("tag-batch", message="nothing left to tag", out=str(out))
         return
     paintings = sum(len(b) for b in batches)
-    log("tag-batch", source=source, prompt_version=prompt["version"], model=model, paintings=paintings, requests=len(batches),
-        previous_batches=len(state["batches"]))
+    log(
+        "tag-batch",
+        source=source,
+        prompt_version=prompt["version"],
+        model=model,
+        paintings=paintings,
+        requests=len(batches),
+        previous_batches=len(state["batches"]),
+    )
     submit(batches, prompt, model, source, out, state)
     save_state(out, state)
     if wait:

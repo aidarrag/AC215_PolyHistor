@@ -13,7 +13,11 @@ import httpx
 import pytest
 
 API_URL = os.environ.get("API_URL", "").rstrip("/")
-pytestmark = pytest.mark.skipif(not API_URL, reason="API_URL not set: these tests need a running API")
+# system: make test excludes these (-m "not system"); make test-api-live selects them (-m system)
+pytestmark = [
+    pytest.mark.system,
+    pytest.mark.skipif(not API_URL, reason="API_URL not set: these tests need a running API"),
+]
 
 
 @pytest.fixture(scope="module")
@@ -41,7 +45,11 @@ def test_search_returns_paintings_with_records(api):
 
 def test_text_and_image_modes_both_answer(api):
     for mode in ("text", "image"):
-        results = api.post("/search", json={"query": "a woman reading by a window", "mode": mode, "top_k": 3}).raise_for_status().json()
+        results = (
+            api.post("/search", json={"query": "a woman reading by a window", "mode": mode, "top_k": 3})
+            .raise_for_status()
+            .json()
+        )
         assert results, f"{mode} search returned nothing"
         assert all(mode in r["found_by"] for r in results)
 
@@ -56,8 +64,14 @@ def test_a_record_and_its_image_are_served(api):
 
 
 def test_date_filter_is_respected(api):
-    results = api.post("/search", json={"query": "portrait", "mode": "text", "top_k": 5,
-                                        "filters": {"date_from": 1850, "date_to": 1900}}).raise_for_status().json()
+    results = (
+        api.post(
+            "/search",
+            json={"query": "portrait", "mode": "text", "top_k": 5, "filters": {"date_from": 1850, "date_to": 1900}},
+        )
+        .raise_for_status()
+        .json()
+    )
     for r in results:
         start = r["artwork"].get("date_start")
         assert start is None or 1850 <= start <= 1900

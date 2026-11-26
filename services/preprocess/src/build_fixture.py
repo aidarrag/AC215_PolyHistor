@@ -22,7 +22,6 @@ Then test the pipeline on it:  make fixture   (from the repo root)
 """
 
 import argparse
-import json
 import os
 import time
 from pathlib import Path
@@ -35,9 +34,20 @@ from src.main import map_aic_record
 AIC_API = "https://api.artic.edu/api/v1"
 # Keep in sync with services/ingest/src/main.py AIC_FIELDS (the fields map_aic_record reads)
 AIC_FIELDS = [
-    "id", "title", "artist_title", "date_display", "date_start", "date_end",
-    "medium_display", "place_of_origin", "style_title", "subject_titles", "theme_titles",
-    "description", "image_id", "is_public_domain",
+    "id",
+    "title",
+    "artist_title",
+    "date_display",
+    "date_start",
+    "date_end",
+    "medium_display",
+    "place_of_origin",
+    "style_title",
+    "subject_titles",
+    "theme_titles",
+    "description",
+    "image_id",
+    "is_public_domain",
 ]
 # Same filter as the real pull in services/ingest: public-domain paintings that have an image
 BASE_FILTER = [
@@ -84,21 +94,24 @@ def request(http, method: str, url: str, **kwargs) -> dict:
 
 
 def fetch_anchors(http) -> list[dict]:
-    payload = request(http, "GET", f"{AIC_API}/artworks",
-                      params={"ids": ",".join(map(str, ANCHORS)), "fields": ",".join(AIC_FIELDS)})
+    payload = request(
+        http, "GET", f"{AIC_API}/artworks", params={"ids": ",".join(map(str, ANCHORS)), "fields": ",".join(AIC_FIELDS)}
+    )
     return payload.get("data", [])
 
 
 def fetch_bin(http, lo: int | None, hi: int | None, n: int) -> list[dict]:
     """Up to n candidates from one date range; scored so works with a description and boosted works come first."""
     date_range = {k: v for k, v in (("gte", lo), ("lt", hi)) if v is not None}
-    query = {"bool": {
-        "filter": BASE_FILTER + [{"range": {"date_start": date_range}}],
-        "should": [
-            {"exists": {"field": "description"}},
-            {"term": {"is_boosted": True}},
-        ],
-    }}
+    query = {
+        "bool": {
+            "filter": BASE_FILTER + [{"range": {"date_start": date_range}}],
+            "should": [
+                {"exists": {"field": "description"}},
+                {"term": {"is_boosted": True}},
+            ],
+        }
+    }
     body = {"query": query, "fields": AIC_FIELDS, "limit": min(100, n * 4), "page": 1}
     return request(http, "POST", f"{AIC_API}/artworks/search", json=body).get("data", [])
 
@@ -149,14 +162,23 @@ def main() -> None:
             f.write(a.model_dump_json() + "\n")
 
     years = [a.date_start for a in artworks if a.date_start is not None]
-    log("build_fixture", status="done", out=str(args.out), records=len(artworks),
+    log(
+        "build_fixture",
+        status="done",
+        out=str(args.out),
+        records=len(artworks),
         with_description=sum(1 for a in artworks if a.description),
         with_image_url=sum(1 for a in artworks if a.image_url),
         anchors_present=[f"aic:{i}" for i in ANCHORS if any(a.artwork_id == f"aic:{i}" for a in artworks)],
         year_range=[min(years), max(years)] if years else None,
-        places=sorted({a.place_of_origin for a in artworks if a.place_of_origin}))
+        places=sorted({a.place_of_origin for a in artworks if a.place_of_origin}),
+    )
     if len(artworks) < args.size:
-        log("build_fixture", level="warning", message=f"only {len(artworks)} usable records; see the per-bin counts above")
+        log(
+            "build_fixture",
+            level="warning",
+            message=f"only {len(artworks)} usable records; see the per-bin counts above",
+        )
 
 
 if __name__ == "__main__":

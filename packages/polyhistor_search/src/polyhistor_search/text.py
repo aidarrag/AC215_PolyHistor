@@ -31,12 +31,11 @@ from functools import lru_cache
 import chromadb
 from chromadb.api.models.Collection import Collection
 from chromadb.config import Settings
-from sentence_transformers import SentenceTransformer
-
 from polyhistor_schema import Candidate, SearchFilters, paths
 from polyhistor_schema.logging import duration, log
+from sentence_transformers import SentenceTransformer
 
-CHROMA_MODE = os.environ.get("CHROMA_MODE", "http")   # "http" (the chromadb container) or "embedded" (see above)
+CHROMA_MODE = os.environ.get("CHROMA_MODE", "http")  # "http" (the chromadb container) or "embedded" (see above)
 CHROMA_HOST = os.environ.get("CHROMA_HOST", "localhost")
 CHROMA_PORT = int(os.environ.get("CHROMA_PORT", "8001"))  # compose maps the chromadb service to localhost:8001
 # Several chunks can belong to one painting, so ask Chroma for more than top_k and keep each painting's best
@@ -53,8 +52,10 @@ def _index_meta() -> dict:
     path = paths.index_dir("text") / "index_meta.json"
     meta = json.loads(path.read_text()) if path.exists() else {}
     if meta.get("status") in (None, "placeholder"):
-        raise RuntimeError(f"No text index built for {paths.data_version()} ({path}). "
-                           "Build it with `docker compose up --no-deps index-text`")
+        raise RuntimeError(
+            f"No text index built for {paths.data_version()} ({path}). "
+            "Build it with `docker compose up --no-deps index-text`"
+        )
     return meta
 
 
@@ -73,11 +74,13 @@ class SavedVectors:
 
     def __init__(self, name: str, ids: list[str], texts: list[str], metadatas: list[dict], vectors):
         import numpy as np
+
         self.name, self.ids, self.texts, self.metadatas = name, ids, texts, metadatas
         norms = np.linalg.norm(vectors, axis=1, keepdims=True)
         self.vectors = (vectors / np.where(norms == 0, 1, norms)).astype("float32")
-        self.date_start = np.array([m.get("date_start") if m.get("date_start") is not None else np.nan
-                                    for m in metadatas], dtype="float64")
+        self.date_start = np.array(
+            [m.get("date_start") if m.get("date_start") is not None else np.nan for m in metadatas], dtype="float64"
+        )
 
     def count(self) -> int:
         return len(self.ids)
@@ -86,6 +89,7 @@ class SavedVectors:
         """Chroma's filter syntax, for what _where() produces: {"date_start": {"$gte": y}} and $and of those.
         A chunk with no date_start fails every date condition, as in Chroma."""
         import numpy as np
+
         if not where:
             return np.ones(len(self.ids), dtype=bool)
         if "$and" in where:
@@ -93,7 +97,7 @@ class SavedVectors:
             for cond in where["$and"]:
                 mask &= self._mask(cond)
             return mask
-        (field, ops), = where.items()
+        ((field, ops),) = where.items()
         if field != "date_start":
             raise ValueError(f"embedded text index: unsupported filter field {field!r}")
         mask = ~np.isnan(self.date_start)
@@ -108,15 +112,18 @@ class SavedVectors:
 
     def query(self, query_embeddings, n_results: int, where: dict | None = None, include=None) -> dict:
         import numpy as np
+
         q = np.asarray(query_embeddings[0], dtype="float32")
         q = q / (np.linalg.norm(q) or 1.0)
-        scores = self.vectors @ q                       # cosine similarity: both sides are unit vectors
+        scores = self.vectors @ q  # cosine similarity: both sides are unit vectors
         scores = np.where(self._mask(where), scores, -np.inf)
         order = [i for i in np.argsort(-scores)[:n_results] if np.isfinite(scores[i])]
-        return {"ids": [[self.ids[i] for i in order]],
-                "documents": [[self.texts[i] for i in order]],
-                "metadatas": [[self.metadatas[i] for i in order]],
-                "distances": [[float(1.0 - scores[i]) for i in order]]}
+        return {
+            "ids": [[self.ids[i] for i in order]],
+            "documents": [[self.texts[i] for i in order]],
+            "metadatas": [[self.metadatas[i] for i in order]],
+            "distances": [[float(1.0 - scores[i]) for i in order]],
+        }
 
 
 def _load_saved_vectors(meta: dict) -> SavedVectors:
@@ -127,19 +134,32 @@ def _load_saved_vectors(meta: dict) -> SavedVectors:
     folder = paths.index_dir("text")
     files = meta.get("files") or {}
     if not files or not all((folder / f).exists() for f in files.values()):
-        raise RuntimeError(f"CHROMA_MODE=embedded needs the saved vectors next to {paths.show(folder)}/index_meta.json "
-                           f"({', '.join(files.values()) or 'chunks.parquet, embeddings.npy'}): build the text index "
-                           "with index-text, or pull the data version that has them")
+        raise RuntimeError(
+            f"CHROMA_MODE=embedded needs the saved vectors next to {paths.show(folder)}/index_meta.json "
+            f"({', '.join(files.values()) or 'chunks.parquet, embeddings.npy'}): build the text index "
+            "with index-text, or pull the data version that has them"
+        )
     started = time.time()
     rows = pd.read_parquet(folder / files["chunks"])
     vectors = np.load(folder / files["embeddings"])
     if not len(rows) == len(vectors) == meta["chunks"]:
-        raise RuntimeError(f"Saved text vectors disagree with index_meta.json: {len(rows)} chunks, {vectors.shape} "
-                           f"vectors, meta says {meta['chunks']}")
-    saved = SavedVectors(meta["collection"], rows["chunk_id"].tolist(), rows["text"].tolist(),
-                         [json.loads(m) for m in rows["metadata"]], vectors)
-    log("search_text", "LOADED", f"{saved.count():,} chunks x {vectors.shape[1]} into memory in "
-        f"{duration(time.time() - started)} from the saved vectors in {paths.show(folder)} (exact cosine search)")
+        raise RuntimeError(
+            f"Saved text vectors disagree with index_meta.json: {len(rows)} chunks, {vectors.shape} "
+            f"vectors, meta says {meta['chunks']}"
+        )
+    saved = SavedVectors(
+        meta["collection"],
+        rows["chunk_id"].tolist(),
+        rows["text"].tolist(),
+        [json.loads(m) for m in rows["metadata"]],
+        vectors,
+    )
+    log(
+        "search_text",
+        "LOADED",
+        f"{saved.count():,} chunks x {vectors.shape[1]} into memory in "
+        f"{duration(time.time() - started)} from the saved vectors in {paths.show(folder)} (exact cosine search)",
+    )
     return saved
 
 
@@ -158,9 +178,13 @@ def _collection() -> Collection:
         collection = client.get_collection(meta["collection"])
         where = f"ChromaDB at {CHROMA_HOST}:{CHROMA_PORT}"
     else:
-        raise RuntimeError(f"CHROMA_MODE={CHROMA_MODE!r}: use \"http\" or \"embedded\"")
-    log("search_text", "LOADED", f"text index: collection {meta['collection']} ({collection.count():,} chunks) "
-        f"{where}, {meta['embedding_model']} at revision {str(meta.get('embedding_revision'))[:7]}")
+        raise RuntimeError(f'CHROMA_MODE={CHROMA_MODE!r}: use "http" or "embedded"')
+    log(
+        "search_text",
+        "LOADED",
+        f"text index: collection {meta['collection']} ({collection.count():,} chunks) "
+        f"{where}, {meta['embedding_model']} at revision {str(meta.get('embedding_revision'))[:7]}",
+    )
     return collection
 
 
@@ -193,8 +217,12 @@ def search_text(query: str, filters: SearchFilters | None = None, top_k: int = 1
     # bge wants its instruction in front of queries !!!
     # (never in front of documents)
     vector = _model().encode(meta["query_instruction"] + query, normalize_embeddings=True)
-    log("search_text", "EMBED", f'query instruction + brief -> {meta["embedding_model"]} -> {len(vector)} numbers '
-        f"({duration(time.time() - started)})")
+    log(
+        "search_text",
+        "EMBED",
+        f"query instruction + brief -> {meta['embedding_model']} -> {len(vector)} numbers "
+        f"({duration(time.time() - started)})",
+    )
     started = time.time()
     # OVERFETCH: ask Chroma for more than top_k*overfetch and keep each painting's best after
     hits = _collection().query(
@@ -207,23 +235,37 @@ def search_text(query: str, filters: SearchFilters | None = None, top_k: int = 1
     # Chroma returns nearest first,
     # so a painting's first chunk is its best one
     # (recall ea painting can have multiple chunks)
-    for text, chunk_meta, distance in zip(hits["documents"][0], hits["metadatas"][0], hits["distances"][0]):
+    for text, chunk_meta, distance in zip(
+        hits["documents"][0], hits["metadatas"][0], hits["distances"][0], strict=False
+    ):
         artwork_id = chunk_meta["artwork_id"]
         if artwork_id in best:
             continue
-        best[artwork_id] = Candidate(artwork_id=artwork_id, score=round(1.0 - distance, 4), found_by=["text"],
-                                     matched_text=text, source_url=chunk_meta.get("source_url"))
+        best[artwork_id] = Candidate(
+            artwork_id=artwork_id,
+            score=round(1.0 - distance, 4),
+            found_by=["text"],
+            matched_text=text,
+            source_url=chunk_meta.get("source_url"),
+        )
         if len(best) == top_k:
             break
     where = _where(filters)
-    log("search_text", "CHROMA", f"{len(hits['ids'][0])} nearest chunks in {meta['collection']}"
+    log(
+        "search_text",
+        "CHROMA",
+        f"{len(hits['ids'][0])} nearest chunks in {meta['collection']}"
         + (f" with {_describe(filters)}" if where else "")
         + f" -> best chunk of {len(best)} paintings ({duration(time.time() - started)})\n"
-        + "best: " + " · ".join(f"{c.matched_text.split('. ')[0]} {c.score:.2f}" for c in list(best.values())[:3]))
+        + "best: "
+        + " · ".join(f"{c.matched_text.split('. ')[0]} {c.score:.2f}" for c in list(best.values())[:3]),
+    )
     return list(best.values())
 
 
 def _describe(filters: SearchFilters) -> str:
     """The date filter in words, for logs: "start year 1800-1899"."""
-    return f"start year {filters.date_from if filters.date_from is not None else '…'}–" \
-           f"{filters.date_to if filters.date_to is not None else '…'}"
+    return (
+        f"start year {filters.date_from if filters.date_from is not None else '…'}–"
+        f"{filters.date_to if filters.date_to is not None else '…'}"
+    )

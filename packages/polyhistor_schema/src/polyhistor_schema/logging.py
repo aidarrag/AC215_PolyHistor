@@ -18,7 +18,7 @@ versions() adds the models and git commit; GET /health returns it.
 import json
 import os
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 STEP_WIDTH, VERSION_WIDTH, EVENT_WIDTH = 13, 9, 9
 
@@ -40,17 +40,26 @@ def duration(seconds: float) -> str:
 
 
 def log(step: str, event: str = "", message: str = "", level: str = "info", **fields) -> None:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     version = versions()["dataset_version"]
     if os.environ.get("LOG_FORMAT", "text") == "json":
-        line = {"ts": now.isoformat(timespec="seconds"), "level": level, "step": step, "dataset_version": version,
-                **({"event": event} if event else {}), **({"message": message} if message else {}), **fields}
+        line = {
+            "ts": now.isoformat(timespec="seconds"),
+            "level": level,
+            "step": step,
+            "dataset_version": version,
+            **({"event": event} if event else {}),
+            **({"message": message} if message else {}),
+            **fields,
+        }
         print(json.dumps(line, default=str), flush=True)
         return
 
     event = event or fields.pop("status", "").upper() or ("WARNING" if level == "warning" else "")
     if not message:  # a call without a message: show its fields compactly
         message = " · ".join(f"{k}={v}" for k, v in fields.items())
-    prefix = f"{now:%H:%M:%S}  {step.replace('_', '-'):<{STEP_WIDTH}} {version:<{VERSION_WIDTH}} {event:<{EVENT_WIDTH}} "
+    prefix = (
+        f"{now:%H:%M:%S}  {step.replace('_', '-'):<{STEP_WIDTH}} {version:<{VERSION_WIDTH}} {event:<{EVENT_WIDTH}} "
+    )
     first, *rest = str(message).split("\n")
     print(prefix + first + "".join("\n" + " " * len(prefix) + r for r in rest), file=sys.stdout, flush=True)

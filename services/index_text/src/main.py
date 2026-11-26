@@ -28,18 +28,17 @@ import json
 import os
 import re
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import chromadb
 import numpy as np
 import pandas as pd
 from chromadb.config import Settings
 from chromadb.errors import InvalidCollectionException
-from sentence_transformers import SentenceTransformer
-from tokenizers import Tokenizer
-
 from polyhistor_schema import Artwork, DocumentChunk, paths
 from polyhistor_schema.logging import duration, log
+from sentence_transformers import SentenceTransformer
+from tokenizers import Tokenizer
 
 # Keep in step with the model baked into the image (services/index_text/Dockerfile)
 DEFAULT_MODEL = "BAAI/bge-base-en-v1.5"
@@ -68,7 +67,9 @@ SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
 
 def build_document(a: Artwork) -> str:
     """The fixed template agreed with Kyle (he searches what this produces)."""
-    head = ". ".join(x for x in [a.title, ", ".join(x for x in [a.artist, a.date_display] if x), a.medium, a.style] if x)
+    head = ". ".join(
+        x for x in [a.title, ", ".join(x for x in [a.artist, a.date_display] if x), a.medium, a.style] if x
+    )
     parts = [head + "."]
     if a.subjects:
         parts.append("Subjects: " + ", ".join(a.subjects) + ".")
@@ -94,7 +95,9 @@ def split_document(text: str, count_tokens, max_tokens: int = CHUNK_MAX_TOKENS) 
 
     def render(units: list[tuple[str, bool]]) -> str:
         """units are (text, starts_a_line): keep the document's line breaks inside a piece."""
-        return header + "\n" + "".join(("\n" if new_line else " ") * (i > 0) + u for i, (u, new_line) in enumerate(units))
+        return (
+            header + "\n" + "".join(("\n" if new_line else " ") * (i > 0) + u for i, (u, new_line) in enumerate(units))
+        )
 
     def fits(units) -> bool:
         return count_tokens(render(units)) <= max_tokens
@@ -147,21 +150,33 @@ def connect(attempts: int = 30, wait: float = 2.0) -> chromadb.ClientAPI:
     """Compose starts this step once the chromadb container has started, not once it answers: retry for a minute."""
     for attempt in range(1, attempts + 1):
         try:
-            client = chromadb.HttpClient(host=CHROMA_HOST, port=CHROMA_PORT,
-                                         settings=Settings(anonymized_telemetry=False))
+            client = chromadb.HttpClient(
+                host=CHROMA_HOST, port=CHROMA_PORT, settings=Settings(anonymized_telemetry=False)
+            )
             client.heartbeat()
             return client
         except Exception as err:
             if attempt == attempts:
-                raise SystemExit(f"ChromaDB not reachable at {CHROMA_HOST}:{CHROMA_PORT}: {err}")
-            log("index_text", "WAITING", f"ChromaDB at {CHROMA_HOST}:{CHROMA_PORT} not answering yet (attempt {attempt})")
+                raise SystemExit(f"ChromaDB not reachable at {CHROMA_HOST}:{CHROMA_PORT}: {err}") from err
+            log(
+                "index_text",
+                "WAITING",
+                f"ChromaDB at {CHROMA_HOST}:{CHROMA_PORT} not answering yet (attempt {attempt})",
+            )
             time.sleep(wait)
 
 
 def chunk_metadata(c: DocumentChunk) -> dict:
-    meta = {"artwork_id": c.artwork_id, "chunk_index": c.chunk_index, "date_start": c.date_start,
-            "source_url": c.source_url, "doc_type": c.doc_type, "license": c.license,
-            "embedding_model": c.embedding_model, "dataset_version": c.dataset_version}
+    meta = {
+        "artwork_id": c.artwork_id,
+        "chunk_index": c.chunk_index,
+        "date_start": c.date_start,
+        "source_url": c.source_url,
+        "doc_type": c.doc_type,
+        "license": c.license,
+        "embedding_model": c.embedding_model,
+        "dataset_version": c.dataset_version,
+    }
     return {k: v for k, v in meta.items() if v is not None}  # Chroma rejects None (11 paintings have no date_start)
 
 
@@ -170,14 +185,23 @@ def store(ids: list[str], texts: list[str], metadatas: list[dict], vectors: np.n
     client = connect()
     if COLLECTION in {c.name for c in client.list_collections()}:
         client.delete_collection(COLLECTION)
-    collection = client.create_collection(COLLECTION, metadata={
-        "hnsw:space": "cosine", "dataset_version": paths.data_version(),
-        "embedding_model": EMBEDDING_MODEL, "embedding_revision": EMBEDDING_REVISION or "latest",
-    })
+    collection = client.create_collection(
+        COLLECTION,
+        metadata={
+            "hnsw:space": "cosine",
+            "dataset_version": paths.data_version(),
+            "embedding_model": EMBEDDING_MODEL,
+            "embedding_revision": EMBEDDING_REVISION or "latest",
+        },
+    )
     for start in range(0, len(ids), ADD_BATCH):
         end = start + ADD_BATCH
-        collection.add(ids=ids[start:end], embeddings=vectors[start:end].tolist(), documents=texts[start:end],
-                       metadatas=metadatas[start:end])
+        collection.add(
+            ids=ids[start:end],
+            embeddings=vectors[start:end].tolist(),
+            documents=texts[start:end],
+            metadatas=metadatas[start:end],
+        )
     stored = collection.count()
     if stored != len(ids):
         raise SystemExit(f"Stored {stored} vectors in {COLLECTION}, expected {len(ids)}")
@@ -186,8 +210,13 @@ def store(ids: list[str], texts: list[str], metadatas: list[dict], vectors: np.n
 def embed_and_store(chunks: list[DocumentChunk], model: SentenceTransformer) -> tuple[np.ndarray, dict]:
     """Embed every chunk (normalized, no instruction) and store it; returns the vectors and stats for the meta."""
     started = time.time()
-    vectors = model.encode([c.text for c in chunks], batch_size=ENCODE_BATCH, normalize_embeddings=True,
-                           convert_to_numpy=True, show_progress_bar=False).astype(np.float32)
+    vectors = model.encode(
+        [c.text for c in chunks],
+        batch_size=ENCODE_BATCH,
+        normalize_embeddings=True,
+        convert_to_numpy=True,
+        show_progress_bar=False,
+    ).astype(np.float32)
     embed_seconds = round(time.time() - started, 1)
     store([c.chunk_id for c in chunks], [c.text for c in chunks], [chunk_metadata(c) for c in chunks], vectors)
     return vectors, {"status": "built", "embedding_dim": int(vectors.shape[1]), "embed_seconds": embed_seconds}
@@ -197,11 +226,13 @@ def save_vectors(chunks: list[DocumentChunk], vectors: np.ndarray) -> None:
     """The versioned artifact: chunks and their vectors as files, so another machine restores instead of re-embedding."""
     out = paths.index_dir("text")
     out.mkdir(parents=True, exist_ok=True)
-    pd.DataFrame({
-        "chunk_id": [c.chunk_id for c in chunks],
-        "text": [c.text for c in chunks],
-        "metadata": [json.dumps(chunk_metadata(c)) for c in chunks],
-    }).to_parquet(out / CHUNKS_FILE, index=False)
+    pd.DataFrame(
+        {
+            "chunk_id": [c.chunk_id for c in chunks],
+            "text": [c.text for c in chunks],
+            "metadata": [json.dumps(chunk_metadata(c)) for c in chunks],
+        }
+    ).to_parquet(out / CHUNKS_FILE, index=False)
     np.save(out / EMBEDDINGS_FILE, vectors)
 
 
@@ -231,12 +262,18 @@ def restore(meta: dict) -> None:
     rows = pd.read_parquet(folder / meta["files"]["chunks"])
     vectors = np.load(folder / meta["files"]["embeddings"])
     if not len(rows) == len(vectors) == meta["chunks"] or vectors.shape[1] != meta["embedding_dim"]:
-        raise SystemExit(f"Saved text vectors disagree: {len(rows)} chunks, {vectors.shape} vectors, "
-                         f"index_meta.json {meta['chunks']} x {meta['embedding_dim']}; FORCE_REBUILD=1 to re-embed")
+        raise SystemExit(
+            f"Saved text vectors disagree: {len(rows)} chunks, {vectors.shape} vectors, "
+            f"index_meta.json {meta['chunks']} x {meta['embedding_dim']}; FORCE_REBUILD=1 to re-embed"
+        )
     store(rows["chunk_id"].tolist(), rows["text"].tolist(), [json.loads(m) for m in rows["metadata"]], vectors)
-    log("index_text", "RESTORED", f"{len(rows):,} chunks loaded into ChromaDB collection {COLLECTION} in "
+    log(
+        "index_text",
+        "RESTORED",
+        f"{len(rows):,} chunks loaded into ChromaDB collection {COLLECTION} in "
         f"{duration(time.time() - started)} from the saved vectors in {paths.show(folder)} (no re-embedding)",
-        chunks=len(rows))
+        chunks=len(rows),
+    )
 
 
 def built_meta() -> dict | None:
@@ -252,23 +289,33 @@ def collection_complete(meta: dict) -> bool:
     """The Chroma collection holds every chunk index_meta.json lists."""
     try:
         stored = connect().get_collection(meta["collection"]).count()
-    except (KeyError, ValueError, InvalidCollectionException) as err:
+    except (KeyError, ValueError, InvalidCollectionException):
         log("index_text", "CHECK", f"ChromaDB has no collection {meta.get('collection')} yet")
         return False
     if stored != meta.get("chunks"):
-        log("index_text", "CHECK", f"ChromaDB collection {meta['collection']} holds {stored:,} of {meta.get('chunks'):,} chunks")
+        log(
+            "index_text",
+            "CHECK",
+            f"ChromaDB collection {meta['collection']} holds {stored:,} of {meta.get('chunks'):,} chunks",
+        )
         return False
     return True
 
 
 def main() -> None:
     started = time.time()
-    log("index_text", "START", f"collection {COLLECTION}, model {EMBEDDING_MODEL}, ChromaDB at {CHROMA_HOST}:{CHROMA_PORT}, "
-        f"writes {paths.show(paths.index_dir('text'))}")
+    log(
+        "index_text",
+        "START",
+        f"collection {COLLECTION}, model {EMBEDDING_MODEL}, ChromaDB at {CHROMA_HOST}:{CHROMA_PORT}, "
+        f"writes {paths.show(paths.index_dir('text'))}",
+    )
     meta = None if paths.force_rebuild() else built_meta()
     if meta is not None:
         if collection_complete(meta):
-            log("index_text", "SKIPPED", f"ChromaDB collection {COLLECTION} already holds all {meta['chunks']:,} chunks")
+            log(
+                "index_text", "SKIPPED", f"ChromaDB collection {COLLECTION} already holds all {meta['chunks']:,} chunks"
+            )
             return
         why_not = restorable(meta)
         if why_not is None:
@@ -285,11 +332,15 @@ def main() -> None:
     # Never embed a truncated chunk: the model would silently drop its end
     tokens = [count_tokens(c.text) for c in chunks]
     limit = min(CHUNK_MAX_TOKENS, model.max_seq_length)
-    too_long = [c.chunk_id for c, n in zip(chunks, tokens) if n > limit]
+    too_long = [c.chunk_id for c, n in zip(chunks, tokens, strict=False) if n > limit]
     if too_long:
         raise SystemExit(f"{len(too_long)} chunks exceed {limit} tokens, e.g. {too_long[:5]}")
-    log("index_text", "EMBEDDING", f"{len(artworks):,} paintings -> {len(chunks):,} chunks (largest {max(tokens)} tokens, "
-        f"limit {CHUNK_MAX_TOKENS}), embedding on CPU")
+    log(
+        "index_text",
+        "EMBEDDING",
+        f"{len(artworks):,} paintings -> {len(chunks):,} chunks (largest {max(tokens)} tokens, "
+        f"limit {CHUNK_MAX_TOKENS}), embedding on CPU",
+    )
 
     vectors, stats = embed_and_store(chunks, model)
     save_vectors(chunks, vectors)
@@ -313,14 +364,19 @@ def main() -> None:
         "embed_seconds": stats["embed_seconds"],
         "files": {"chunks": CHUNKS_FILE, "embeddings": EMBEDDINGS_FILE},
         "catalog_sha256": catalog_sha256(),
-        "built_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "built_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "dataset_version": paths.data_version(),
     }
     (out / "index_meta.json").write_text(json.dumps(meta, indent=2))
-    log("index_text", "BUILT", f"{len(chunks):,} chunks ({meta['embedding_dim']} numbers each) embedded in "
+    log(
+        "index_text",
+        "BUILT",
+        f"{len(chunks):,} chunks ({meta['embedding_dim']} numbers each) embedded in "
         f"{duration(stats['embed_seconds'])} -> ChromaDB collection {COLLECTION}, saved to {paths.show(out)}: "
         f"{CHUNKS_FILE}, {EMBEDDINGS_FILE}\ndetails: {paths.show(out / 'index_meta.json')} (model revision, chunking, "
-        f"catalog checksum); total {duration(time.time() - started)}", **meta)
+        f"catalog checksum); total {duration(time.time() - started)}",
+        **meta,
+    )
 
 
 if __name__ == "__main__":

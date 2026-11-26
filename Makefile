@@ -6,7 +6,7 @@ export GIT_COMMIT
 
 .PHONY: run api down pull-data push-data data-status pipeline rebuild fixture rag-example logs test clean lock \
 	test-ingest test-preprocess test-index-images test-index-text test-api test-agent tag tag-batch tag-eval describe describe-tidy eda viewer \
-	exhibit exhibit-viewer cloud-setup release-data deploy-api test-api-live
+	exhibit exhibit-viewer cloud-setup release-data deploy-api test-api-live check lint format hook
 # ---- Run the app ---------------------------------------------------------------------------------------------
 
 ## make run: one command from a fresh clone. First makes data/ match the DVC pointers committed in git (make pull-data:
@@ -68,7 +68,7 @@ test-api-live:
 	@echo "building the api image if it isn't built yet (the first time takes several minutes)"
 	@docker compose build --progress=plain api 2>&1 | grep -E '^#[0-9]+ (\[|DONE|CACHED|ERROR)' || true
 	@echo; echo "=== api (live: $(API_URL)) ==="
-	@$(TEST_RUN) -e API_URL=$(API_URL) -v ./services/api/tests:/repo/services/api/tests api $(PYTEST) tests/test_live.py
+	@$(TEST_RUN) -e API_URL=$(API_URL) -v ./services/api/tests:/repo/services/api/tests api $(PYTEST) tests/test_live.py -m system
 
 
 # ---- Build data and indexes -------------------------------------------------------------------------------------
@@ -184,34 +184,75 @@ exhibit-viewer:
 	@open services/agent/viewer/index.html 2>/dev/null || xdg-open services/agent/viewer/index.html 2>/dev/null || \
 	  echo "Open services/agent/viewer/index.html in your browser"
 
-# ---- Tests ---------------------------------------------------------------------------------------------------
+# ---- Checks and tests: the gate (CI runs the same targets: .github/workflows/ci.yml) ---------------------------
+
+## make check: everything a change must pass, in order, stopping at the first failure: the lint, then every service's
+## tests with their coverage. CI runs these same targets on every push and pull request (Lecture 9's `just check`).
+check: lint test
+
+## make lint: the Python (ruff: format and rules, ruff.toml), the Dockerfiles (hadolint, .hadolint.yaml) and the CI
+## workflows (actionlint). Each tool runs from its own pinned image, so nothing is installed on this machine.
+## make format fixes what it can: the format, and the lint fixes ruff can make safely.
+RUFF = docker run --rm -v "$(CURDIR)":/repo -w /repo ghcr.io/astral-sh/ruff:0.15.0
+lint:
+	@echo "=== ruff (format and rules) ==="
+	@$(RUFF) format --check .
+	@$(RUFF) check .
+	@echo "=== hadolint (Dockerfiles) ==="
+	@docker run --rm -i -v "$(CURDIR)":/repo -w /repo hadolint/hadolint:v2.12.0 hadolint services/*/Dockerfile
+	@echo "=== actionlint (CI workflows) ==="
+	@docker run --rm -v "$(CURDIR)":/repo -w /repo rhysd/actionlint:1.7.7 -color
+
+format:
+	@$(RUFF) format .
+	@$(RUFF) check --fix .
+
+## make hook: once per clone, installs the git hook (.pre-commit-config.yaml) that checks each commit before it is
+## made: ruff, whitespace, YAML, large files, no .env. The tests stay out of it (they need Docker and minutes): CI runs
+## them. Needs uv. Skip it once with git commit --no-verify; CI still checks.
+hook:
+	uvx pre-commit install
 
 ## make test: every service's tests, each inside its own container. make test-<service> runs one (e.g. make test-api).
 ## Tests are mounted at run time (not baked into the images) and pytest is added on the fly, so images and lockfiles
 ## stay as they are. They never touch data/.
-PYTEST = uv run --frozen --no-sync --with "pytest>=8,<9" python -m pytest -v --no-header -p no:cacheprovider
-TEST_RUN = docker compose run --rm --no-deps
+##   Kinds: unit (one function) and integration (several parts, with stand-ins for what is outside: a temporary catalog,
+##   a fake Claude) run here. System tests need a running service and are marked `system`: make test-api-live.
+##   Coverage: each run measures the service's own code (src/), prints the lines no test runs, writes
+##   coverage/<service>.xml and coverage/<service>-html/, and fails below the service's floor (COV_FLOOR, 50%).
+PYTEST = uv run --frozen --no-sync --with "pytest>=8,<9" --with "pytest-cov>=6,<7" python -m pytest -v --no-header \
+	-p no:cacheprovider
+COV_FLOOR = 50
+# $(call COV,<service>[,<floor>]): the options above, for one service
+COV = -m "not system" --cov=src --cov-report=term-missing --cov-report=xml:/coverage/$(1).xml \
+	--cov-report=html:/coverage/$(1)-html --cov-fail-under=$(or $(2),$(COV_FLOOR))
+TEST_RUN = docker compose run --rm --no-deps -e COVERAGE_FILE=/tmp/.coverage -v ./coverage:/coverage
 test: test-ingest test-preprocess test-index-images test-index-text test-api test-agent
 
+# ingest, index-images and index-text start below 50% (39, 34, 49): their floors sit just under where they are today,
+# so coverage can't fall, and their owners raise them to 50
 test-ingest:
 	@docker compose build --quiet ingest
 	@echo "=== ingest ==="
-	@$(TEST_RUN) -v ./services/ingest/tests:/repo/services/ingest/tests ingest $(PYTEST) tests
+	@$(TEST_RUN) -v ./services/ingest/tests:/repo/services/ingest/tests ingest $(PYTEST) tests $(call COV,ingest,35)
 
 test-preprocess:
 	@docker compose build --quiet preprocess
 	@echo; echo "=== preprocess ==="
-	@$(TEST_RUN) -v ./services/preprocess/tests:/repo/services/preprocess/tests preprocess $(PYTEST) tests
+	@$(TEST_RUN) -v ./services/preprocess/tests:/repo/services/preprocess/tests preprocess $(PYTEST) tests \
+	  $(call COV,preprocess)
 
 test-index-images:
 	@docker compose build --quiet index-images
 	@echo; echo "=== index-images ==="
-	@$(TEST_RUN) -v ./services/index_images/tests:/repo/services/index_images/tests index-images $(PYTEST) tests
+	@$(TEST_RUN) -v ./services/index_images/tests:/repo/services/index_images/tests index-images $(PYTEST) tests \
+	  $(call COV,index-images,30)
 
 test-index-text:
 	@docker compose build --quiet index-text
 	@echo; echo "=== index-text ==="
-	@$(TEST_RUN) -v ./services/index_text/tests:/repo/services/index_text/tests index-text $(PYTEST) tests
+	@$(TEST_RUN) -v ./services/index_text/tests:/repo/services/index_text/tests index-text $(PYTEST) tests \
+	  $(call COV,index-text,45)
 
 test-api:
 	@docker compose build --quiet api
@@ -219,12 +260,14 @@ test-api:
 	@$(TEST_RUN) -v ./services/api/tests:/repo/services/api/tests \
 	  -v ./packages/polyhistor_schema/tests:/repo/packages/polyhistor_schema/tests \
 	  -v ./packages/polyhistor_search/tests:/repo/packages/polyhistor_search/tests \
-	  api $(PYTEST) tests ../../packages/polyhistor_schema/tests ../../packages/polyhistor_search/tests
+	  api $(PYTEST) tests ../../packages/polyhistor_schema/tests ../../packages/polyhistor_search/tests \
+	  $(call COV,api) --cov=polyhistor_schema --cov=polyhistor_search
 
 test-agent:
 	@docker compose build --quiet agent
 	@echo; echo "=== agent ==="
-	@$(TEST_RUN) -e ANTHROPIC_API_KEY= -v ./services/agent/tests:/repo/services/agent/tests agent $(PYTEST) tests
+	@$(TEST_RUN) -e ANTHROPIC_API_KEY= -v ./services/agent/tests:/repo/services/agent/tests agent $(PYTEST) tests \
+	  $(call COV,agent)
 
 # ---- Housekeeping ------------------------------------------------------------------------------------------------
 

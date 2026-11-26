@@ -17,3 +17,7 @@ package = false  # a runnable service, not a library
 
 [tool.uv.sources]
 polyhistor-schema = { path = "../../packages/polyhistor_schema", editable = true }
+
+[tool.pytest.ini_options]
+# A marker is a name a test can carry; -m chooses by it. make test runs -m "not system"; the system tests run on their own
+markers = ["system: needs a running service, real data or a model key (not run by make test)"]

@@ -7,7 +7,6 @@ import os
 import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
-
 from polyhistor_schema import Artwork
 
 
@@ -26,13 +25,24 @@ def client(tmp_path_factory):
     # Tags for the first painting only, plus one for a painting that isn't in the catalog (ignored)
     tags = data / "tags" / "tags-v2c" / "aic-test.jsonl"
     tags.parent.mkdir(parents=True)
-    tags.write_text("\n".join(json.dumps(t) for t in [
-        {"artwork_id": rows[0]["artwork_id"], "themes": ["urban modernity"], "subjects": ["umbrellas"],
-         "basis": "image+metadata", "prompt_version": "tags-v2c"},
-        {"artwork_id": "aic:not-in-catalog", "themes": ["urban modernity"]},
-    ]))
+    tags.write_text(
+        "\n".join(
+            json.dumps(t)
+            for t in [
+                {
+                    "artwork_id": rows[0]["artwork_id"],
+                    "themes": ["urban modernity"],
+                    "subjects": ["umbrellas"],
+                    "basis": "image+metadata",
+                    "prompt_version": "tags-v2c",
+                },
+                {"artwork_id": "aic:not-in-catalog", "themes": ["urban modernity"]},
+            ]
+        )
+    )
 
     from src.main import app  # imported only now: the API loads the catalog at import time
+
     return TestClient(app), rows
 
 
@@ -49,12 +59,15 @@ def test_get_artwork(client):
     assert c.get("/artworks/aic:does-not-exist").status_code == 404
 
 
-@pytest.mark.parametrize("body", [
-    {"query": ""},                                  # empty brief
-    {"query": "rain", "top_k": 500},                # top_k is 1 to 50
-    {"query": "rain", "mode": "video"},             # mode is text, image or combined
-    {"top_k": 5},                                   # query is required
-])
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"query": ""},  # empty brief
+        {"query": "rain", "top_k": 500},  # top_k is 1 to 50
+        {"query": "rain", "mode": "video"},  # mode is text, image or combined
+        {"top_k": 5},  # query is required
+    ],
+)
 def test_search_rejects_bad_requests(client, body):
     assert client[0].post("/search", json=body).status_code == 422
 
@@ -80,7 +93,7 @@ def test_find_artworks_by_field_and_tag(client):
     assert [a["artwork_id"] for a in by_tag] == [rows[0]["artwork_id"]]
     assert by_tag[0]["tags"]["subjects"] == ["umbrellas"]
     assert c.get("/artworks", params={"tag": "no such tag anywhere"}).json() == []
-    assert c.get("/artworks").status_code == 422          # at least one filter
+    assert c.get("/artworks").status_code == 422  # at least one filter
 
 
 def test_similar_without_built_index_answers_503(client):

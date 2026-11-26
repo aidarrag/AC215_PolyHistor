@@ -85,31 +85,49 @@ def pct(x, digits=0) -> str:
 
 
 def tiles(items: list[tuple[str, str]]) -> str:
-    return '<div class="tiles">' + "".join(f'<div class="tile"><div class="v">{e(v)}</div><div class="k">{e(k)}</div></div>' for k, v in items) + "</div>"
+    return (
+        '<div class="tiles">'
+        + "".join(f'<div class="tile"><div class="v">{e(v)}</div><div class="k">{e(k)}</div></div>' for k, v in items)
+        + "</div>"
+    )
 
 
 def table(headers: list[str], rows: list[list], numeric: set[int] = frozenset(), raw_html: bool = False) -> str:
-    head = "".join(f'<th{" class=n" if i in numeric else ""}>{e(h)}</th>' for i, h in enumerate(headers))
-    body = "".join("<tr>" + "".join(f'<td{" class=n" if i in numeric else ""}>{c if raw_html else e(c)}</td>' for i, c in enumerate(r)) + "</tr>" for r in rows)
+    head = "".join(f"<th{' class=n' if i in numeric else ''}>{e(h)}</th>" for i, h in enumerate(headers))
+    body = "".join(
+        "<tr>"
+        + "".join(f"<td{' class=n' if i in numeric else ''}>{c if raw_html else e(c)}</td>" for i, c in enumerate(r))
+        + "</tr>"
+        for r in rows
+    )
     return f'<div class="tablewrap"><table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>'
 
 
 def hbars(rows: list[tuple[str, float]], title: str, note: str = "", fmt=num, total: float | None = None) -> str:
     """Horizontal bars, one series. rows = [(label, value)], already sorted."""
     if not rows:
-        return f'<figure><figcaption>{e(title)}<span>no values</span></figcaption></figure>'
+        return f"<figure><figcaption>{e(title)}<span>no values</span></figcaption></figure>"
     top = max(v for _, v in rows) or 1
     out = []
     for label, v in rows:
         share = f" ({v / total:.1%})" if total else ""
-        out.append(f'<div class="hbar" title="{e(label)}: {e(fmt(v))}{share}"><span class="lab">{e(label)}</span>'
-                   f'<span class="track"><span class="fill" style="width:{100 * v / top:.1f}%"></span></span>'
-                   f'<span class="val">{e(fmt(v))}</span></div>')
+        out.append(
+            f'<div class="hbar" title="{e(label)}: {e(fmt(v))}{share}"><span class="lab">{e(label)}</span>'
+            f'<span class="track"><span class="fill" style="width:{100 * v / top:.1f}%"></span></span>'
+            f'<span class="val">{e(fmt(v))}</span></div>'
+        )
     return f'<figure><figcaption>{e(title)}<span>{e(note)}</span></figcaption><div class="hbars">{"".join(out)}</div></figure>'
 
 
-def columns(bins: list[tuple[str, float]], title: str, note: str = "", series2: list[float] | None = None,
-            names: tuple[str, str] = ("AIC", "WikiArt"), fmt=num, every: int = 1) -> str:
+def columns(
+    bins: list[tuple[str, float]],
+    title: str,
+    note: str = "",
+    series2: list[float] | None = None,
+    names: tuple[str, str] = ("AIC", "WikiArt"),
+    fmt=num,
+    every: int = 1,
+) -> str:
     """Vertical columns in inline SVG. One series, or two side by side (blue, orange) with a legend."""
     w, h, left, bottom, top_pad = 1000, 250, 56, 34, 8
     n = len(bins)
@@ -122,36 +140,56 @@ def columns(bins: list[tuple[str, float]], title: str, note: str = "", series2: 
     k = 2 if series2 is not None else 1
     bar_w = max(1.0, (slot - 2) / k - (1 if k == 2 else 0))
     parts = []
-    for i in range(3 + 1):                                        # recessive grid: 0, 1/3, 2/3, max
+    for i in range(3 + 1):  # recessive grid: 0, 1/3, 2/3, max
         y = top_pad + plot_h * (1 - i / 3)
-        parts.append(f'<line class="gridline" x1="{left}" x2="{w - 6}" y1="{y:.1f}" y2="{y:.1f}"/>'
-                     f'<text x="{left - 6}" y="{y + 4:.1f}" text-anchor="end">{e(fmt(vmax * i / 3))}</text>')
+        parts.append(
+            f'<line class="gridline" x1="{left}" x2="{w - 6}" y1="{y:.1f}" y2="{y:.1f}"/>'
+            f'<text x="{left - 6}" y="{y + 4:.1f}" text-anchor="end">{e(fmt(vmax * i / 3))}</text>'
+        )
     for i, (label, v) in enumerate(bins):
         x0 = left + i * slot + 1
-        for j, (val, cls, name) in enumerate([(v, "s1", names[0])] + ([(series2[i], "s2", names[1])] if series2 is not None else [])):
+        for j, (val, cls, name) in enumerate(
+            [(v, "s1", names[0])] + ([(series2[i], "s2", names[1])] if series2 is not None else [])
+        ):
             bh = plot_h * val / vmax
             x = x0 + j * (bar_w + 2)
             y = top_pad + plot_h - bh
             r = min(4, bar_w / 2, bh)
             # rounded top only: path with arcs at the data end, square at the baseline
-            d = (f"M{x:.1f},{top_pad + plot_h:.1f} V{y + r:.1f} Q{x:.1f},{y:.1f} {x + r:.1f},{y:.1f} "
-                 f"H{x + bar_w - r:.1f} Q{x + bar_w:.1f},{y:.1f} {x + bar_w:.1f},{y + r:.1f} V{top_pad + plot_h:.1f} Z") if bh > 0 else ""
+            d = (
+                (
+                    f"M{x:.1f},{top_pad + plot_h:.1f} V{y + r:.1f} Q{x:.1f},{y:.1f} {x + r:.1f},{y:.1f} "
+                    f"H{x + bar_w - r:.1f} Q{x + bar_w:.1f},{y:.1f} {x + bar_w:.1f},{y + r:.1f} V{top_pad + plot_h:.1f} Z"
+                )
+                if bh > 0
+                else ""
+            )
             tip = f"{label}: {fmt(val)}" + (f" ({name})" if series2 is not None else "")
             if d:
                 parts.append(f'<path class="{cls}" d="{d}"><title>{e(tip)}</title></path>')
-            parts.append(f'<rect x="{x:.1f}" y="{top_pad}" width="{bar_w:.1f}" height="{plot_h}" fill="transparent"><title>{e(tip)}</title></rect>')
+            parts.append(
+                f'<rect x="{x:.1f}" y="{top_pad}" width="{bar_w:.1f}" height="{plot_h}" fill="transparent"><title>{e(tip)}</title></rect>'
+            )
         if i % every == 0:
-            parts.append(f'<text x="{x0 + (slot - 2) / 2:.1f}" y="{h - bottom + 16}" text-anchor="middle">{e(label)}</text>')
+            parts.append(
+                f'<text x="{x0 + (slot - 2) / 2:.1f}" y="{h - bottom + 16}" text-anchor="middle">{e(label)}</text>'
+            )
     legend = ""
     if series2 is not None:
-        legend = (f'<div class="legend"><span><i style="background:var(--series-1)"></i>{e(names[0])}</span>'
-                  f'<span><i style="background:var(--series-2)"></i>{e(names[1])}</span></div>')
-    return (f'<figure><figcaption>{e(title)}<span>{e(note)}</span></figcaption>{legend}'
-            f'<svg class="cols" viewBox="0 0 {w} {h}" role="img" aria-label="{e(title)}">{"".join(parts)}</svg></figure>')
+        legend = (
+            f'<div class="legend"><span><i style="background:var(--series-1)"></i>{e(names[0])}</span>'
+            f'<span><i style="background:var(--series-2)"></i>{e(names[1])}</span></div>'
+        )
+    return (
+        f"<figure><figcaption>{e(title)}<span>{e(note)}</span></figcaption>{legend}"
+        f'<svg class="cols" viewBox="0 0 {w} {h}" role="img" aria-label="{e(title)}">{"".join(parts)}</svg></figure>'
+    )
 
 
 def page(title: str, subtitle: str, nav: list[tuple[str, str]], body: str) -> str:
     links = "".join(f'<a href="#{a}">{e(t)}</a>' for a, t in nav)
-    return (f'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
-            f'<title>{e(title)}</title><style>{CSS}</style></head><body><main><header><h1>{e(title)}</h1><p>{subtitle}</p></header>'
-            f'<nav>{links}</nav>{body}</main></body></html>')
+    return (
+        f'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
+        f"<title>{e(title)}</title><style>{CSS}</style></head><body><main><header><h1>{e(title)}</h1><p>{subtitle}</p></header>"
+        f"<nav>{links}</nav>{body}</main></body></html>"
+    )

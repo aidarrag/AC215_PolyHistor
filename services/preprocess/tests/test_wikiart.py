@@ -5,30 +5,51 @@ three tiny files in a temporary DATA_DIR."""
 import json
 
 import pytest
-
 from src import main as pre
 
 
 @pytest.fixture
 def wikiart(tmp_path, monkeypatch):
     data = tmp_path / "data"
-    monkeypatch.setenv("DATA_DIR", str(data)); monkeypatch.setenv("DATA_VERSION", "test-v2")
+    monkeypatch.setenv("DATA_DIR", str(data))
+    monkeypatch.setenv("DATA_VERSION", "test-v2")
     monkeypatch.setenv("DESC_VERSION", "desc-test")
-    raw = data / "raw" / "wikiart"; (raw / "images").mkdir(parents=True)
+    raw = data / "raw" / "wikiart"
+    (raw / "images").mkdir(parents=True)
     (raw / "imagesinfo.csv").write_text(
         "artist,date,genre,pixelsx,pixelsy,size_bytes,source,style,title,filename\n"
         "Barnett Newman,1955.0,abstract,1,1,1,wikiart,Color Field Painting,Uriel,102257.jpg\n"
         "Gustave Caillebotte,c.1877,cityscape,1,1,1,wikiart,Impressionism,Rue de Paris,20684.jpg\n"
-        "Unknown,,,1,1,1,wikiart,,Untitled sketch,7.jpg\n")
+        "Unknown,,,1,1,1,wikiart,,Untitled sketch,7.jpg\n"
+    )
     for n in ("102257", "20684", "7"):
         (raw / "images" / f"{n}.jpg").write_bytes(b"\xff\xd8 jpeg-ish " + n.encode())
-    desc = data / "descriptions" / "desc-test"; desc.mkdir(parents=True)
-    desc.joinpath("wikiart.jsonl").write_text("\n".join(json.dumps(r) for r in [
-        {"artwork_id": "wikiart:102257", "description": "A tall vertical field of colour.", "description_source": "generated",
-         "model": "gemma", "prompt_version": "desc-test", "basis": "image+metadata"},
-        {"artwork_id": "wikiart:20684", "description": "A wet Paris street.", "description_source": "generated",
-         "model": "gemma", "prompt_version": "desc-test", "basis": "image+metadata"},
-    ]) + "\n")
+    desc = data / "descriptions" / "desc-test"
+    desc.mkdir(parents=True)
+    desc.joinpath("wikiart.jsonl").write_text(
+        "\n".join(
+            json.dumps(r)
+            for r in [
+                {
+                    "artwork_id": "wikiart:102257",
+                    "description": "A tall vertical field of colour.",
+                    "description_source": "generated",
+                    "model": "gemma",
+                    "prompt_version": "desc-test",
+                    "basis": "image+metadata",
+                },
+                {
+                    "artwork_id": "wikiart:20684",
+                    "description": "A wet Paris street.",
+                    "description_source": "generated",
+                    "model": "gemma",
+                    "prompt_version": "desc-test",
+                    "basis": "image+metadata",
+                },
+            ]
+        )
+        + "\n"
+    )
     return data
 
 
@@ -44,7 +65,7 @@ def test_described_mode_keeps_only_paintings_with_a_description(wikiart, monkeyp
     assert a.description_license.startswith("generated") and a.image_url is None
     assert a.image_local_path == "images/wikiart-20684.jpg"
     assert a.dataset_version == "test-v2" and a.source_url.startswith("https://")
-    assert a.rights_status.startswith("public_domain_by_date")                # 1877
+    assert a.rights_status.startswith("public_domain_by_date")  # 1877
     assert arts[0].rights_status.startswith("unclear"), "1955: not public domain by date"
 
 
@@ -64,7 +85,8 @@ def test_none_mode_adds_nothing_and_is_the_default(wikiart, monkeypatch):
 
 
 def test_described_mode_without_the_descriptions_says_what_to_pull(wikiart, monkeypatch):
-    monkeypatch.setenv("WIKIART_SOURCE", "described"); monkeypatch.setenv("DESC_VERSION", "desc-missing")
+    monkeypatch.setenv("WIKIART_SOURCE", "described")
+    monkeypatch.setenv("DESC_VERSION", "desc-missing")
     with pytest.raises(SystemExit, match="make pull-data"):
         pre.wikiart_artworks("test-v2")
 
@@ -93,11 +115,15 @@ def test_aic_rows_get_description_source_catalog():
 
 def test_aic_images_are_reused_from_another_built_version(tmp_path, monkeypatch):
     data = tmp_path / "data"
-    monkeypatch.setenv("DATA_DIR", str(data)); monkeypatch.setenv("DATA_VERSION", "test-v2")
-    old = data / "processed" / "test-v1" / "images"; old.mkdir(parents=True)
+    monkeypatch.setenv("DATA_DIR", str(data))
+    monkeypatch.setenv("DATA_VERSION", "test-v2")
+    old = data / "processed" / "test-v1" / "images"
+    old.mkdir(parents=True)
     (old / "5.jpg").write_bytes(b"five")
-    arts = [pre.to_artwork({"id": 5, "title": "Has one", "image_id": "x"}, "test-v2"),
-            pre.to_artwork({"id": 6, "title": "Needs download", "image_id": "y"}, "test-v2")]
+    arts = [
+        pre.to_artwork({"id": 5, "title": "Has one", "image_id": "x"}, "test-v2"),
+        pre.to_artwork({"id": 6, "title": "Needs download", "image_id": "y"}, "test-v2"),
+    ]
     assert pre.reuse_images(arts) == 1
     assert (data / "processed" / "test-v2" / "images" / "5.jpg").read_bytes() == b"five"
     assert not (data / "processed" / "test-v2" / "images" / "6.jpg").exists()

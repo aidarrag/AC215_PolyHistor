@@ -39,14 +39,13 @@ from contextlib import asynccontextmanager
 
 import httpx
 from PIL import Image as PILImage
+from polyhistor_schema.logging import log
 from pydantic import create_model
 
-from polyhistor_schema.logging import log
-
 API_URL = os.environ.get("API_URL", "http://api:8000")
-MATCHED_TEXT_CHARS = 400   # a search hit's matching passage, cut to this length
-IMAGE_MAX_SIDE = 512       # images sent to the agent: enough to see the painting, few tokens
-CARD_IMAGE_SIDE = 320      # the curator's thumbnails: ~100 tokens each (width x height / 750), so 60 cost ~6k tokens
+MATCHED_TEXT_CHARS = 400  # a search hit's matching passage, cut to this length
+IMAGE_MAX_SIDE = 512  # images sent to the agent: enough to see the painting, few tokens
+CARD_IMAGE_SIDE = 320  # the curator's thumbnails: ~100 tokens each (width x height / 750), so 60 cost ~6k tokens
 CARD_DESCRIPTION_CHARS = 600
 
 WIKIPEDIA_URL = "https://en.wikipedia.org/w/api.php"
@@ -54,9 +53,9 @@ WIKIPEDIA_URL = "https://en.wikipedia.org/w/api.php"
 WIKIPEDIA_USER_AGENT = "PolyHistor/0.1 (AC215 course project; https://github.com/aidarrag/ac215_project)"
 WIKI_SUMMARY_CHARS = 1000  # each article's opening section, cut to about this length
 WIKI_MAX_RESULTS = 5
-WIKI_CACHE_SIZE = 256      # recent lookups kept in memory: lenses running at once often look up the same topics
+WIKI_CACHE_SIZE = 256  # recent lookups kept in memory: lenses running at once often look up the same topics
 
-logging.getLogger("httpx").setLevel(logging.WARNING)   # our own TOOL lines say what happened
+logging.getLogger("httpx").setLevel(logging.WARNING)  # our own TOOL lines say what happened
 
 TOOLS: dict = {}
 
@@ -103,16 +102,24 @@ def _id(artwork_id: str) -> str:
     """Ids carry their collection ("aic:20684", "wikiart:12345"), and the numbers of the two collections overlap, so a
     bare number can't be resolved safely: the agent gets an error that tells it how to fix the call."""
     if ":" not in artwork_id:
-        raise ValueError(f'"{artwork_id}" has no collection prefix: use the artwork_id exactly as a tool returned it, '
-                         'e.g. "aic:20684" or "wikiart:12345"')
+        raise ValueError(
+            f'"{artwork_id}" has no collection prefix: use the artwork_id exactly as a tool returned it, '
+            'e.g. "aic:20684" or "wikiart:12345"'
+        )
     return artwork_id
 
 
 def _hit(result: dict) -> dict:
     """A search result as the agent sees it."""
     a = result["artwork"]
-    hit = {"artwork_id": a["artwork_id"], "title": a["title"], "artist": a.get("artist"),
-           "date": a.get("date_display"), "score": result["score"], "found_by": result["found_by"]}
+    hit = {
+        "artwork_id": a["artwork_id"],
+        "title": a["title"],
+        "artist": a.get("artist"),
+        "date": a.get("date_display"),
+        "score": result["score"],
+        "found_by": result["found_by"],
+    }
     if result.get("matched_text"):
         hit["matched_text"] = result["matched_text"][:MATCHED_TEXT_CHARS]
     return hit
@@ -126,8 +133,9 @@ def _tags(tags: dict | None) -> dict | None:
 
 
 @tool
-async def search_paintings(query: str, mode: str = "combined", top_k: int = 15,
-                           date_from: int | None = None, date_to: int | None = None) -> str:
+async def search_paintings(
+    query: str, mode: str = "combined", top_k: int = 15, date_from: int | None = None, date_to: int | None = None
+) -> str:
     """Search the collection by meaning. Use it for themes and ideas ("crowds on a boulevard at night").
 
     mode: "text" compares the query with each painting's catalog description (good for subjects, stories, context);
@@ -136,8 +144,7 @@ async def search_paintings(query: str, mode: str = "combined", top_k: int = 15,
     date_from / date_to filter on the year the painting was started. Returns the best matches, best first, with the
     passage of the description that matched (text and combined modes).
     """
-    body = {"query": query, "mode": mode, "top_k": top_k,
-            "filters": {"date_from": date_from, "date_to": date_to}}
+    body = {"query": query, "mode": mode, "top_k": top_k, "filters": {"date_from": date_from, "date_to": date_to}}
     response = await api().post("/search", json=body)
     _raise_for_status(response)
     hits = [_hit(r) for r in response.json()]
@@ -146,22 +153,43 @@ async def search_paintings(query: str, mode: str = "combined", top_k: int = 15,
 
 
 @tool
-async def find_paintings(artist: str | None = None, title: str | None = None, style: str | None = None,
-                         tag: str | None = None, date_from: int | None = None, date_to: int | None = None,
-                         limit: int = 20) -> str:
+async def find_paintings(
+    artist: str | None = None,
+    title: str | None = None,
+    style: str | None = None,
+    tag: str | None = None,
+    date_from: int | None = None,
+    date_to: int | None = None,
+    limit: int = 20,
+) -> str:
     """Look paintings up exactly, when you know what you want: a specific artist, a title you know, a style, or a tag.
 
     Every filter you give must match (case-insensitive; part of a word is enough: artist="caillebotte").
     tag matches the painting's tags (themes, subjects, context, place, period, mood), e.g. tag="umbrella" or
     tag="industrial". Use this to check whether paintings you already know of are in the collection.
     """
-    found = await _get("/artworks", artist=artist, title=title, style=style, tag=tag,
-                       date_from=date_from, date_to=date_to, limit=limit)
-    out = [{"artwork_id": a["artwork_id"], "title": a["title"], "artist": a.get("artist"),
-            "date": a.get("date_display"), "style": a.get("style"), "tags": _tags(a.get("tags"))} for a in found]
+    found = await _get(
+        "/artworks", artist=artist, title=title, style=style, tag=tag, date_from=date_from, date_to=date_to, limit=limit
+    )
+    out = [
+        {
+            "artwork_id": a["artwork_id"],
+            "title": a["title"],
+            "artist": a.get("artist"),
+            "date": a.get("date_display"),
+            "style": a.get("style"),
+            "tags": _tags(a.get("tags")),
+        }
+        for a in found
+    ]
     given = {"artist": artist, "title": title, "style": style, "tag": tag, "date_from": date_from, "date_to": date_to}
-    log("tools", "TOOL", "find_paintings " + " ".join(f"{k}={v}" for k, v in given.items() if v is not None)
-        + f" -> {len(out)} paintings")
+    log(
+        "tools",
+        "TOOL",
+        "find_paintings "
+        + " ".join(f"{k}={v}" for k, v in given.items() if v is not None)
+        + f" -> {len(out)} paintings",
+    )
     return json.dumps(out, ensure_ascii=False)
 
 
@@ -177,16 +205,38 @@ async def get_painting(artwork_id: str) -> list:
         tags = await _get(f"/artworks/{artwork_id}/tags")
     except ValueError:  # no tags for this painting
         tags = None
-    record = {k: a.get(k) for k in ("artwork_id", "title", "artist", "date_display", "medium", "place_of_origin",
-                                    "style", "subjects", "description", "description_source", "source_url",
-                                    "rights_status")}
+    record = {
+        k: a.get(k)
+        for k in (
+            "artwork_id",
+            "title",
+            "artist",
+            "date_display",
+            "medium",
+            "place_of_origin",
+            "style",
+            "subjects",
+            "description",
+            "description_source",
+            "source_url",
+            "rights_status",
+        )
+    }
     record["tags"] = _tags(tags)
     content: list = [json.dumps(record, ensure_ascii=False)]
     if a.get("image_local_path"):
         response = await api().get(f"/{a['image_local_path']}")
         if response.is_success:
-            content.append({"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
-                                                      "data": base64.b64encode(_shrink(response.content)).decode()}})
+            content.append(
+                {
+                    "type": "image",
+                    "source": {
+                        "type": "base64",
+                        "media_type": "image/jpeg",
+                        "data": base64.b64encode(_shrink(response.content)).decode(),
+                    },
+                }
+            )
         else:
             content.append("(no image available for this painting)")
     log("tools", "TOOL", f"get_painting {artwork_id}{' with image' if len(content) > 1 else ''}")
@@ -229,22 +279,43 @@ async def get_cards(artwork_ids: list[str]) -> list:
         except ValueError:
             return []
         description = _cut(a.get("description") or "", CARD_DESCRIPTION_CHARS)
-        card = {"artwork_id": a["artwork_id"], "title": a["title"], "artist": a.get("artist"),
-                "date": a.get("date_display"), "style": a.get("style"), "medium": a.get("medium"),
-                "description": description or None,
-                "description_by": "a museum curator" if a.get("description_source") == "catalog" else
-                                  "a model" if a.get("description_source") == "generated" else None}
+        card = {
+            "artwork_id": a["artwork_id"],
+            "title": a["title"],
+            "artist": a.get("artist"),
+            "date": a.get("date_display"),
+            "style": a.get("style"),
+            "medium": a.get("medium"),
+            "description": description or None,
+            "description_by": "a museum curator"
+            if a.get("description_source") == "catalog"
+            else "a model"
+            if a.get("description_source") == "generated"
+            else None,
+        }
         content: list = [json.dumps({k: v for k, v in card.items() if v}, ensure_ascii=False)]
         if a.get("image_local_path"):
             response = await api().get(f"/{a['image_local_path']}")
             if response.is_success:
-                content.append({"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
-                                "data": base64.b64encode(_shrink(response.content, CARD_IMAGE_SIDE)).decode()}})
+                content.append(
+                    {
+                        "type": "image",
+                        "source": {
+                            "type": "base64",
+                            "media_type": "image/jpeg",
+                            "data": base64.b64encode(_shrink(response.content, CARD_IMAGE_SIDE)).decode(),
+                        },
+                    }
+                )
         return content
 
     cards = await asyncio.gather(*(one(a) for a in ids))
-    log("tools", "TOOL", f"get_cards {len(ids)} paintings -> {sum(1 for c in cards if c)} cards, "
-        f"{sum(len(c) - 1 for c in cards if c)} images")
+    log(
+        "tools",
+        "TOOL",
+        f"get_cards {len(ids)} paintings -> {sum(1 for c in cards if c)} cards, "
+        f"{sum(len(c) - 1 for c in cards if c)} images",
+    )
     return [x for c in cards for x in c]
 
 
@@ -282,28 +353,49 @@ async def search_wikipedia(query: str, max_results: int = 3) -> str:
     if key not in _wiki_cache:
         _wiki_cache[key] = await _wikipedia_articles(query, max_results)
         if len(_wiki_cache) > WIKI_CACHE_SIZE:
-            _wiki_cache.pop(next(iter(_wiki_cache)))   # forget the oldest lookup
+            _wiki_cache.pop(next(iter(_wiki_cache)))  # forget the oldest lookup
     articles = _wiki_cache[key]
-    log("tools", "TOOL", f'search_wikipedia "{query}" -> {len(articles)} articles'
-        + (f": {', '.join(a['title'] for a in articles)}" if articles else ""))
+    log(
+        "tools",
+        "TOOL",
+        f'search_wikipedia "{query}" -> {len(articles)} articles'
+        + (f": {', '.join(a['title'] for a in articles)}" if articles else ""),
+    )
     return json.dumps(articles, ensure_ascii=False)
 
 
 async def _wikipedia_articles(query: str, max_results: int) -> list[dict]:
     """One request does both the search and each found article's opening section, description and URL."""
-    params = {"action": "query", "format": "json", "formatversion": 2, "redirects": 1,
-              "generator": "search", "gsrsearch": query, "gsrlimit": max_results,
-              "prop": "extracts|description|info", "exintro": 1, "explaintext": 1, "inprop": "url"}
+    params = {
+        "action": "query",
+        "format": "json",
+        "formatversion": 2,
+        "redirects": 1,
+        "generator": "search",
+        "gsrsearch": query,
+        "gsrlimit": max_results,
+        "prop": "extracts|description|info",
+        "exintro": 1,
+        "explaintext": 1,
+        "inprop": "url",
+    }
     try:
         response = await wikipedia().get(WIKIPEDIA_URL, params=params)
     except httpx.HTTPError as err:
         raise ValueError(f"Wikipedia unavailable ({type(err).__name__}); carry on with the other tools") from err
     if response.is_error:
         raise ValueError(f"Wikipedia {response.status_code}; carry on with the other tools")
-    pages = response.json().get("query", {}).get("pages", [])   # no "query" at all when nothing matched
-    pages.sort(key=lambda p: p.get("index", 0))                   # pages come back unordered; index is the rank
-    return [{"title": p["title"], "url": p.get("fullurl"), "description": p.get("description"),
-             "summary": _cut(p.get("extract") or "", WIKI_SUMMARY_CHARS)} for p in pages]
+    pages = response.json().get("query", {}).get("pages", [])  # no "query" at all when nothing matched
+    pages.sort(key=lambda p: p.get("index", 0))  # pages come back unordered; index is the rank
+    return [
+        {
+            "title": p["title"],
+            "url": p.get("fullurl"),
+            "description": p.get("description"),
+            "summary": _cut(p.get("extract") or "", WIKI_SUMMARY_CHARS),
+        }
+        for p in pages
+    ]
 
 
 def _cut(text: str, limit: int) -> str:
@@ -314,8 +406,8 @@ def _cut(text: str, limit: int) -> str:
     head = text[:limit]
     sentence_end = head.rfind(". ")
     if sentence_end > limit // 2:
-        return head[:sentence_end + 1]
-    return head[:head.rfind(" ")].rstrip(",;:") + " …"
+        return head[: sentence_end + 1]
+    return head[: head.rfind(" ")].rstrip(",;:") + " …"
 
 
 def _shrink(data: bytes, side: int = IMAGE_MAX_SIDE) -> bytes:
@@ -352,7 +444,7 @@ class Tools:
     @classmethod
     @asynccontextmanager
     async def connect(cls):
-        yield cls()   # nothing to open: the tools are local functions sharing one HTTP client
+        yield cls()  # nothing to open: the tools are local functions sharing one HTTP client
 
     def definitions(self) -> list[dict]:
         return [definition(fn) for fn in TOOLS.values()]

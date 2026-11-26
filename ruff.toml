@@ -1,0 +1,43 @@
+# ruff: the formatter and the linter of every Python file in the repo (make lint; CI's lint job; the pre-commit hook).
+# One file at the root, so every service and package is checked by the same rules. Lecture 9 (babykev) and the
+# course's cheese-app (v4) use ruff the same way; the cheese-app's line length, 120, is ours too.
+
+line-length = 120
+target-version = "py311"
+# Not ours, or not code: the data, the run outputs, the milestone evidence, and every virtual environment
+extend-exclude = ["data", "examples", "reports", "**/.venv"]
+
+[format]
+# ruff's defaults, written out so a reader sees them
+quote-style = "double"            # "text", not 'text'
+indent-style = "space"            # four spaces, never tabs
+skip-magic-trailing-comma = false # a trailing comma keeps one item on each line
+line-ending = "auto"
+
+[lint]
+# What the linter checks: a family of rules on each line, and why it is on
+select = [
+    "E",   # pycodestyle errors: the basics, from indentation to the length of a line
+    "W",   # pycodestyle warnings: stray whitespace and the like
+    "F",   # pyflakes: names that are unused, undefined or defined twice
+    "I",   # isort: imports in one order, the standard library first
+    "B",   # bugbear: code that is likely a bug, such as a zip that drops items silently
+    "UP",  # pyupgrade: older syntax that this Python has a newer form for
+    "SIM", # simplify: code that can be said in fewer words
+]
+ignore = [
+    "E501",  # line length: the formatter keeps code within 120; a long string or comment is left as written
+    "E741",  # a variable named l: we use it for "link" throughout, and our font tells l from 1
+]
+
+[lint.flake8-bugbear]
+# FastAPI's way to declare a parameter is a call in its default (Body(...), Query(...)): not the shared-default bug B008
+# looks for
+extend-immutable-calls = ["fastapi.Body", "fastapi.Query", "fastapi.Depends"]
+
+[lint.per-file-ignores]
+# A test may import after setting environment variables (the API reads them when it is imported), and may put two short
+# statements on one line or name a small lambda
+"**/tests/**" = ["E402", "E702", "E731"]
+# The API must make CLIP and FAISS share one OpenMP runtime before either is imported (macOS): its imports come after
+"services/api/src/main.py" = ["E402"]

@@ -17,10 +17,10 @@ that artist's works strongly and they still win.
 
 from polyhistor_schema import ConceptGraph, PaintingLink, PaintingSummary
 
-EVIDENCE_WEIGHT = {"grounded": 1.0, "web": 0.9, "inferred": 0.7}     # by PaintingLink.support
-REPEAT = 0.3          # a theme the exhibit already covers still counts, less each time: 1, 0.3, 0.09, ...
-AGREEMENT = 0.5       # per extra lens that links to the painting
-ARTIST_REPEAT = 0.5   # each work by an artist already in the exhibit halves the next one's value
+EVIDENCE_WEIGHT = {"grounded": 1.0, "web": 0.9, "inferred": 0.7}  # by PaintingLink.support
+REPEAT = 0.3  # a theme the exhibit already covers still counts, less each time: 1, 0.3, 0.09, ...
+AGREEMENT = 0.5  # per extra lens that links to the painting
+ARTIST_REPEAT = 0.5  # each work by an artist already in the exhibit halves the next one's value
 
 
 class Graph:
@@ -47,12 +47,14 @@ class Graph:
         for o in others:
             for l in self.links.get(o, []):
                 count[l.theme_id] = count.get(l.theme_id, 0) + 1
-        score = sum(l.strength * EVIDENCE_WEIGHT[l.support]
-                    * REPEAT ** count.get(l.theme_id, 0) for l in self.links.get(artwork_id, []))
+        score = sum(
+            l.strength * EVIDENCE_WEIGHT[l.support] * REPEAT ** count.get(l.theme_id, 0)
+            for l in self.links.get(artwork_id, [])
+        )
         score += AGREEMENT * max(len(self.lenses(artwork_id)) - 1, 0)
         artist = self.artist(artwork_id)
         same = sum(1 for o in others if artist and self.artist(o) == artist)
-        return round(score * ARTIST_REPEAT ** same, 4)
+        return round(score * ARTIST_REPEAT**same, 4)
 
 
 def scores(graph: ConceptGraph) -> dict[str, float]:
@@ -64,7 +66,7 @@ def scores(graph: ConceptGraph) -> dict[str, float]:
 def choose(graph: ConceptGraph, paintings: dict[str, PaintingSummary], size: int) -> list[str]:
     """The rule's exhibit: the most valuable painting, then the most valuable given that one, and so on."""
     g = Graph(graph, paintings)
-    order = {a: i for i, a in enumerate(graph.artwork_ids)}   # ties go to the painting found first
+    order = {a: i for i, a in enumerate(graph.artwork_ids)}  # ties go to the painting found first
     chosen: list[str] = []
     while len(chosen) < size:
         options = [a for a in g.links if a not in chosen]
