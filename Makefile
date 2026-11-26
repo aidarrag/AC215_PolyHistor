@@ -6,7 +6,7 @@ export GIT_COMMIT
 
 .PHONY: run api down pull-data push-data data-status pipeline rebuild fixture rag-example logs test clean lock \
 	test-ingest test-preprocess test-index-images test-index-text test-api test-agent tag tag-batch tag-eval describe describe-tidy eda viewer \
-	exhibit exhibit-viewer cloud-setup release-data deploy-api test-api-live check lint format hook
+	exhibit exhibit-viewer cloud-setup release-data deploy-api test-api-live check lint format hook test-system
 # ---- Run the app ---------------------------------------------------------------------------------------------
 
 ## make run: one command from a fresh clone. First makes data/ match the DVC pointers committed in git (make pull-data:
@@ -262,6 +262,24 @@ test-api:
 	  -v ./packages/polyhistor_search/tests:/repo/packages/polyhistor_search/tests \
 	  api $(PYTEST) tests ../../packages/polyhistor_schema/tests ../../packages/polyhistor_search/tests \
 	  $(call COV,api) --cov=polyhistor_schema --cov=polyhistor_search
+
+## make test-system: the system tests, on the whole app running. Starts every container on the committed 50-painting
+## fixture (DATA_VERSION=fixture: the pipeline builds its catalog and indexes, downloading its 50 images) with fake
+## lenses and no key (no cost), waits for the API, then runs the API's live tests (services/api/tests/test_live.py) and
+## the user's flows through the page's nginx (tests/system/). Not hermetic (it downloads), so it is its own CI job.
+## Leaves the app running at http://localhost:3000; make down stops it.
+SYSTEM_ENV = DATA_VERSION=fixture INGEST_MODE=fixture DOWNLOAD_IMAGES=1 AGENT_FAKE=1 ANTHROPIC_API_KEY=
+test-system:
+	@echo "=== the app on the fixture (the first run builds every image and runs the pipeline: several minutes) ==="
+	$(SYSTEM_ENV) docker compose up --build --detach --quiet-pull chromadb api agent frontend
+	@echo "waiting for the API to answer"
+	@for i in $$(seq 1 60); do curl -sf http://localhost:$${API_HOST_PORT:-8000}/health > /dev/null && exit 0; \
+	  sleep 5; done; echo "the API did not start within 5 minutes"; docker compose logs api; exit 1
+	@echo; echo "=== system: the API (services/api/tests/test_live.py) ==="
+	@$(TEST_RUN) -e API_URL=http://api:8000 -v ./services/api/tests:/repo/services/api/tests api $(PYTEST) \
+	  tests/test_live.py -m system
+	@echo; echo "=== system: the user's flows through the page (tests/system) ==="
+	@$(TEST_RUN) -e APP_URL=http://frontend -v ./tests/system:/repo/tests/system agent $(PYTEST) /repo/tests/system
 
 test-agent:
 	@docker compose build --quiet agent

@@ -77,3 +77,19 @@ def test_refuses_to_build_a_real_version_from_the_fixture(raw_snapshot, monkeypa
     monkeypatch.setenv("DATA_VERSION", "data-v1")
     with pytest.raises(SystemExit, match="only builds DATA_VERSION=fixture"):
         main()
+
+
+def test_the_fixtures_committed_images_are_used_before_any_download(raw_snapshot, monkeypatch, tmp_path):
+    """make fixture and CI take the fixture's images from fixtures/images/ (AIC's server refuses cloud machines)."""
+    fixtures = tmp_path / "fixtures"
+    (fixtures / "images").mkdir(parents=True)
+    (fixtures / "images" / "20684.jpg").write_bytes(b"jpeg")
+    monkeypatch.setenv("FIXTURES_PATH", str(fixtures / "artworks_sample.jsonl"))
+    monkeypatch.setenv("INGEST_MODE", "fixture")
+    monkeypatch.setenv("DATA_VERSION", "fixture")
+    monkeypatch.setenv("DOWNLOAD_IMAGES", "1")
+    downloads = []
+    monkeypatch.setattr("src.main.download_images", lambda artworks: downloads.append(artworks) or 0)
+    main()
+    assert (raw_snapshot / "processed" / "fixture" / "images" / "20684.jpg").read_bytes() == b"jpeg"
+    assert downloads, "what the fixture lacks is still downloaded (the download skips files already there)"
