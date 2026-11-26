@@ -59,8 +59,15 @@ def tag_terms(record: dict, tags: dict | None) -> list[str]:
     """What the API's tag lookup matches: the LLM tags plus the catalog's own subject terms and style."""
     values = [*(record.get("subjects") or []), record.get("style")]
     if tags:
-        values += [*tags.get("subjects", []), *tags.get("themes", []), *tags.get("context", []),
-                   tags.get("place"), tags.get("period"), tags.get("mood"), tags.get("object_type")]
+        values += [
+            *tags.get("subjects", []),
+            *tags.get("themes", []),
+            *tags.get("context", []),
+            tags.get("place"),
+            tags.get("period"),
+            tags.get("mood"),
+            tags.get("object_type"),
+        ]
     return [norm(v) for v in values if v]
 
 
@@ -68,7 +75,7 @@ def overlap(fragment: str, text: str) -> float:
     """Share of the fragment's three-word runs that appear in the text: near 1 for a quote with a small slip (a word
     changed, a parenthesis dropped without "..."), near 0 for a quote the text doesn't contain."""
     words = fragment.split()
-    runs = [" ".join(words[i:i + 3]) for i in range(max(1, len(words) - 2))]
+    runs = [" ".join(words[i : i + 3]) for i in range(max(1, len(words) - 2))]
     return sum(r in text for r in runs) / len(runs)
 
 
@@ -86,22 +93,27 @@ def check(run: dict, api: str) -> bool:
             if record is None:
                 problems.append(f"{aid}: not in the catalog")
                 continue
-            catalog = norm(" ".join(str(record.get(k) or "") for k in ("title", "artist", "medium", "style", "description"))
-                           + " " + " ".join(record.get("subjects") or []))
+            catalog = norm(
+                " ".join(str(record.get(k) or "") for k in ("title", "artist", "medium", "style", "description"))
+                + " "
+                + " ".join(record.get("subjects") or [])
+            )
             for ev in link["evidence"]:
                 kinds[ev["kind"]] += 1
-                if ev["kind"] in ("catalog", "generated"):   # both quote the painting's description
+                if ev["kind"] in ("catalog", "generated"):  # both quote the painting's description
                     if (record.get("description_source") or "catalog") != ev["kind"]:
-                        problems.append(f"{aid}: {ev['kind']} evidence, but its description is "
-                                        f"{record.get('description_source') or 'missing'}")
+                        problems.append(
+                            f"{aid}: {ev['kind']} evidence, but its description is "
+                            f"{record.get('description_source') or 'missing'}"
+                        )
                     fragments = quoted_fragments(ev.get("detail"))
                     if not fragments:
                         unverifiable += 1
                     for f in (f for f in fragments if f not in catalog):
                         if overlap(f, catalog) >= 0.6:
-                            near.append(f"{aid}: catalog quote not word for word: \"{f[:80]}\"")
+                            near.append(f'{aid}: catalog quote not word for word: "{f[:80]}"')
                         else:
-                            problems.append(f"{aid}: catalog quote not in its catalog text: \"{f[:80]}\"")
+                            problems.append(f'{aid}: catalog quote not in its catalog text: "{f[:80]}"')
                 elif ev["kind"] == "tags":
                     named = [norm(t) for t in re.split(r"[;,]", ev.get("detail") or "") if norm(t)]
                     terms = tag_terms(record, tags[aid])
@@ -136,9 +148,13 @@ def main() -> None:
     parser.add_argument("run", nargs="?", help="a saved run (default: the newest in examples/exhibits/)")
     parser.add_argument("--api", default="http://localhost:8000", help="the running API")
     args = parser.parse_args()
-    path = Path(args.run) if args.run else max((REPO / "examples" / "exhibits").glob("*.json"), key=lambda p: p.stat().st_mtime)
+    path = (
+        Path(args.run)
+        if args.run
+        else max((REPO / "examples" / "exhibits").glob("*.json"), key=lambda p: p.stat().st_mtime)
+    )
     run = json.loads(path.read_text(encoding="utf-8"))
-    print(f"{path.name}: \"{run['brief']}\"")
+    print(f'{path.name}: "{run["brief"]}"')
     try:
         ok = check(run, args.api.rstrip("/"))
     except urllib.error.URLError as err:

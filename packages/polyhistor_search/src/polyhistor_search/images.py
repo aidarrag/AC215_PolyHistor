@@ -28,7 +28,6 @@ import faiss
 import numpy as np
 import pyarrow.parquet as pq
 from polyhistor_clip import embed_text, load_model, model_info
-
 from polyhistor_schema import Candidate, SearchFilters, paths
 from polyhistor_schema.logging import duration, log
 
@@ -39,13 +38,17 @@ def _index_meta() -> dict:
     path = paths.index_dir("images") / "index_meta.json"
     meta = json.loads(path.read_text()) if path.exists() else {}
     if meta.get("status") != "built":
-        raise RuntimeError(f"No image index built for {paths.data_version()} ({path}). "
-                           "Build it with `docker compose up --no-deps index-images`")
+        raise RuntimeError(
+            f"No image index built for {paths.data_version()} ({path}). "
+            "Build it with `docker compose up --no-deps index-images`"
+        )
     ours = model_info()
     differs = [k for k in ("clip_model", "pretrained", "weights_revision") if meta.get(k) != ours[k]]
     if differs:
-        raise RuntimeError(f"The image index was built with another CLIP model than polyhistor_clip's ({differs}); "
-                           "rebuild it with FORCE_REBUILD=1")
+        raise RuntimeError(
+            f"The image index was built with another CLIP model than polyhistor_clip's ({differs}); "
+            "rebuild it with FORCE_REBUILD=1"
+        )
     return meta
 
 
@@ -59,20 +62,37 @@ def _index() -> dict:
     ids = [id_map[str(row)] for row in range(len(id_map))]
     vectors = np.load(folder / meta["files"]["embeddings"])
     if not index.ntotal == len(ids) == len(vectors) == meta["count"]:
-        raise RuntimeError(f"Image index files disagree: faiss {index.ntotal}, id_map {len(ids)}, "
-                           f"embeddings {len(vectors)}, index_meta.json {meta['count']} rows")
+        raise RuntimeError(
+            f"Image index files disagree: faiss {index.ntotal}, id_map {len(ids)}, "
+            f"embeddings {len(vectors)}, index_meta.json {meta['count']} rows"
+        )
 
     # FAISS holds no metadata: dates (for filters) and links come from the catalog, aligned with the FAISS rows
-    catalog = pq.read_table(paths.catalog_path(), columns=["artwork_id", "date_start", "source_url", "title"]).to_pydict()
-    titles = dict(zip(catalog["artwork_id"], catalog["title"]))  # for logs only
-    by_id = dict(zip(catalog["artwork_id"], zip(catalog["date_start"], catalog["source_url"])))
+    catalog = pq.read_table(
+        paths.catalog_path(), columns=["artwork_id", "date_start", "source_url", "title"]
+    ).to_pydict()
+    titles = dict(zip(catalog["artwork_id"], catalog["title"], strict=False))  # for logs only
+    by_id = dict(
+        zip(catalog["artwork_id"], zip(catalog["date_start"], catalog["source_url"], strict=False), strict=False)
+    )
     dates = np.array([by_id.get(a, (None, None))[0] for a in ids], dtype=float)  # None -> NaN: no known date
     urls = [by_id.get(a, (None, None))[1] for a in ids]
 
-    log("search_images", "LOADED", f"image index: {index.ntotal:,} vectors in {paths.show(folder / meta['files']['index'])}, "
-        f"CLIP {meta['clip_model']} ({meta['pretrained']})")
-    return {"index": index, "ids": ids, "row_of": {a: i for i, a in enumerate(ids)}, "vectors": vectors, "titles": titles,
-            "dates": dates, "urls": urls}
+    log(
+        "search_images",
+        "LOADED",
+        f"image index: {index.ntotal:,} vectors in {paths.show(folder / meta['files']['index'])}, "
+        f"CLIP {meta['clip_model']} ({meta['pretrained']})",
+    )
+    return {
+        "index": index,
+        "ids": ids,
+        "row_of": {a: i for i, a in enumerate(ids)},
+        "vectors": vectors,
+        "titles": titles,
+        "dates": dates,
+        "urls": urls,
+    }
 
 
 def warm_up() -> None:
@@ -106,11 +126,17 @@ def search_images(
     started = time.time()
     if text is not None:
         query, skip = embed_text(text), None
-        log("search_images", "EMBED", f"brief -> CLIP text encoder -> {len(query)} numbers ({duration(time.time() - started)})")
+        log(
+            "search_images",
+            "EMBED",
+            f"brief -> CLIP text encoder -> {len(query)} numbers ({duration(time.time() - started)})",
+        )
     else:
         if artwork_id not in idx["row_of"]:
-            raise ValueError(f"{artwork_id} has no image vector (not in the catalog, or its image was skipped: "
-                             "see skipped_ids in index_meta.json)")
+            raise ValueError(
+                f"{artwork_id} has no image vector (not in the catalog, or its image was skipped: "
+                "see skipped_ids in index_meta.json)"
+            )
         query, skip = idx["vectors"][idx["row_of"][artwork_id]], artwork_id
         log("search_images", "EMBED", f"more like this: {artwork_id}'s own image vector")
     k = top_k + (skip is not None)  # more like this: one extra, since the painting finds itself first
@@ -121,17 +147,31 @@ def search_images(
     scores, found = idx["index"].search(query.reshape(1, -1).astype("float32"), k, params=params)
 
     results = []
-    for score, row in zip(scores[0], found[0]):
+    for score, row in zip(scores[0], found[0], strict=False):
         if row < 0:  # FAISS pads with -1 when fewer than k rows are allowed
             break
         if idx["ids"][row] == skip:
             continue
-        results.append(Candidate(artwork_id=idx["ids"][row], score=round(float(score), 4), found_by=["image"],
-                                 source_url=idx["urls"][row]))
+        results.append(
+            Candidate(
+                artwork_id=idx["ids"][row],
+                score=round(float(score), 4),
+                found_by=["image"],
+                source_url=idx["urls"][row],
+            )
+        )
     results = results[:top_k]
-    searched = f"{len(rows):,} paintings with a known start year in range" if rows is not None else f"all {idx['index'].ntotal:,} images"
-    log("search_images", "FAISS", f"{len(results)} nearest images among {searched} ({duration(time.time() - started)})\n"
-        "best: " + " · ".join(f"{idx['titles'].get(c.artwork_id, c.artwork_id)} {c.score:.2f}" for c in results[:3]))
+    searched = (
+        f"{len(rows):,} paintings with a known start year in range"
+        if rows is not None
+        else f"all {idx['index'].ntotal:,} images"
+    )
+    log(
+        "search_images",
+        "FAISS",
+        f"{len(results)} nearest images among {searched} ({duration(time.time() - started)})\n"
+        "best: " + " · ".join(f"{idx['titles'].get(c.artwork_id, c.artwork_id)} {c.score:.2f}" for c in results[:3]),
+    )
     return results
 
 
@@ -144,7 +184,7 @@ def neighbours(artwork_ids: list[str], k: int = 3) -> dict[str, list[tuple[str, 
     if len(ids) < 2:
         return {}
     vectors = idx["vectors"][[idx["row_of"][a] for a in ids]].astype("float32")
-    sims = vectors @ vectors.T                     # normalized vectors: dot product = cosine
+    sims = vectors @ vectors.T  # normalized vectors: dot product = cosine
     np.fill_diagonal(sims, -np.inf)
     out = {}
     for i, a in enumerate(ids):

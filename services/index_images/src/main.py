@@ -24,13 +24,12 @@ import hashlib
 import json
 import os
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import faiss
 import numpy as np
 import pandas as pd
 from PIL import Image
-
 from polyhistor_clip import CLIP_MODEL, EMBEDDING_DIM, embed_images, load_model, model_info, use_one_openmp_on_macos
 from polyhistor_schema import Artwork, paths
 from polyhistor_schema.logging import duration, log
@@ -82,14 +81,20 @@ def embed_all(artworks: list[Artwork]) -> tuple[np.ndarray, list[str], list[dict
 def check_vectors(vectors: np.ndarray, ids: list[str], total: int, skipped: list[dict]) -> None:
     """Fail loudly instead of writing a bad index."""
     if len(ids) == 0:
-        raise SystemExit(f"No images could be read under {paths.images_dir()}: were they downloaded? "
-                         "(make pull-data for a versioned dataset; make fixture downloads the fixture's)")
+        raise SystemExit(
+            f"No images could be read under {paths.images_dir()}: were they downloaded? "
+            "(make pull-data for a versioned dataset; make fixture downloads the fixture's)"
+        )
     if len(skipped) > MAX_SKIPPED_FRACTION * total:
-        raise SystemExit(f"{len(skipped)} of {total} images missing or unreadable (over {MAX_SKIPPED_FRACTION:.0%}), "
-                         f"e.g. {skipped[:3]}: is the images folder complete?")
+        raise SystemExit(
+            f"{len(skipped)} of {total} images missing or unreadable (over {MAX_SKIPPED_FRACTION:.0%}), "
+            f"e.g. {skipped[:3]}: is the images folder complete?"
+        )
     if vectors.shape != (len(ids), EMBEDDING_DIM) or len(set(ids)) != len(ids):
-        raise SystemExit(f"{vectors.shape[0]} vectors of {vectors.shape[1]} dims for {len(ids)} ids "
-                         f"({len(set(ids))} distinct); expected one {EMBEDDING_DIM}-dim vector per painting")
+        raise SystemExit(
+            f"{vectors.shape[0]} vectors of {vectors.shape[1]} dims for {len(ids)} ids "
+            f"({len(set(ids))} distinct); expected one {EMBEDDING_DIM}-dim vector per painting"
+        )
     norms = np.linalg.norm(vectors, axis=1)
     if not np.all(np.isfinite(vectors)) or not np.allclose(norms, 1.0, atol=1e-3):
         raise SystemExit(f"Vectors are not all finite and of length 1 (norms {norms.min():.4f}..{norms.max():.4f})")
@@ -113,20 +118,30 @@ def already_built(fingerprint: str) -> bool:
     if meta.get("status") != "built":
         return False
     expected = {**model_info(), "dataset_version": paths.data_version(), "image_fingerprint": fingerprint}
-    changed = [k for k in ("dataset_version", "clip_model", "pretrained", "weights_revision", "image_fingerprint")
-               if meta.get(k) != expected[k]]
+    changed = [
+        k
+        for k in ("dataset_version", "clip_model", "pretrained", "weights_revision", "image_fingerprint")
+        if meta.get(k) != expected[k]
+    ]
     if changed:
         log("index_images", "REBUILD", f"the existing index was built with a different {', '.join(changed)}")
         return False
     try:
-        rows = (faiss.read_index(str(out / INDEX_FILE)).ntotal, len(json.loads((out / ID_MAP_FILE).read_text())),
-                np.load(out / EMBEDDINGS_FILE, mmap_mode="r").shape[0])
+        rows = (
+            faiss.read_index(str(out / INDEX_FILE)).ntotal,
+            len(json.loads((out / ID_MAP_FILE).read_text())),
+            np.load(out / EMBEDDINGS_FILE, mmap_mode="r").shape[0],
+        )
     except Exception as err:
         log("index_images", "REBUILD", f"the existing index files can't be read: {err}"[:300], level="warning")
         return False
     if any(n != meta.get("count") for n in rows):
-        log("index_images", "REBUILD", f"the index files hold {rows} rows, index_meta.json expects {meta.get('count')}",
-            level="warning")
+        log(
+            "index_images",
+            "REBUILD",
+            f"the index files hold {rows} rows, index_meta.json expects {meta.get('count')}",
+            level="warning",
+        )
         return False
     return True
 
@@ -137,13 +152,21 @@ def main() -> None:
     df = pd.read_parquet(paths.catalog_path())
     artworks = [Artwork.from_row(row) for row in df.to_dict(orient="records")]
     out = paths.index_dir("images")
-    log("index_images", "START", f"{len(artworks):,} paintings from {paths.show(paths.catalog_path())}, "
-        f"CLIP {CLIP_MODEL}, writes {paths.show(out)}")
+    log(
+        "index_images",
+        "START",
+        f"{len(artworks):,} paintings from {paths.show(paths.catalog_path())}, "
+        f"CLIP {CLIP_MODEL}, writes {paths.show(out)}",
+    )
     fingerprint = image_fingerprint(artworks)
     if not paths.force_rebuild() and already_built(fingerprint):
         count = json.loads((out / META_FILE).read_text())["count"]
-        log("index_images", "SKIPPED", f"index already built for this data version, CLIP model and image files "
-            f"({count:,} vectors in {paths.show(out / INDEX_FILE)})")
+        log(
+            "index_images",
+            "SKIPPED",
+            f"index already built for this data version, CLIP model and image files "
+            f"({count:,} vectors in {paths.show(out / INDEX_FILE)})",
+        )
         return
 
     out.mkdir(parents=True, exist_ok=True)
@@ -156,8 +179,14 @@ def main() -> None:
     embed_seconds = round(time.time() - started, 1)
     check_vectors(vectors, ids, len(artworks), skipped)
     if skipped:
-        log("index_images", "NO IMAGE", f"{len(skipped)} paintings have no usable image and are left out: "
-            + ", ".join(s["artwork_id"] for s in skipped), level="warning", skipped=skipped)
+        log(
+            "index_images",
+            "NO IMAGE",
+            f"{len(skipped)} paintings have no usable image and are left out: "
+            + ", ".join(s["artwork_id"] for s in skipped),
+            level="warning",
+            skipped=skipped,
+        )
 
     write_index(out, vectors, ids)
     meta = {
@@ -175,13 +204,19 @@ def main() -> None:
         "files": {"index": INDEX_FILE, "id_map": ID_MAP_FILE, "embeddings": EMBEDDINGS_FILE},
         "image_fingerprint": fingerprint,
         "embed_seconds": embed_seconds,
-        "built_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "built_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "dataset_version": paths.data_version(),
     }
     (out / META_FILE).write_text(json.dumps(meta, indent=2))
-    log("index_images", "BUILT", f"{len(ids):,} vectors ({EMBEDDING_DIM} numbers each) in {duration(embed_seconds)} -> "
+    log(
+        "index_images",
+        "BUILT",
+        f"{len(ids):,} vectors ({EMBEDDING_DIM} numbers each) in {duration(embed_seconds)} -> "
         f"{paths.show(out)}: {INDEX_FILE}, {ID_MAP_FILE}, {EMBEDDINGS_FILE}\n"
-        f"details: {paths.show(out / META_FILE)} (model, metric, skipped ids)", vectors=len(ids), skipped=len(skipped))
+        f"details: {paths.show(out / META_FILE)} (model, metric, skipped ids)",
+        vectors=len(ids),
+        skipped=len(skipped),
+    )
 
 
 if __name__ == "__main__":

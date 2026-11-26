@@ -4,11 +4,17 @@ Run with `make test` (inside the index-text container). No model or ChromaDB is 
 import json
 
 import numpy as np
-
 from polyhistor_schema import Artwork
 from src.main import (
-    CHUNKS_FILE, EMBEDDING_MODEL, EMBEDDING_REVISION, EMBEDDINGS_FILE, build_document, chunk, chunk_metadata,
-    restorable, split_document,
+    CHUNKS_FILE,
+    EMBEDDING_MODEL,
+    EMBEDDING_REVISION,
+    EMBEDDINGS_FILE,
+    build_document,
+    chunk,
+    chunk_metadata,
+    restorable,
+    split_document,
 )
 
 
@@ -17,16 +23,26 @@ def words(text: str) -> int:
     return len(text.split())
 
 
-ARTWORK = Artwork(artwork_id="aic:20684", title="Paris Street; Rainy Day", artist="Gustave Caillebotte",
-                  date_display="1877", date_start=1877, medium="Oil on canvas", subjects=["rain", "umbrellas"],
-                  description="A busy intersection in Paris.", source_url="https://www.artic.edu/artworks/20684",
-                  dataset_version="data-v1")
+ARTWORK = Artwork(
+    artwork_id="aic:20684",
+    title="Paris Street; Rainy Day",
+    artist="Gustave Caillebotte",
+    date_display="1877",
+    date_start=1877,
+    medium="Oil on canvas",
+    subjects=["rain", "umbrellas"],
+    description="A busy intersection in Paris.",
+    source_url="https://www.artic.edu/artworks/20684",
+    dataset_version="data-v1",
+)
 
 
 def test_build_document_template():
-    assert build_document(ARTWORK) == ("Paris Street; Rainy Day. Gustave Caillebotte, 1877. Oil on canvas.\n"
-                                       "Subjects: rain, umbrellas.\n"
-                                       "A busy intersection in Paris.")
+    assert build_document(ARTWORK) == (
+        "Paris Street; Rainy Day. Gustave Caillebotte, 1877. Oil on canvas.\n"
+        "Subjects: rain, umbrellas.\n"
+        "A busy intersection in Paris."
+    )
 
 
 def test_short_document_stays_whole():
@@ -70,8 +86,12 @@ def _saved_index(tmp_path, monkeypatch, catalog_sha="abc"):
     folder.mkdir(parents=True)
     (folder / CHUNKS_FILE).write_bytes(b"x")
     np.save(folder / EMBEDDINGS_FILE, np.zeros((1, 2), np.float32))
-    return {"files": {"chunks": CHUNKS_FILE, "embeddings": EMBEDDINGS_FILE}, "embedding_model": EMBEDDING_MODEL,
-            "embedding_revision": EMBEDDING_REVISION, "catalog_sha256": "abc"}
+    return {
+        "files": {"chunks": CHUNKS_FILE, "embeddings": EMBEDDINGS_FILE},
+        "embedding_model": EMBEDDING_MODEL,
+        "embedding_revision": EMBEDDING_REVISION,
+        "catalog_sha256": "abc",
+    }
 
 
 def test_saved_vectors_are_reused_when_everything_matches(tmp_path, monkeypatch):

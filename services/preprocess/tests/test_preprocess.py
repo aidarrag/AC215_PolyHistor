@@ -5,7 +5,6 @@ import json
 
 import pandas as pd
 import pytest
-
 from src.main import clean_html, main, map_aic_record
 
 AIC_RECORD = {

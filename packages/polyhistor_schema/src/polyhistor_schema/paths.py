@@ -63,12 +63,16 @@ def check_ingest_mode() -> None:
     only from the fixture. Ingest and preprocess call this before writing anything."""
     version = data_version()
     if ingest_mode() == "fixture" and version != "fixture":
-        raise SystemExit(f"INGEST_MODE=fixture only builds DATA_VERSION=fixture, not {version}. Get {version} with "
-                         f"`make pull-data`, run the fixture with `make fixture`, or build {version} from AIC "
-                         "with INGEST_MODE=aic")
+        raise SystemExit(
+            f"INGEST_MODE=fixture only builds DATA_VERSION=fixture, not {version}. Get {version} with "
+            f"`make pull-data`, run the fixture with `make fixture`, or build {version} from AIC "
+            "with INGEST_MODE=aic"
+        )
     if ingest_mode() != "fixture" and version == "fixture":
-        raise SystemExit("DATA_VERSION=fixture is reserved for the committed fixture (INGEST_MODE=fixture); "
-                         "give a real pull its own version, e.g. DATA_VERSION=data-v2")
+        raise SystemExit(
+            "DATA_VERSION=fixture is reserved for the committed fixture (INGEST_MODE=fixture); "
+            "give a real pull its own version, e.g. DATA_VERSION=data-v2"
+        )
 
 
 def processed_dir() -> Path:

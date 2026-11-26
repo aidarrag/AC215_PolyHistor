@@ -27,7 +27,7 @@ import statistics
 import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from polyhistor_schema import paths
@@ -36,14 +36,14 @@ from polyhistor_schema.logging import log
 from . import main as tagger
 
 EVAL_SET = Path(__file__).resolve().parents[1] / "eval" / "eval_set.json"
-EVAL_DIR = paths.data_dir() / "tag_eval"            # outside data/tags, which DVC versions
+EVAL_DIR = paths.data_dir() / "tag_eval"  # outside data/tags, which DVC versions
 REPORT_DIR = paths.REPO_ROOT / "reports" / "ms3" / "tagging-eval"
 BASELINE = "tags-v1 (production)"
 # Claude Haiku 5.5 list prices, $ per million tokens (prompts under 100k tokens); the Batch API halves them
 PRICE_IN = float(os.environ.get("TAG_PRICE_IN", "0.10"))
 PRICE_OUT = float(os.environ.get("TAG_PRICE_OUT", "0.50"))
-FULL_RUN = {"aic": 1255, "wikiart": 103250}          # paintings a full run would tag
-COMPARE_FIELDS = ["subjects", "themes", "context", "mood"]   # the viewer's "all tags", present in every version
+FULL_RUN = {"aic": 1255, "wikiart": 103250}  # paintings a full run would tag
+COMPARE_FIELDS = ["subjects", "themes", "context", "mood"]  # the viewer's "all tags", present in every version
 MATERIAL_WORDS = ("ink", "paper", "silk", "seal", "brush", "gold ground", "gold leaf", "scroll", "canvas", "mounting")
 CALM = {"serene", "contemplative"}
 
@@ -62,12 +62,14 @@ def load_cases() -> tuple[list[dict], dict]:
 
 def run_once(prompt: dict, model: str, items: list[dict], workers: int) -> tuple[list[dict], dict]:
     """Tag the eval set once, batched like a full run. Returns (records, meta)."""
-    with_image = [i for i in items if i["image"] is not None]           # one per request, as in a full run
+    with_image = [i for i in items if i["image"] is not None]  # one per request, as in a full run
     without = [i for i in items if i["image"] is None]
     batches = [[i] for i in with_image] + [without[k : k + 20] for k in range(0, len(without), 20)]
     start, records, usage, failures = time.time(), [], Counter(), []
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        for batch, fut in zip(batches, [pool.submit(tagger.tag_batch, b, prompt, model) for b in batches]):
+        for batch, fut in zip(
+            batches, [pool.submit(tagger.tag_batch, b, prompt, model) for b in batches], strict=False
+        ):
             try:
                 recs, use = fut.result()
             except Exception as err:
@@ -75,8 +77,7 @@ def run_once(prompt: dict, model: str, items: list[dict], workers: int) -> tuple
                 continue
             records += recs
             usage.update(use)
-    return records, {"seconds": round(time.time() - start, 1), "requests": len(batches), **usage,
-                     "failures": failures}
+    return records, {"seconds": round(time.time() - start, 1), "requests": len(batches), **usage, "failures": failures}
 
 
 def run_variant(prompt_version: str, model: str, runs: int, workers: int) -> str:
@@ -93,14 +94,31 @@ def run_variant(prompt_version: str, model: str, runs: int, workers: int) -> str
         with (out / f"run-{k}.jsonl").open("w") as f:
             for r in records:
                 f.write(json.dumps(r, ensure_ascii=False) + "\n")
-        meta.update(variant=variant, prompt_version=prompt_version, prompt_sha256=digest, model=model, run=k,
-                    finished=datetime.now(timezone.utc).isoformat(timespec="seconds"), returned=len(records))
+        meta.update(
+            variant=variant,
+            prompt_version=prompt_version,
+            prompt_sha256=digest,
+            model=model,
+            run=k,
+            finished=datetime.now(UTC).isoformat(timespec="seconds"),
+            returned=len(records),
+        )
         (out / f"run-{k}.meta.json").write_text(json.dumps(meta, indent=1))
-        log("tag-eval", variant=variant, run=k, returned=len(records), failures=len(meta["failures"]),
-            seconds=meta["seconds"], input_tokens=meta.get("input_tokens"), output_tokens=meta.get("output_tokens"))
+        log(
+            "tag-eval",
+            variant=variant,
+            run=k,
+            returned=len(records),
+            failures=len(meta["failures"]),
+            seconds=meta["seconds"],
+            input_tokens=meta.get("input_tokens"),
+            output_tokens=meta.get("output_tokens"),
+        )
         if not records:
-            raise SystemExit(f"every request failed, e.g. {meta['failures'][0]['error']}: fix that and rerun "
-                             "(failed runs are left out of the reports)")
+            raise SystemExit(
+                f"every request failed, e.g. {meta['failures'][0]['error']}: fix that and rerun "
+                "(failed runs are left out of the reports)"
+            )
     return variant
 
 
@@ -118,12 +136,18 @@ def read_jsonl(path: Path, ids: set) -> dict:
 
 def load_variants(ids: set) -> dict:
     """{variant: {"runs": [ {id: record} ], "metas": [meta]}}; the baseline first, then by first run date."""
-    base = {**read_jsonl(tagger.tags_path("aic", "tags-v1"), ids), **read_jsonl(tagger.tags_path("wikiart", "tags-v1"), ids)}
+    base = {
+        **read_jsonl(tagger.tags_path("aic", "tags-v1"), ids),
+        **read_jsonl(tagger.tags_path("wikiart", "tags-v1"), ids),
+    }
     variants = {BASELINE: {"runs": [base], "metas": []}} if base else {}
     found = []
     for d in (p for p in EVAL_DIR.iterdir() if p.is_dir()) if EVAL_DIR.exists() else []:
-        metas = [json.loads(p.read_text()) for p in sorted(d.glob("run-*.meta.json"), key=lambda p: int(p.stem.split("-")[1].split(".")[0]))]
-        metas = [m for m in metas if m.get("returned")]              # a run where every request failed is not data
+        metas = [
+            json.loads(p.read_text())
+            for p in sorted(d.glob("run-*.meta.json"), key=lambda p: int(p.stem.split("-")[1].split(".")[0]))
+        ]
+        metas = [m for m in metas if m.get("returned")]  # a run where every request failed is not data
         if metas:
             runs = [read_jsonl(d / f"run-{m['run']}.jsonl", ids) for m in metas]
             found.append((metas[0]["finished"], d.name, {"runs": runs, "metas": metas}))
@@ -161,8 +185,11 @@ def mean(xs):
 def score_run(run: dict, cases: list[dict]) -> dict:
     m = {"returned": len(run) / len(cases)}
     for field in ("object_type", "period", "mood"):
-        hits = [bool(set(as_list(run[c["id"]], field)) & set(c["expect"][field]))
-                for c in cases if field in c["expect"] and c["id"] in run and field in run[c["id"]]]
+        hits = [
+            bool(set(as_list(run[c["id"]], field)) & set(c["expect"][field]))
+            for c in cases
+            if field in c["expect"] and c["id"] in run and field in run[c["id"]]
+        ]
         m[f"{field}_acc"] = mean(hits) if hits else None
     moods = Counter(w.lower() for r in run.values() for w in as_list(r, "mood"))
     total = sum(moods.values()) or 1
@@ -187,11 +214,20 @@ def consistency(runs: list[dict]) -> dict:
         return {}
     out = {}
     for field in ("subjects", "themes"):
-        out[f"{field}_consistency"] = mean([jaccard(set(map(str.lower, as_list(a[i], field))), set(map(str.lower, as_list(b[i], field))))
-                                            for a, b in itertools.combinations(runs, 2) for i in set(a) & set(b)])
+        out[f"{field}_consistency"] = mean(
+            [
+                jaccard(set(map(str.lower, as_list(a[i], field))), set(map(str.lower, as_list(b[i], field))))
+                for a, b in itertools.combinations(runs, 2)
+                for i in set(a) & set(b)
+            ]
+        )
     enum_fields = [f for f in ("object_type", "period", "mood") if any(f in r for run in runs for r in run.values())]
-    agree = [set(as_list(a[i], f)) == set(as_list(b[i], f))
-             for a, b in itertools.combinations(runs, 2) for i in set(a) & set(b) for f in enum_fields]
+    agree = [
+        set(as_list(a[i], f)) == set(as_list(b[i], f))
+        for a, b in itertools.combinations(runs, 2)
+        for i in set(a) & set(b)
+        for f in enum_fields
+    ]
     out["enum_agreement"] = mean(agree)
     return out
 
@@ -203,9 +239,13 @@ def cost(metas: list[dict], runs: list[dict]) -> dict:
     tok_out = mean([m.get("output_tokens", 0) / max(m["returned"], 1) for m in metas])
     per_painting = (tok_in * PRICE_IN + tok_out * PRICE_OUT) / 1e6
     # project per source: AIC requests carry an image each, WikiArt is 20 per request
-    return {"tokens_in": tok_in, "tokens_out": tok_out, "usd_per_1k": per_painting * 1000,
-            "seconds": mean([m["seconds"] for m in metas]),
-            "failures": sum(len(m["failures"]) for m in metas)}
+    return {
+        "tokens_in": tok_in,
+        "tokens_out": tok_out,
+        "usd_per_1k": per_painting * 1000,
+        "seconds": mean([m["seconds"] for m in metas]),
+        "failures": sum(len(m["failures"]) for m in metas),
+    }
 
 
 def summarize(variants: dict, cases: list[dict]) -> list[dict]:
@@ -240,11 +280,31 @@ COLUMNS = [  # (key, header, format, what it means)
     ("mood_acc", "mood hit", "pct", "mood overlaps 'expect' on the 4 cases that have one"),
     ("distinct_moods", "moods", "int", "distinct mood words used across the 40"),
     ("top_mood", "top mood", "pct", "most frequent mood word and its share"),
-    ("calm_share", "serene/contempl.", "pct", "paintings whose mood includes serene or contemplative (v1: the cluster)"),
-    ("mean_overlap", "mean overlap", "pct", "mean tag overlap between any two different paintings: lower = more distinctive"),
+    (
+        "calm_share",
+        "serene/contempl.",
+        "pct",
+        "paintings whose mood includes serene or contemplative (v1: the cluster)",
+    ),
+    (
+        "mean_overlap",
+        "mean overlap",
+        "pct",
+        "mean tag overlap between any two different paintings: lower = more distinctive",
+    ),
     ("near_dups", "pairs ≥60%", "int", "pairs of different paintings sharing ≥60% of their tags"),
-    ("series_pair", "Untitled pair", "pct", "overlap of the two kiri nichol 'Untitled' works: same artist, style, date and no image, so identical tags are expected until images are sent"),
-    ("material_subjects", "material subj.", "pct", "subjects that are materials/format (ink, paper, seal...): should be 0"),
+    (
+        "series_pair",
+        "Untitled pair",
+        "pct",
+        "overlap of the two kiri nichol 'Untitled' works: same artist, style, date and no image, so identical tags are expected until images are sent",
+    ),
+    (
+        "material_subjects",
+        "material subj.",
+        "pct",
+        "subjects that are materials/format (ink, paper, seal...): should be 0",
+    ),
     ("subjects_consistency", "subj. stable", "pct", "same painting, two runs: subject overlap"),
     ("enum_agreement", "enum stable", "pct", "same painting, two runs: identical type/period/mood"),
     ("tokens_in", "tok in", "int", "input tokens per painting"),
@@ -255,13 +315,19 @@ COLUMNS = [  # (key, header, format, what it means)
 
 def write_summary(rows: list[dict]) -> Path:
     REPORT_DIR.mkdir(parents=True, exist_ok=True)
-    lines = ["# Tagging prompt evaluation", "",
-             f"Eval set: `services/tag/eval/eval_set.json` (40 paintings). Baseline: `{BASELINE}`, the tags already on disk.",
-             f"Updated {datetime.now(timezone.utc):%Y-%m-%d %H:%M} UTC by `make tag-eval`. One row per variant, averaged over its runs.", "",
-             "| variant | runs | " + " | ".join(h for _, h, _, _ in COLUMNS) + " |",
-             "|---|---|" + "---|" * len(COLUMNS)]
+    lines = [
+        "# Tagging prompt evaluation",
+        "",
+        f"Eval set: `services/tag/eval/eval_set.json` (40 paintings). Baseline: `{BASELINE}`, the tags already on disk.",
+        f"Updated {datetime.now(UTC):%Y-%m-%d %H:%M} UTC by `make tag-eval`. One row per variant, averaged over its runs.",
+        "",
+        "| variant | runs | " + " | ".join(h for _, h, _, _ in COLUMNS) + " |",
+        "|---|---|" + "---|" * len(COLUMNS),
+    ]
     for r in rows:
-        lines.append(f"| {r['variant']} | {r['runs']} | " + " | ".join(fmt(r.get(k), f) for k, _, f, _ in COLUMNS) + " |")
+        lines.append(
+            f"| {r['variant']} | {r['runs']} | " + " | ".join(fmt(r.get(k), f) for k, _, f, _ in COLUMNS) + " |"
+        )
     lines += ["", "**Columns**", ""] + [f"- **{h}**: {d}" for _, h, _, d in COLUMNS]
     lines += ["", "Per-painting tags for each variant: the other files in this folder."]
     path = REPORT_DIR / "summary.md"
@@ -281,13 +347,21 @@ def short(r: dict | None, fields: list[str]) -> str:
 
 def write_detail(name: str, v: dict, base: dict, cases: list[dict], items: dict) -> Path:
     fields = list(next(iter(v["runs"][0].values()), {}).keys())
-    fields = [f for f in fields if f not in ("artwork_id", "basis", "model", "prompt_version") and not f.endswith("_source")]
+    fields = [
+        f for f in fields if f not in ("artwork_id", "basis", "model", "prompt_version") and not f.endswith("_source")
+    ]
     meta = v["metas"][-1] if v["metas"] else {}
-    lines = [f"# {name}", "",
-             f"Prompt `{meta.get('prompt_version', 'tags-v1')}` (sha256 {meta.get('prompt_sha256', '–')}), model `{meta.get('model', 'claude-haiku-5-5')}`, "
-             f"{len(v['runs'])} run(s). Settings the API kept: `{meta.get('api_settings_kept', '–')}`.", "",
-             "✓/✗ = matches the eval set's expected answer. Run 2 differences: fields whose value changed between runs.", "",
-             "| painting | expected | baseline (tags-v1) | this variant, run 1 | run 2 differences |", "|---|---|---|---|---|"]
+    lines = [
+        f"# {name}",
+        "",
+        f"Prompt `{meta.get('prompt_version', 'tags-v1')}` (sha256 {meta.get('prompt_sha256', '–')}), model `{meta.get('model', 'claude-haiku-5-5')}`, "
+        f"{len(v['runs'])} run(s). Settings the API kept: `{meta.get('api_settings_kept', '–')}`.",
+        "",
+        "✓/✗ = matches the eval set's expected answer. Run 2 differences: fields whose value changed between runs.",
+        "",
+        "| painting | expected | baseline (tags-v1) | this variant, run 1 | run 2 differences |",
+        "|---|---|---|---|---|",
+    ]
     for c in cases:
         i = c["id"]
         r1 = v["runs"][0].get(i)
@@ -303,8 +377,10 @@ def write_detail(name: str, v: dict, base: dict, cases: list[dict], items: dict)
             changed = [f for f in fields if set(map(str.lower, as_list(r1, f))) != set(map(str.lower, as_list(r2, f)))]
             diff = "<br>".join(f"{f}: {', '.join(as_list(r2, f))}" for f in changed).replace("|", "/") or "same"
         title = items[i]["meta"].get("title", "")[:50].replace("|", "/") if i in items else ""
-        lines.append(f"| `{i}`<br>{title}<br>*{c['why']}* | {'<br>'.join(marks)} | {short(base.get(i), COMPARE_FIELDS)} | "
-                     f"{short(r1, fields)} | {diff} |")
+        lines.append(
+            f"| `{i}`<br>{title}<br>*{c['why']}* | {'<br>'.join(marks)} | {short(base.get(i), COMPARE_FIELDS)} | "
+            f"{short(r1, fields)} | {diff} |"
+        )
     path = REPORT_DIR / f"{name.replace('@', '_at_').replace(' ', '_').replace('(', '').replace(')', '')}.md"
     path.write_text("\n".join(lines) + "\n")
     return path
@@ -320,8 +396,19 @@ def report() -> None:
         if name != BASELINE:
             write_detail(name, v, base, cases, items)
     # the same table, short, in the terminal
-    keys = ["object_type_acc", "period_acc", "mood_acc", "distinct_moods", "calm_share", "mean_overlap",
-            "series_pair", "material_subjects", "subjects_consistency", "enum_agreement", "usd_per_1k"]
+    keys = [
+        "object_type_acc",
+        "period_acc",
+        "mood_acc",
+        "distinct_moods",
+        "calm_share",
+        "mean_overlap",
+        "series_pair",
+        "material_subjects",
+        "subjects_consistency",
+        "enum_agreement",
+        "usd_per_1k",
+    ]
     heads = {k: h for k, h, _, _ in COLUMNS}
     forms = {k: f for k, _, f, _ in COLUMNS}
     print(f"\n{'variant':34}" + "".join(f"{heads[k][:12]:>14}" for k in keys))

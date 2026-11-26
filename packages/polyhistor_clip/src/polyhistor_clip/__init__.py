@@ -49,8 +49,10 @@ def use_one_openmp_on_macos() -> None:
     if torch_lib in current.split(":"):
         return
     if os.environ.get("POLYHISTOR_OPENMP_RESTARTED"):
-        raise SystemExit("DYLD_LIBRARY_PATH did not survive the restart (macOS strips it for system Pythons); "
-                         f"run with DYLD_LIBRARY_PATH={torch_lib} set yourself")
+        raise SystemExit(
+            "DYLD_LIBRARY_PATH did not survive the restart (macOS strips it for system Pythons); "
+            f"run with DYLD_LIBRARY_PATH={torch_lib} set yourself"
+        )
     os.environ["DYLD_LIBRARY_PATH"] = ":".join(p for p in [torch_lib, current] if p)
     os.environ["POLYHISTOR_OPENMP_RESTARTED"] = "1"
     os.execv(sys.executable, sys.orig_argv)
@@ -111,5 +113,16 @@ def model_info() -> dict:
     }
 
 
-__all__ = ["CLIP_MODEL", "EMBEDDING_DIM", "MODEL_NAME", "PRETRAINED", "embed_image", "embed_images", "embed_text",
-           "embed_texts", "load_model", "model_info", "use_one_openmp_on_macos"]
+__all__ = [
+    "CLIP_MODEL",
+    "EMBEDDING_DIM",
+    "MODEL_NAME",
+    "PRETRAINED",
+    "embed_image",
+    "embed_images",
+    "embed_text",
+    "embed_texts",
+    "load_model",
+    "model_info",
+    "use_one_openmp_on_macos",
+]

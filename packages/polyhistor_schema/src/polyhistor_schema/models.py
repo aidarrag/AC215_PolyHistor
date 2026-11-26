@@ -29,9 +29,12 @@ class Artwork(BaseModel):
     style: str | None = None
     subjects: list[str] = Field(default_factory=list, description="AIC subject and theme terms")
     description: str | None = None
-    description_source: str | None = Field(default=None, description='"catalog": a curator wrote it (AIC) · '
-                                           '"generated": a model wrote it from the image and metadata (WikiArt, '
-                                           'services/describe) · None: no description')
+    description_source: str | None = Field(
+        default=None,
+        description='"catalog": a curator wrote it (AIC) · '
+        '"generated": a model wrote it from the image and metadata (WikiArt, '
+        "services/describe) · None: no description",
+    )
     description_license: str = Field(default="CC-BY-4.0", description="AIC descriptions are CC-BY 4.0")
     image_url: str | None = Field(default=None, description="IIIF URL")
     image_local_path: str | None = Field(default=None, description="Path relative to the dataset folder")
@@ -143,10 +146,12 @@ EvidenceKind = Literal["catalog", "generated", "tags", "web", "image", "knowledg
 class Evidence(BaseModel):
     """Why a painting belongs to a theme, and where that comes from."""
 
-    kind: EvidenceKind = Field(description="catalog: a curator-written catalog description (AIC) · generated: a "
-                                           "model-written description (WikiArt, description_source=\"generated\") · "
-                                           "tags: the painting's LLM tags · web: a web source · image: what the agent "
-                                           "saw in the image · knowledge: the model's own art-historical knowledge")
+    kind: EvidenceKind = Field(
+        description="catalog: a curator-written catalog description (AIC) · generated: a "
+        'model-written description (WikiArt, description_source="generated") · '
+        "tags: the painting's LLM tags · web: a web source · image: what the agent "
+        "saw in the image · knowledge: the model's own art-historical knowledge"
+    )
     detail: str = Field(description="The quote, the tags, or the observation")
     source_url: str | None = None
 
@@ -194,8 +199,11 @@ class LensResult(BaseModel):
 
     lens: str
     summary: str = Field(description="Two or three sentences: what this lens found")
-    reasoning: str = Field(default="", description="How the lens read the brief, which ideas it weighed, why it "
-                                                   "chose these themes, and what the collection lacked")
+    reasoning: str = Field(
+        default="",
+        description="How the lens read the brief, which ideas it weighed, why it "
+        "chose these themes, and what the collection lacked",
+    )
     themes: list[Theme]
     links: list[PaintingLink]
     pairs: list["Pair"] = Field(default_factory=list, description="Its strongest painting-to-painting relations")
@@ -211,7 +219,7 @@ class Pair(BaseModel):
     type: str = Field(description='"<lens>:<relation>", a type from that lens\'s list')
     explanation: str = Field(description="One sentence: what the two say together")
     evidence: list[Evidence] = Field(min_length=1)
-    proposed_by: str = Field(default="", description="The lens that proposed it, or \"curator\"")
+    proposed_by: str = Field(default="", description='The lens that proposed it, or "curator"')
 
 
 class ExhibitRequest(BaseModel):
@@ -257,8 +265,9 @@ class Section(BaseModel):
     section_id: str = Field(description='"s1", "s2", ...')
     title: str
     idea: str = Field(description="Two or three sentences: the idea, as a wall text")
-    rating: Literal["core", "supporting"] = Field(description="core: the brief is mostly about it (more paintings) · "
-                                                  "supporting: it adds a needed angle")
+    rating: Literal["core", "supporting"] = Field(
+        description="core: the brief is mostly about it (more paintings) · supporting: it adds a needed angle"
+    )
     theme_ids: list[str]
 
 
@@ -267,9 +276,11 @@ class Pick(BaseModel):
 
     artwork_id: str
     section_id: str
-    role: Literal["anchor", "support", "bridge"] = Field(description="anchor: best states the section's idea (one "
-                                                                     "per section) · support · bridge: also ties to "
-                                                                     "another section")
+    role: Literal["anchor", "support", "bridge"] = Field(
+        description="anchor: best states the section's idea (one "
+        "per section) · support · bridge: also ties to "
+        "another section"
+    )
     reason: str
 
 
@@ -279,8 +290,12 @@ class ExhibitResponse(BaseModel):
     brief: str
     exhibit: list[str] = Field(description="The chosen paintings, in order")
     graph: ConceptGraph
-    lenses: dict[str, LensResult] = Field(default_factory=dict, description="Each lens's full result, reasoning included")
-    paintings: dict[str, PaintingSummary] = Field(default_factory=dict, description="Title, artist, date of each painting in the pool")
+    lenses: dict[str, LensResult] = Field(
+        default_factory=dict, description="Each lens's full result, reasoning included"
+    )
+    paintings: dict[str, PaintingSummary] = Field(
+        default_factory=dict, description="Title, artist, date of each painting in the pool"
+    )
     failed_lenses: dict[str, str] = Field(default_factory=dict, description="Lenses that failed, with the reason")
     # The curator's structure (services/agent/src/curator.py). curated_by "rule" means the curator call was skipped or
     # failed and the exhibit is the rule's choice (src/selection.py): then sections and picks are empty
@@ -289,19 +304,25 @@ class ExhibitResponse(BaseModel):
     sections: list[Section] = Field(default_factory=list)
     picks: list[Pick] = Field(default_factory=list, description="One per exhibit painting, in exhibit order")
     bench: dict[str, list[str]] = Field(default_factory=dict, description="Per section_id: alternates, best first")
-    pairs: list[Pair] = Field(default_factory=list, description="Painting-to-painting edges among the exhibit and bench "
-                                                              "(the lenses' and the curator's)")
-    traces: dict[str, list[TraceTurn]] | None = Field(default=None, description="Only with debug: each lens, turn by turn")
+    pairs: list[Pair] = Field(
+        default_factory=list,
+        description="Painting-to-painting edges among the exhibit and bench (the lenses' and the curator's)",
+    )
+    traces: dict[str, list[TraceTurn]] | None = Field(
+        default=None, description="Only with debug: each lens, turn by turn"
+    )
 
 
 class RefineRequest(BaseModel):
     """Body of POST /exhibits/refine/jobs: re-run only the curator on an exhibit's existing research, with the user's
     instruction, keeping the paintings they chose."""
 
-    exhibit: "ExhibitResponse" = Field(description="The exhibit as the page has it (its exhibit list after the user's edits)")
+    exhibit: "ExhibitResponse" = Field(
+        description="The exhibit as the page has it (its exhibit list after the user's edits)"
+    )
     feedback: str = Field(min_length=1, description='What to change, e.g. "drop the war idea, more Dutch painters"')
     keep: list[str] = Field(default_factory=list, description="Paintings that must stay in")
     exhibit_size: int | None = Field(default=None, ge=1, le=15, description="Default: the current exhibit's size")
 
 
-LensResult.model_rebuild()   # LensResult names Pair, defined after it
+LensResult.model_rebuild()  # LensResult names Pair, defined after it

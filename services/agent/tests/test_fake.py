@@ -6,7 +6,6 @@ import json
 
 import pytest
 from fastapi.testclient import TestClient
-
 from polyhistor_schema import ExhibitRequest, ExhibitResponse, LensResult, PaintingSummary
 from src import fake
 from src.lens import available_lenses
@@ -31,10 +30,16 @@ def test_fixture_is_in_the_shared_format_and_covers_every_lens():
         PaintingSummary(**summary)
 
 
-@pytest.mark.parametrize("setting, expected", [
-    ("0", set()), ("", set()), ("1", {"artist", "historical", "literary", "visual"}),
-    ("visual,historical", {"visual", "historical"}), (" Visual , literary ", {"visual", "literary"}),
-])
+@pytest.mark.parametrize(
+    "setting, expected",
+    [
+        ("0", set()),
+        ("", set()),
+        ("1", {"artist", "historical", "literary", "visual"}),
+        ("visual,historical", {"visual", "historical"}),
+        (" Visual , literary ", {"visual", "literary"}),
+    ],
+)
 def test_agent_fake_setting_picks_the_fake_lenses(monkeypatch, setting, expected):
     monkeypatch.setenv("AGENT_FAKE", setting)
     assert fake.fake_lenses(available_lenses()) == expected
@@ -51,7 +56,7 @@ def test_fake_run_is_a_lens_run_with_only_the_paintings_it_links():
     linked = {link.artwork_id for link in run.result.links}
     assert set(run.paintings) == linked
     assert run.trace and "no model was called" in run.trace[0].text
-    assert not run.result.summary.startswith("(Fake lens")   # the brief the fixture was written for: no warning
+    assert not run.result.summary.startswith("(Fake lens")  # the brief the fixture was written for: no warning
 
 
 def test_fake_run_warns_when_the_brief_is_not_the_fixtures():
@@ -104,8 +109,10 @@ def test_exhibits_endpoint_needs_no_api_key_when_every_requested_lens_is_fake(mo
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.setenv("AGENT_FAKE", "1")
     import importlib
+
     from src import main as main_module
-    importlib.reload(main_module)   # FAKE is read at import
+
+    importlib.reload(main_module)  # FAKE is read at import
     client = TestClient(main_module.app)
     assert client.get("/health").json()["fake_lenses"] == available_lenses()
     body = client.post("/exhibits", json={"brief": "The modern city, 1860-1930", "exhibit_size": 5}).json()

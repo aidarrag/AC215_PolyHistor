@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from polyhistor_schema import ExhibitResponse
 from polyhistor_schema.logging import log
 
-KEEP = 50   # finished jobs kept in memory (the oldest are dropped)
+KEEP = 50  # finished jobs kept in memory (the oldest are dropped)
 
 
 @dataclass
@@ -25,19 +25,25 @@ class Job:
     id: str
     brief: str
     started: float = field(default_factory=time.time)
-    status: str = "running"                          # running | done | failed
-    progress: list[dict] = field(default_factory=list)   # {"seconds", "message"}, in order
+    status: str = "running"  # running | done | failed
+    progress: list[dict] = field(default_factory=list)  # {"seconds", "message"}, in order
     result: ExhibitResponse | None = None
     error: str | None = None
 
     def view(self) -> dict:
-        return {"id": self.id, "brief": self.brief, "status": self.status, "progress": self.progress,
-                "seconds": round(time.time() - self.started), "error": self.error,
-                "result": self.result.model_dump() if self.result else None}
+        return {
+            "id": self.id,
+            "brief": self.brief,
+            "status": self.status,
+            "progress": self.progress,
+            "seconds": round(time.time() - self.started),
+            "error": self.error,
+            "result": self.result.model_dump() if self.result else None,
+        }
 
 
 JOBS: dict[str, Job] = {}
-_tasks: set[asyncio.Task] = set()   # held so running jobs aren't garbage-collected
+_tasks: set[asyncio.Task] = set()  # held so running jobs aren't garbage-collected
 
 
 def start(brief: str, run) -> Job:
@@ -55,7 +61,7 @@ def start(brief: str, run) -> Job:
         try:
             job.result = await run(progress)
             job.status = "done"
-        except Exception as err:   # every lens failed, an unknown lens, the API down...
+        except Exception as err:  # every lens failed, an unknown lens, the API down...
             job.status, job.error = "failed", f"{type(err).__name__}: {err}"
             log("agent", "FAILED", f"job {job.id}: {job.error}", level="warning")
 

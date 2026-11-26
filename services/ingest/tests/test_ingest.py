@@ -4,7 +4,6 @@ Run with `make test` (inside the ingest container). No network: AIC is never cal
 import json
 
 import pytest
-
 from src.main import main, pass_query
 
 FIXTURE_LINES = [{"artwork_id": f"aic:{i}", "title": f"Painting {i}"} for i in range(3)]
