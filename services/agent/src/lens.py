@@ -13,7 +13,14 @@ earlier turns) is marked cacheable and re-read at about a tenth of the input pri
 
 Every tool call is recorded by the code (LensResult.tool_calls), and every turn (what Claude said, what it called,
 what came back) goes into a LensRun's trace: the agent viewer (services/agent/viewer/) shows it.
-MAX_TURNS bounds a run: on the last turns Claude must submit what it has.
+MAX_TURNS bounds a run: on the last FORCED_TURNS turns Claude must submit what it has.
+
+Why a lens can fail, and what guards against it: a reply's thinking and its submit_result share llm.MAX_TOKENS. A full
+submission is ~6k tokens and thinking before it can add as much again; a reply cut at the limit arrives as valid JSON
+with its last fields missing (links first). So: the caps (MAX_LINKS, MAX_EVIDENCE) keep submissions small; a cut reply
+is answered "submit again, briefly"; forced turns don't think, so their submission fits; and there are three of them,
+so a cut still has two retries. Each turn logs its stop reason and tokens (TURN), a cut reply what it held (CUT), a
+rejected submission its errors and contents (REJECTED); a lens that fails raises LensFailed with its trace.
 """
 
 import asyncio
@@ -33,6 +40,10 @@ PROMPTS = Path(__file__).parent / "prompts"
 SHARED_PROMPTS = {"common", "orchestrator", "curator"}   # prompt files that aren't lenses
 ORCHESTRATOR_TOOLS = {"get_cards", "image_neighbours"}   # tools only the orchestrator uses; lenses don't see them
 MAX_TURNS = 12
+FORCED_TURNS = 3       # the last 3 turns must submit: a submission cut at MAX_TOKENS on the first still has two retries
+MAX_LINKS = 15         # a submission's size is mostly its links: these two caps keep it well under MAX_TOKENS
+MAX_EVIDENCE = 2       # (llm.py). Asked for in the schema; extra links (the weakest) and evidence are dropped, not
+                       # rejected, so a long submission never costs a turn
 TRACE_RESULT_CHARS = 3000                      # a tool result as kept in the trace
 
 
@@ -57,7 +68,8 @@ def pair_types(lens: str) -> list[str]:
 
 def system_prompt(lens: str, req: ExhibitRequest) -> str:
     text = (PROMPTS / "common.md").read_text() + "\n\n" + (PROMPTS / f"{lens}.md").read_text()
-    for key, value in {"lens": lens, "exhibit_size": req.exhibit_size, "max_turns": MAX_TURNS}.items():
+    for key, value in {"lens": lens, "exhibit_size": req.exhibit_size, "max_turns": MAX_TURNS,
+                       "max_links": MAX_LINKS}.items():
         text = text.replace("{{" + key + "}}", str(value))
     return text
 
@@ -80,8 +92,9 @@ class SubmittedLink(BaseModel):
     artwork_id: str = Field(description="Exactly as a tool returned it, e.g. \"aic:20684\"")
     theme: str = Field(description="The name of one of your themes, exactly as written there")
     strength: float = Field(ge=0, le=1, description="1 = the painting embodies the theme; 0.3 = a loose connection")
-    explanation: str = Field(description="One or two sentences a curator could put on a wall label")
-    evidence: list[Evidence] = Field(min_length=1)
+    explanation: str = Field(description="One sentence a curator could put on a wall label")
+    evidence: list[Evidence] = Field(min_length=1, description=f"One or two pieces, the strongest first (at most "
+                                                                f"{MAX_EVIDENCE} are kept)")
 
 
 class SubmittedPair(BaseModel):
@@ -89,7 +102,7 @@ class SubmittedPair(BaseModel):
     b: str = Field(description="artwork_id of another painting you linked")
     type: str = Field(description="One of your lens's pair types, e.g. \"artist:influence\"")
     explanation: str = Field(description="One sentence: what the two say together")
-    evidence: list[Evidence] = Field(min_length=1)
+    evidence: list[Evidence] = Field(min_length=1, description=f"One or two pieces (at most {MAX_EVIDENCE} are kept)")
 
 
 class Submission(BaseModel):
@@ -98,7 +111,8 @@ class Submission(BaseModel):
                                        "collection lacked")
     summary: str = Field(description="Two or three sentences: what this lens found")
     themes: list[SubmittedTheme] = Field(min_length=1)
-    links: list[SubmittedLink]
+    links: list[SubmittedLink] = Field(description=f"At most {MAX_LINKS}, your strongest (beyond {MAX_LINKS} the "
+                                                   "weakest are dropped)")
     pairs: list[SubmittedPair] = Field(default_factory=list, max_length=5,
                                        description="Up to 5 strong painting pairs among your links; none is fine")
 
@@ -145,6 +159,41 @@ def slug(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
 
 
+class LensFailed(RuntimeError):
+    """A lens that ran out of turns without a valid submission. Carries its trace, so a failed run can be read."""
+
+    def __init__(self, message: str, trace: list[TraceTurn]):
+        super().__init__(message)
+        self.trace = trace
+
+
+def submission_shape(data: dict) -> str:
+    """What a submit_result call actually contained, in one line: the counts and the parts that break the limits
+    the strict schema can't carry (empty themes, links or pairs without evidence, more than 5 pairs, strength
+    outside 0-1). For the log: the model's own account of its mistake is not reliable."""
+    if not isinstance(data, dict):
+        return f"not an object: {type(data).__name__}"
+    themes, links, pairs = (data.get(k) if isinstance(data.get(k), list) else [] for k in ("themes", "links", "pairs"))
+    no_ev = sum(1 for l in links if isinstance(l, dict) and not l.get("evidence"))
+    bad_strength = sum(1 for l in links if isinstance(l, dict) and isinstance(l.get("strength"), (int, float))
+                       and not 0 <= l["strength"] <= 1)
+    pairs_no_ev = sum(1 for p in pairs if isinstance(p, dict) and not p.get("evidence"))
+    parts = [f"{len(themes)} themes", f"{len(links)} links", f"{len(pairs)} pairs"]
+    parts += [f"{no_ev} links without evidence"] * bool(no_ev) + [f"{bad_strength} strengths outside 0-1"] * bool(bad_strength)
+    parts += [f"{pairs_no_ev} pairs without evidence"] * bool(pairs_no_ev)
+    extra = sorted(set(data) - {"reasoning", "summary", "themes", "links", "pairs"})
+    if extra:
+        parts.append(f"unexpected keys {extra}")
+    return ", ".join(parts)
+
+
+def validation_summary(err: ValidationError, limit: int = 6) -> str:
+    """The Pydantic errors in one line: where and what, e.g. 'themes: List should have at least 1 item'."""
+    items = [f"{'.'.join(str(p) for p in e['loc'])}: {e['msg']}" for e in err.errors()]
+    more = f" (+{len(items) - limit} more)" if len(items) > limit else ""
+    return f"{len(items)} error{'s' * (len(items) != 1)}: " + "; ".join(items[:limit]) + more
+
+
 @dataclass
 class LensRun:
     """Everything one lens produced: its result, plus what it saw and did (for the response and the viewer)."""
@@ -155,7 +204,8 @@ class LensRun:
 
 
 def to_result(lens: str, sub: Submission, seen: dict, calls: list[ToolCall]) -> tuple[LensResult, list[str]]:
-    """The submission in the shared format, with theme ids; links to unseen paintings or unknown themes dropped."""
+    """The submission in the shared format, with theme ids; links to unseen paintings or unknown themes dropped, and
+    the caps applied: the MAX_LINKS strongest links (in the order submitted), MAX_EVIDENCE pieces of evidence each."""
     themes = [Theme(theme_id=f"{lens}:{slug(t.name)}", lens=lens, name=t.name, description=t.description,
                     rationale=t.rationale) for t in sub.themes]
     by_name = {t.name.lower(): t.theme_id for t in themes}
@@ -166,12 +216,16 @@ def to_result(lens: str, sub: Submission, seen: dict, calls: list[ToolCall]) -> 
             dropped.append(f"{link.artwork_id} → {link.theme}")
             continue
         links.append(PaintingLink(artwork_id=link.artwork_id, theme_id=theme_id, strength=link.strength,
-                                  explanation=link.explanation, evidence=link.evidence))
+                                  explanation=link.explanation, evidence=link.evidence[:MAX_EVIDENCE]))
+    if len(links) > MAX_LINKS:
+        keep = set(sorted(range(len(links)), key=lambda i: -links[i].strength)[:MAX_LINKS])   # stable: ties keep order
+        dropped += [f"{l.artwork_id} → {l.theme_id} (over {MAX_LINKS} links)" for i, l in enumerate(links) if i not in keep]
+        links = [l for i, l in enumerate(links) if i in keep]
     linked, types = {l.artwork_id for l in links}, set(pair_types(lens))
     pairs = []
     for p in sub.pairs:   # both paintings must be among its kept links, and the type from its own list
         if p.a in linked and p.b in linked and p.a != p.b and p.type in types:
-            pairs.append(Pair(**p.model_dump(), proposed_by=lens))
+            pairs.append(Pair(**p.model_dump(exclude={"evidence"}), evidence=p.evidence[:MAX_EVIDENCE], proposed_by=lens))
         else:
             dropped.append(f"pair {p.a} ↔ {p.b} ({p.type})")
     return LensResult(lens=lens, summary=sub.summary, reasoning=sub.reasoning, themes=themes, links=links,
@@ -196,7 +250,7 @@ async def run_lens(lens: str, req: ExhibitRequest, tools, client=None, model: st
     log("agent", "LENS", f"{lens}: started on \"{req.brief}\"")
 
     for turn in range(1, max_turns + 1):
-        must_submit = turn >= max_turns - 1
+        must_submit = turn > max_turns - FORCED_TURNS
         _cacheable(messages)
         response = await client.messages.create(
             model=model, max_tokens=llm.MAX_TOKENS, system=system_blocks, tools=tool_defs, messages=messages,
@@ -208,10 +262,13 @@ async def run_lens(lens: str, req: ExhibitRequest, tools, client=None, model: st
         tokens["out"] += usage.output_tokens
         messages.append({"role": "assistant", "content": response.content})
         said = " ".join(b.text for b in response.content if b.type == "text").strip()
-        step = TraceTurn(turn=turn, text=said)
+        step = TraceTurn(turn=turn, text=said, stop_reason=response.stop_reason or "", output_tokens=usage.output_tokens)
         trace.append(step)
         if said:
             log("agent", "THINKING", f"{lens}: {said}")
+        log("agent", "TURN", f"{lens}: turn {turn}{' (submit forced)' if must_submit else ''} · stop {response.stop_reason} · "
+            f"{usage.output_tokens:,} tokens out of {llm.MAX_TOKENS:,} · "
+            f"{usage.input_tokens + cached + (getattr(usage, 'cache_creation_input_tokens', 0) or 0):,} in")
         if response.stop_reason == "pause_turn":   # a long server-side web search: let it continue
             continue
 
@@ -219,12 +276,15 @@ async def run_lens(lens: str, req: ExhibitRequest, tools, client=None, model: st
         if response.stop_reason == "max_tokens":
             # Cut at MAX_TOKENS. A strict tool call still comes back as valid JSON, only shorter (a submission with
             # one theme where the lens had five), so it is not accepted: every call is answered with an error
-            log("agent", "LENS", f"{lens}: reply cut at {llm.MAX_TOKENS} tokens on turn {turn}; asked to submit again, briefly")
+            sent = "; ".join(f"submit_result with {submission_shape(u.input)}" if u.name == "submit_result" else u.name
+                             for u in uses) or "no tool call"
+            log("agent", "CUT", f"{lens}: reply cut at {llm.MAX_TOKENS:,} tokens on turn {turn} ({sent}); asked to submit "
+                "again, briefly", level="warning")
             cut = "Your reply was cut off at the length limit before it was complete. Keep each explanation to one sentence and submit again."
             messages.append({"role": "user", "content": [{"type": "tool_result", "tool_use_id": u.id, "content": cut, "is_error": True} for u in uses]
                              or [{"type": "text", "text": cut}]})
             for u in uses:
-                step.calls.append({"name": u.name, "arguments": {} if u.name == "submit_result" else u.input, "is_error": True, "result": cut})
+                step.calls.append({"name": u.name, "arguments": u.input, "is_error": True, "result": cut})
             continue
         if not uses:
             messages.append({"role": "user", "content": [
@@ -249,11 +309,12 @@ async def run_lens(lens: str, req: ExhibitRequest, tools, client=None, model: st
                 return LensRun(result, trace, {a: p for a, p in seen.items() if a in used})
 
         log("agent", "TOOLS", f"{lens}: turn {turn}: " + " · ".join(_describe(u) for u in uses))
-        results = await asyncio.gather(*(_answer(u, tools, seen) for u in uses))
+        results = await asyncio.gather(*(_answer(u, tools, seen, lens) for u in uses))
         messages.append({"role": "user", "content": [r for r, _ in results]})
         for use, (answer, found) in zip(uses, results):
             if use.name == "submit_result":
-                step.calls.append({"name": "submit_result", "arguments": {}, "is_error": True,
+                # Kept whole (arguments included): a rejected submission is what explains a failed lens
+                step.calls.append({"name": "submit_result", "arguments": use.input, "is_error": True,
                                    "result": answer["content"][:TRACE_RESULT_CHARS]})
                 continue
             calls.append(ToolCall(turn=turn, name=use.name, arguments=use.input, is_error=answer["is_error"],
@@ -263,7 +324,7 @@ async def run_lens(lens: str, req: ExhibitRequest, tools, client=None, model: st
             step.calls.append({"name": use.name, "arguments": use.input, "is_error": answer["is_error"],
                                "result": text[:TRACE_RESULT_CHARS], "images": images})
 
-    raise RuntimeError(f"{lens}: no valid result after {max_turns} turns")
+    raise LensFailed(f"{lens}: no valid result after {max_turns} turns", trace)
 
 
 CACHE = {"type": "ephemeral"}
@@ -283,13 +344,15 @@ def _cacheable(messages: list) -> None:
         last["content"][-1]["cache_control"] = CACHE
 
 
-async def _answer(use, tools, seen: dict) -> tuple[dict, list[str]]:
+async def _answer(use, tools, seen: dict, lens: str = "") -> tuple[dict, list[str]]:
     """The tool_result for one tool call (the tool's output, or why it failed), and the paintings it returned."""
     if use.name == "submit_result":
         try:
             Submission(**use.input)
             content, failed = "Submitted.", False
         except ValidationError as err:
+            log("agent", "REJECTED", f"{lens}: submit_result: {validation_summary(err)} · it sent {submission_shape(use.input)}",
+                level="warning")
             content, failed = f"Your submission doesn't match the format; fix these and submit again:\n{err}", True
         return {"type": "tool_result", "tool_use_id": use.id, "content": content, "is_error": failed}, []
     try:

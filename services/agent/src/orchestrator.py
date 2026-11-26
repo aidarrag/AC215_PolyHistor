@@ -21,7 +21,7 @@ from polyhistor_schema import ConceptGraph, ExhibitRequest, ExhibitResponse, Len
 from polyhistor_schema.logging import duration, log
 from src import curator, llm, selection
 from src.fake import fake_lenses, fake_run
-from src.lens import LensRun, available_lenses, run_lens
+from src.lens import LensFailed, LensRun, available_lenses, run_lens
 from src.tools import Tools
 
 
@@ -29,8 +29,10 @@ def _quiet(message: str) -> None:
     """The default progress reporter: nothing (POST /exhibits and the CLI don't stream progress)."""
 
 
-async def run_lenses(req: ExhibitRequest, connect=Tools.connect, client=None, progress=_quiet) -> tuple[dict, dict]:
-    """Every requested lens at once, each with its own tool connection. Returns ({lens: LensRun}, {lens: error})."""
+async def run_lenses(req: ExhibitRequest, connect=Tools.connect, client=None, progress=_quiet,
+                     failed_traces: dict | None = None) -> tuple[dict, dict]:
+    """Every requested lens at once, each with its own tool connection. Returns ({lens: LensRun}, {lens: error}).
+    failed_traces, if given, is filled with the trace of each lens that ran out of turns (LensFailed)."""
     lenses = req.lenses or available_lenses()
     unknown = sorted(set(lenses) - set(available_lenses()))
     if unknown:
@@ -57,6 +59,8 @@ async def run_lenses(req: ExhibitRequest, connect=Tools.connect, client=None, pr
     failed = {lens: f"{type(r).__name__}: {r}" for lens, r in zip(lenses, outcomes) if not isinstance(r, LensRun)}
     for lens, error in failed.items():
         log("agent", "FAILED", f"{lens}: {error}", level="warning")
+    if failed_traces is not None:
+        failed_traces.update({lens: r.trace for lens, r in zip(lenses, outcomes) if isinstance(r, LensFailed)})
     return results, failed
 
 
@@ -141,7 +145,8 @@ async def build_exhibit(req: ExhibitRequest, connect=Tools.connect, client=None,
     started = time.time()
     lens_names = req.lenses or available_lenses()
     progress(f"{len(lens_names)} lenses are reading the collection: {', '.join(lens_names)}")
-    runs, failed = await run_lenses(req, connect=connect, client=client, progress=progress)
+    failed_traces: dict = {}
+    runs, failed = await run_lenses(req, connect=connect, client=client, progress=progress, failed_traces=failed_traces)
     if not runs:
         raise RuntimeError("every lens failed: " + "; ".join(f"{k}: {v}" for k, v in failed.items()))
     lenses = {k: r.result for k, r in runs.items()}
@@ -151,7 +156,7 @@ async def build_exhibit(req: ExhibitRequest, connect=Tools.connect, client=None,
 
     # 3. Curate, or fall back to the rule
     response = dict(brief=req.brief, graph=graph, lenses=lenses, paintings=paintings, failed_lenses=failed,
-                    traces={k: r.trace for k, r in runs.items()} if req.debug else None)
+                    traces={**{k: r.trace for k, r in runs.items()}, **failed_traces} if req.debug else None)
     curation = None
     if use_models:
         progress(f"The curator is organising {len(graph.artwork_ids)} paintings into ideas and choosing {req.exhibit_size}")
