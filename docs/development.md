@@ -17,9 +17,9 @@ Working on one component without running everything.
 | `make exhibit BRIEF="..."` | Trying the agents | Every lens on one brief (or `LENSES=visual`), saved to `examples/exhibits/`. Needs `ANTHROPIC_API_KEY`; costs API credits |
 | `make rag-example` | MS2 evidence | One retrieval flow, brief → retrieved context, saved to `examples/rag_example_01.json` |
 | `make logs` | MS2 evidence | Saves every container's logs to `reports/ms2/logs/` |
-| `make check` | Before a pull request | Everything CI checks, in order: `make lint`, then `make test`. A pull request is merged only when CI passes |
+| `make check` | Optional, before pushing | Everything CI checks, in order: `make lint`, then `make test`. CI runs the same on every push, so this only gets you the answer sooner |
 | `make lint` / `make format` | Before committing | Checks the Python (ruff), the Dockerfiles (hadolint) and the CI workflows (actionlint), each from a pinned image / fixes the format and what ruff can fix safely |
-| `make hook` | Once per clone (needs uv) | Installs the git hook: ruff and small file checks before every commit |
+| `make hook` | Once per clone (needs uv) | Installs the git hook: ruff and small file checks before every commit. Git never installs hooks from a clone, so each person runs this once |
 | `make test` | Before a pull request (`make test-<service>` for one service) | Runs every service's unit and integration tests inside its own container, with coverage (a few minutes; never touches `data/`) |
 | `make eda` | Looking at the data | Profiles the raw AIC records and the WikiArt CSV into `reports/ms3/eda/eda-<v>.html` |
 | `make viewer` | Looking at the data | Paintings with their LLM tags, tag versions side by side, and the EDA report, at http://localhost:8765/services/preprocess/viewer/ |

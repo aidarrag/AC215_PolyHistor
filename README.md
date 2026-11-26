@@ -123,7 +123,9 @@ Every push and pull request now runs the gate on GitHub Actions ([.github/workfl
 
 **Everyone, once:**
 1. Merge `main` into your branch, or rebase onto it. The CI PR reformatted every Python file with ruff, so expect conflicts on older branches. Resolve them, then run `make format`.
-2. Run `make hook` (needs uv) so ruff checks each commit. Before a pull request, run `make check`, or push and read the CI run.
+2. Run `make hook` (needs uv). Git never installs a hook from a clone, so each of us does it once. It then runs ruff and the small file checks on each commit, so format problems are caught before they reach CI.
+
+You don't need to run the tests yourself before a pull request: CI runs them on every push and shows the result on the PR. To get the answer before you push, run `make test-<service>` for one service, or `make check` for everything (slow: it builds every image).
 3. Mark any test that needs the network, real data, a model or a key with `@pytest.mark.system`, so `make test` and CI leave it out.
 
 **Coverage today, and the floor CI enforces** (MS4 asks for at least 50%). When you raise a service's coverage, raise its floor in the Makefile (`$(call COV,<service>,<floor>)`) to just under the new figure:
