@@ -1,0 +1,27 @@
+# The hooks git runs before each commit, once `make hook` has installed them in the clone. If a hook fails, git makes
+# no commit (git commit --no-verify skips them once; CI still checks). Lecture 9 (babykev, step 03), with one change:
+# babykev's hook runs the whole gate, but our tests need Docker and minutes, so the hook runs only the fast checks
+# and CI runs the tests (the lecture's question for a hook: can anything but our code make it fail, or slow it down?).
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+        args: [--allow-multiple-documents]
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: [--maxkb=1000]
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.15.0  # the same ruff as make lint and CI
+    hooks:
+      - id: ruff-format
+      - id: ruff-check
+  - repo: local
+    hooks:
+      - id: no-env-file
+        name: no .env file
+        entry: A .env file holds one machine's settings and secrets. It is never committed
+        language: fail
+        files: (^|/)\.env$

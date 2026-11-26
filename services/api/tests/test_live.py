@@ -13,7 +13,9 @@ import httpx
 import pytest
 
 API_URL = os.environ.get("API_URL", "").rstrip("/")
-pytestmark = pytest.mark.skipif(not API_URL, reason="API_URL not set: these tests need a running API")
+# system: make test excludes these (-m "not system"); make test-api-live selects them (-m system)
+pytestmark = [pytest.mark.system,
+              pytest.mark.skipif(not API_URL, reason="API_URL not set: these tests need a running API")]
 
 
 @pytest.fixture(scope="module")

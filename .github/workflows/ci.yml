@@ -1,0 +1,89 @@
+# CI: the gate, on GitHub's machines, after every push to any branch and on every pull request. It runs the same
+# Makefile targets as a laptop (make lint, make test-<service>), so a green run here means a green run there.
+#
+# Built from the course's templates: Lecture 9's babykev (check.yaml: the same gate as the hook and the terminal, every
+# branch, read-only), the cheese-app-ci-cd pipeline (Lecture 21: each kind of check its own job, coverage reports kept
+# as artifacts, a summary job that fails if any job failed) and cheese-app-v4 (a matrix with fail-fast off, a newer
+# push cancelling an older run). It needs no secret and changes nothing outside this run. Deployment is Milestone 5.
+name: CI
+
+on:
+  push:
+    branches: ["**"]  # every branch, and no tag
+  pull_request:
+  workflow_dispatch:  # a person can also run it from the Actions tab
+
+permissions:
+  contents: read  # the jobs read the code, and change nothing on GitHub
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true  # a newer push to the same branch replaces a run that has not finished
+
+jobs:
+  lint:
+    name: Lint (ruff, hadolint, actionlint)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: make lint
+
+  test:
+    name: Tests, ${{ matrix.service }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false  # one service failing still lets the others report
+      matrix:
+        service: [ingest, preprocess, index-images, index-text, api, agent]
+    steps:
+      - uses: actions/checkout@v4
+      # The images with torch and the CLIP and text models are several GB; the runner starts with about 14 GB free
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
+      # Builds the service's image, then runs its unit and integration tests in it, with coverage and its floor
+      - run: make test-${{ matrix.service }}
+      - name: Coverage in the run's summary
+        if: always()
+        run: |
+          python3 - "${{ matrix.service }}" <<'EOF' >> "$GITHUB_STEP_SUMMARY"
+          import sys, xml.etree.ElementTree as ET
+          service = sys.argv[1]
+          try:
+              rate = float(ET.parse(f"coverage/{service}.xml").getroot().get("line-rate"))
+              print(f"**{service}**: {rate:.0%} of its lines run by its tests")
+          except OSError:
+              print(f"**{service}**: no coverage report (the tests did not finish)")
+          EOF
+      - name: Keep the coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-${{ matrix.service }}
+          path: coverage/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  build:
+    name: Build ${{ matrix.service }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The images that have no tests yet: building them is their check for now
+        service: [frontend, tag, data_versioning]
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f "services/${{ matrix.service }}/Dockerfile" -t "polyhistor-${{ matrix.service }}:ci" .
+
+  summary:
+    name: CI summary
+    if: always()
+    needs: [lint, test, build]
+    runs-on: ubuntu-latest
+    steps:
+      # The one check to require before merging to main (Settings > Branches): it fails if any job above did
+      - run: |
+          echo "lint: ${{ needs.lint.result }} · tests: ${{ needs.test.result }} · builds: ${{ needs.build.result }}"
+          test "${{ needs.lint.result }}" = success
+          test "${{ needs.test.result }}" = success
+          test "${{ needs.build.result }}" = success

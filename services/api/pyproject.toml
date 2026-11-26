@@ -31,3 +31,7 @@ torchvision = [{ index = "pytorch-cpu" }]
 name = "pytorch-cpu"
 url = "https://download.pytorch.org/whl/cpu"
 explicit = true
+
+[tool.pytest.ini_options]
+# A marker is a name a test can carry; -m chooses by it. make test runs -m "not system"; the system tests run on their own
+markers = ["system: needs a running service, real data or a model key (not run by make test)"]

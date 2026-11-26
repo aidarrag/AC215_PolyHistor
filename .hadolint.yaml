@@ -1,0 +1,5 @@
+# hadolint: the linter of our Dockerfiles (make lint; Lecture 9, step 05b). Every rule is on except these.
+ignored:
+  # Pin every apt package's version: Debian's versions change under a fixed base image, so a pin breaks the build
+  # within weeks. Our Python dependencies are pinned by uv.lock; apt installs only git (data_versioning)
+  - DL3008
