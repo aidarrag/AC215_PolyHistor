@@ -17,7 +17,10 @@ Working on one component without running everything.
 | `make exhibit BRIEF="..."` | Trying the agents | Every lens on one brief (or `LENSES=visual`), saved to `examples/exhibits/`. Needs `ANTHROPIC_API_KEY`; costs API credits |
 | `make rag-example` | MS2 evidence | One retrieval flow, brief → retrieved context, saved to `examples/rag_example_01.json` |
 | `make logs` | MS2 evidence | Saves every container's logs to `reports/ms2/logs/` |
-| `make test` | Before a pull request (`make test-<service>` for one service) | Runs every service's tests inside its own container (about a minute; never touches `data/`) |
+| `make check` | Before a pull request | Everything CI checks, in order: `make lint`, then `make test`. A pull request is merged only when CI passes |
+| `make lint` / `make format` | Before committing | Checks the Python (ruff), the Dockerfiles (hadolint) and the CI workflows (actionlint), each from a pinned image / fixes the format and what ruff can fix safely |
+| `make hook` | Once per clone (needs uv) | Installs the git hook: ruff and small file checks before every commit |
+| `make test` | Before a pull request (`make test-<service>` for one service) | Runs every service's unit and integration tests inside its own container, with coverage (a few minutes; never touches `data/`) |
 | `make eda` | Looking at the data | Profiles the raw AIC records and the WikiArt CSV into `reports/ms3/eda/eda-<v>.html` |
 | `make viewer` | Looking at the data | Paintings with their LLM tags, tag versions side by side, and the EDA report, at http://localhost:8765/services/preprocess/viewer/ |
 | `make tag`, `make tag-batch`, `make tag-eval` | Alex only (API credits) | Claude Haiku tags into `data/tags/`; the same through the Batch API at half price; a prompt scored on the 40-painting eval set |
@@ -97,7 +100,41 @@ git tag -a data-v2 -m data-v2 && git push origin data-v2               # on main
 
 Pushing needs write access to the bucket.
 
-## Tests
+## Checks, tests and CI
+
+One gate, run in three places: `make check` in your terminal, the git hook (its fast part) before each commit, and
+GitHub Actions ([.github/workflows/ci.yml](../.github/workflows/ci.yml)) on every push to any branch and every pull
+request. It is the course's pattern (Lecture 9, and the cheese-app CI of Lecture 21).
+
+| Check | Tool | Command | In the hook | In CI |
+| --- | --- | --- | --- | --- |
+| Python format and rules | ruff ([ruff.toml](../ruff.toml)) | `make lint` (`make format` fixes) | yes | job `lint` |
+| Dockerfiles | hadolint ([.hadolint.yaml](../.hadolint.yaml)) | `make lint` | no | job `lint` |
+| CI workflows | actionlint | `make lint` | no | job `lint` |
+| Whitespace, YAML, large files, no `.env` | pre-commit-hooks ([.pre-commit-config.yaml](../.pre-commit-config.yaml)) | `make hook` | yes | no |
+| Unit and integration tests, with coverage | pytest, pytest-cov | `make test`, `make test-<service>` | no: Docker and minutes | job `test`, one per service |
+| Images without tests | docker build | | no | job `build` |
+| System tests | pytest, marked `system` | `make test-api-live` | no | not yet |
+
+The CI summary job fails if any job failed: it is the check to require before merging to `main`.
+
+**Kinds of tests.** Unit: one function. Integration: several of our parts together, with stand-ins for what is
+outside (a temporary three-painting catalog for the API, a fake Claude and fake tools for the agents). Both are
+hermetic (no network, data, ChromaDB, models or key), so they run on every commit. System: the whole program with its
+real parts; they need a running service, so they carry the `system` marker and `make test` leaves them out
+(`-m "not system"`). Today that is `services/api/tests/test_live.py` (`API_URL=... make test-api-live`).
+
+**Coverage.** Every `make test-<service>` measures the service's own code (`src/`, and the shared packages for the
+API), lists the lines no test runs, writes `coverage/<service>.xml` and `coverage/<service>-html/index.html`, and fails
+below the service's floor: 50%, or just under today's level where a service starts lower (ingest 35, index-images 30,
+index-text 45) until its owner raises it. CI shows each service's coverage in the run's summary and keeps the reports
+as artifacts (`coverage-<service>`).
+
+**Adding tests.** Put them in your service's `tests/`; `make test-<service>` and CI pick them up. Mark anything that
+needs the network, real data, a model or a key `@pytest.mark.system`. A new service needs a `test-<service>` target in
+the Makefile and its name in the matrix of `ci.yml`.
+
+### What each test folder covers
 
 Each service has a `tests/` folder (shared packages too). `make test` runs them all, and `make test-<service>` one (`test-ingest`, `test-preprocess`, `test-index-images`, `test-index-text`, `test-api`, `test-agent`), each inside its own container: the tests are mounted at run time rather than baked into the images, and pytest is added on the fly (`uv run --with pytest`), so images and lockfiles don't change. Tests work in temporary folders and never touch `data/`, the network, ChromaDB or the models; the agent's tests use a fake Claude, so they cost nothing.
 
@@ -108,4 +145,5 @@ Each service has a `tests/` folder (shared packages too). `make test` runs them 
 | `services/index_images/tests` | the checks that stop a bad index (no images, too many missing, unnormalized vectors), the image fingerprint |
 | `services/index_text/tests` | the document template, chunking (header, limit, overlap), chunk metadata, when saved vectors may be reused |
 | `services/api/tests` | every endpoint, request validation (422), 503 without indexes, image serving |
+| `services/agent/tests` | the lens loop (tools, submission, caps, cut replies, forced turns, caching), the orchestrator, the curator's checks and fallback, refine, background jobs, the tools against a fake API |
 | `packages/*/tests` | reciprocal rank fusion, `Artwork.from_row`, paths, the guard |
