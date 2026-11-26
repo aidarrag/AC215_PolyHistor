@@ -247,6 +247,8 @@ class TraceTurn(BaseModel):
     turn: int
     text: str = Field(default="", description="What Claude wrote this turn (its stated reasoning)")
     calls: list[dict] = Field(default_factory=list, description="name, arguments, is_error, result (shortened)")
+    stop_reason: str = Field(default="", description="Why the reply ended: tool_use, end_turn, max_tokens, pause_turn")
+    output_tokens: int = Field(default=0, description="Tokens the model wrote this turn (thinking included)")
 
 
 class Section(BaseModel):

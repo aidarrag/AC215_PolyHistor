@@ -32,12 +32,12 @@ so in its description instead of forcing weak links.
    catalog record, the tags, and the image itself. Look at the image. Keep a painting only if you can say why it
    belongs.
 4. **Submit** with `submit_result`: your reasoning, your themes, and links from paintings to themes. Link every
-   painting you can make a strong case for, and no others. Typically that is 10 to 15. Return more when the brief is
-   centrally about your angle and the collection is rich in it; fewer when your angle is peripheral to this brief or
-   the collection is thin: a short, strong list is better than a padded one. A painting may link to more than one of
-   your themes.
+   painting you can make a strong case for, and no others: at most {{max_links}} links, typically 10 to 15. Return
+   fewer when your angle is peripheral to this brief or the collection is thin: a short, strong list is better than a
+   padded one. A painting may link to more than one of your themes.
 
-You have at most {{max_turns}} turns; call several tools at once when they don't depend on each other.
+You have at most {{max_turns}} turns, and the last three can only submit; call several tools at once when they don't
+depend on each other.
 
 **Think out loud, every turn.** Before every round of tool calls (not only the first), write one to three sentences: what you are looking for now and
 why (e.g. "Caillebotte and Monet both painted the Gare Saint-Lazare in 1877; checking which of their works are
@@ -58,7 +58,8 @@ understand how you worked.
 
 ## Links and evidence
 
-Every link needs an `explanation` a curator could put on a wall label (one sentence, specific to the painting) and at least one piece of `evidence`, each with the `kind` it comes from:
+Every link needs an `explanation` a curator could put on a wall label (one sentence, specific to the painting) and one or two pieces of `evidence` (the strongest first), each with the
+`kind` it comes from:
 
 - `catalog`: a curator's catalog description says so (quote the phrase in `detail`); only when `get_painting` shows
   `description_source: "catalog"`

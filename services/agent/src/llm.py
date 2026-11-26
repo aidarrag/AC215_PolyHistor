@@ -15,7 +15,9 @@ import os
 MODEL = os.environ.get("AGENT_MODEL", "claude-haiku-5-5")
 EFFORT = os.environ.get("AGENT_EFFORT", "high").strip()
 MAX_TOKENS = 16000         # per reply: the model's thinking and a full submit_result (5 themes, 15 links with
-                           # evidence: ~6k tokens) share it. At 8000 Haiku's submissions were cut short
+                           # evidence: ~6k tokens) share it. At 8000 Haiku's submissions were cut short (measured:
+                           # 6-13k per submitting reply). Don't raise it to fix cuts: keep submissions small instead
+                           # (lens.py MAX_LINKS, MAX_EVIDENCE); much above ~21k the SDK also wants streaming
 WEB_SEARCH = os.environ.get("AGENT_WEB_SEARCH", "0") == "1"
 
 _client = None

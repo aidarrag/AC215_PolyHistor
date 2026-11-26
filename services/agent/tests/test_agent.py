@@ -134,12 +134,27 @@ def test_tools_instructions_and_the_conversation_so_far_are_cached():
     assert second["messages"][-1]["content"][-1]["cache_control"] == {"type": "ephemeral"}
 
 
-def test_the_last_turns_force_a_submission():
-    claude = FakeClaude(*[reply(tool_use("search_paintings", {"query": "q"}, id=f"t{i}")) for i in range(2)],
+def test_the_last_three_turns_force_a_submission():
+    claude = FakeClaude(*[reply(tool_use("search_paintings", {"query": "q"}, id=f"t{i}")) for i in range(3)],
                         reply(tool_use("submit_result", submission([("aic:1", 0.5)]), id="s")))
-    run(run_lens("visual", REQ, FakeTools(), client=claude, model="fake", max_turns=3))
+    run(run_lens("visual", REQ, FakeTools(), client=claude, model="fake", max_turns=4))
     assert "tool_choice" not in claude.requests[0]
-    assert claude.requests[1]["tool_choice"] == claude.requests[2]["tool_choice"] == {"type": "tool", "name": "submit_result"}
+    forced = {"type": "tool", "name": "submit_result"}
+    assert [r.get("tool_choice") for r in claude.requests[1:]] == [forced] * 3
+
+
+def test_a_long_submission_keeps_its_strongest_links_and_two_pieces_of_evidence(monkeypatch):
+    monkeypatch.setattr(lens_module, "MAX_LINKS", 2)
+    sub = submission([("aic:1", 0.4), ("aic:2", 0.9), ("aic:3", 0.6)])
+    sub["links"][0]["evidence"] *= 3                                    # three pieces of evidence
+    claude = FakeClaude(reply(tool_use("search_paintings", {"query": "q"})), reply(tool_use("submit_result", sub, id="s")))
+    found = run(run_lens("visual", REQ, FakeTools(found=("aic:1", "aic:2", "aic:3")), client=claude, model="fake"))
+    assert [l.artwork_id for l in found.result.links] == ["aic:2", "aic:3"]   # the weakest dropped, order kept
+    sub["links"] = sub["links"][:1]
+    claude = FakeClaude(reply(tool_use("search_paintings", {"query": "q"})), reply(tool_use("submit_result", sub, id="s")))
+    found = run(run_lens("visual", REQ, FakeTools(), client=claude, model="fake"))
+    assert len(found.result.links[0].evidence) == 2
+    assert len(claude.requests) == 2                                    # accepted at once: never sent back
 
 
 def test_orchestrator_runs_lenses_reports_failures_and_prefers_agreement():
