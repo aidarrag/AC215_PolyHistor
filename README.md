@@ -148,7 +148,7 @@ You don't need to run the tests yourself before a pull request: CI runs them on 
 | `packages/polyhistor_clip` | Andrew |
 | `services/frontend`: unit tests of the pure `js/model.js` (`node --test`), ESLint, and an end-to-end run | Alex |
 
-**Coming next:** a system-test job (the whole app on the fixture, the fake lenses, a brief through the page to an exhibit) and more agent tests (Moksha).
+**System tests** run in CI's `system` job (`make test-system`: the whole app on the fixture with fake lenses, a brief through the page to an exhibit). Add a flow of yours to [tests/system/test_app.py](tests/system/test_app.py). **Coming next:** more agent tests (Moksha).
 
 **For Alex** (repository admin): in Settings → Branches, require the **CI summary** check before merging to `main`. Create the `milestone4` branch when we submit.
 

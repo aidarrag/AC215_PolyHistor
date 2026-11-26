@@ -20,6 +20,7 @@ Working on one component without running everything.
 | `make check` | Optional, before pushing | Everything CI checks, in order: `make lint`, then `make test`. CI runs the same on every push, so this only gets you the answer sooner |
 | `make lint` / `make format` | Before committing | Checks the Python (ruff), the Dockerfiles (hadolint) and the CI workflows (actionlint), each from a pinned image / fixes the format and what ruff can fix safely |
 | `make hook` | Once per clone (needs uv) | Installs the git hook: ruff and small file checks before every commit. Git never installs hooks from a clone, so each person runs this once |
+| `make test-system` | Optional; CI runs it | The whole app on the fixture with fake lenses, then the system tests (several minutes; leaves the app running, `make down` stops it) |
 | `make test` | Before a pull request (`make test-<service>` for one service) | Runs every service's unit and integration tests inside its own container, with coverage (a few minutes; never touches `data/`) |
 | `make eda` | Looking at the data | Profiles the raw AIC records and the WikiArt CSV into `reports/ms3/eda/eda-<v>.html` |
 | `make viewer` | Looking at the data | Paintings with their LLM tags, tag versions side by side, and the EDA report, at http://localhost:8765/services/preprocess/viewer/ |
@@ -114,15 +115,20 @@ request. It is the course's pattern (Lecture 9, and the cheese-app CI of Lecture
 | Whitespace, YAML, large files, no `.env` | pre-commit-hooks ([.pre-commit-config.yaml](../.pre-commit-config.yaml)) | `make hook` | yes | no |
 | Unit and integration tests, with coverage | pytest, pytest-cov | `make test`, `make test-<service>` | no: Docker and minutes | job `test`, one per service |
 | Images without tests | docker build | | no | job `build` |
-| System tests | pytest, marked `system` | `make test-api-live` | no | not yet |
+| System tests: the whole app on the fixture | pytest, marked `system` | `make test-system` | no | job `system` |
 
 The CI summary job fails if any job failed: it is the check to require before merging to `main`.
 
 **Kinds of tests.** Unit: one function. Integration: several of our parts together, with stand-ins for what is
 outside (a temporary three-painting catalog for the API, a fake Claude and fake tools for the agents). Both are
 hermetic (no network, data, ChromaDB, models or key), so they run on every commit. System: the whole program with its
-real parts; they need a running service, so they carry the `system` marker and `make test` leaves them out
-(`-m "not system"`). Today that is `services/api/tests/test_live.py` (`API_URL=... make test-api-live`).
+real parts; they need the running app, so they carry the `system` marker and `make test` leaves them out
+(`-m "not system"`). `make test-system` starts every container on the committed 50-painting fixture with fake lenses
+(no key, no cost), waits for the API, and runs them: the API's live tests (`services/api/tests/test_live.py`) and the
+user's flows through the page's nginx (`tests/system/test_app.py`: the page and the API behind it, a search, a brief
+becoming an exhibit of catalog paintings, and the error states: an unknown job, a bad request, refine without a key).
+They download the fixture's images, so they are not hermetic: CI runs them as their own job. The same live API tests
+run against the deployed service with `API_URL=... make test-api-live`.
 
 **Coverage.** Every `make test-<service>` measures the service's own code (`src/`, and the shared packages for the
 API), lists the lines no test runs, writes `coverage/<service>.xml` and `coverage/<service>-html/index.html`, and fails
