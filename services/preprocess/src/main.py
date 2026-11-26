@@ -27,6 +27,7 @@ import re
 import shutil
 import time
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pandas as pd
 from polyhistor_schema import Artwork, paths
@@ -218,14 +219,18 @@ def copy_wikiart_images(artworks: list[Artwork]) -> int:
 
 
 def reuse_images(artworks: list[Artwork]) -> int:
-    """AIC images already downloaded for another built version (same file name) are copied, not downloaded again."""
+    """AIC images we already have are copied, not downloaded again: the fixture's own (fixtures/images/, committed, so
+    make fixture and CI need no download; AIC's image server refuses cloud machines such as CI's), then those of
+    another built version (same file name)."""
     processed_root = paths.data_dir() / "processed"
-    # other built versions, newest first (image_local_path is "images/<n>.jpg", relative to a version folder)
-    others = (
-        sorted((p for p in processed_root.iterdir() if p.is_dir() and p != paths.processed_dir()), reverse=True)
-        if processed_root.is_dir()
-        else []
-    )
+    # Folders that hold images/<n>.jpg (image_local_path is "images/<n>.jpg"): the fixture's folder (next to its
+    # records, FIXTURES_PATH), then the other built versions, newest first
+    fixture_dir = Path(os.environ["FIXTURES_PATH"]).parent if os.environ.get("FIXTURES_PATH") else None
+    others = [fixture_dir] if fixture_dir and (fixture_dir / "images").is_dir() else []
+    if processed_root.is_dir():
+        others += sorted(
+            (p for p in processed_root.iterdir() if p.is_dir() and p != paths.processed_dir()), reverse=True
+        )
     if not others:
         return 0
     paths.images_dir().mkdir(parents=True, exist_ok=True)
@@ -341,7 +346,7 @@ def main() -> None:
     if os.environ.get("DOWNLOAD_IMAGES", "0") == "1":
         reused = reuse_images(aic)
         if reused:
-            log("preprocess", "IMAGES", f"{reused:,} AIC images copied from another built version")
+            log("preprocess", "IMAGES", f"{reused:,} AIC images copied (the fixture's, or another built version's)")
         log("preprocess", "IMAGES", "downloading the AIC images not yet on disk, about 1 per second")
         images = download_images(aic)
     if wikiart:

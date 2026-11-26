@@ -10,6 +10,8 @@
 *.faiss
 *.npy
 images/
+# ... except the fixture's 50 public-domain images: make fixture and CI's system tests need no download
+!/fixtures/images/
 chroma/
 
 # Secrets
