@@ -262,7 +262,7 @@ test-index-text:
 	@docker compose build --quiet index-text
 	@echo; echo "=== index-text ==="
 	@$(TEST_RUN) -v ./services/index_text/tests:/repo/services/index_text/tests index-text $(PYTEST) tests \
-	  $(call COV,index-text,45)
+	  $(call COV,index-text,75)
 
 test-api:
 	@docker compose build --quiet api
