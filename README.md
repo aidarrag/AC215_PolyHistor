@@ -137,7 +137,7 @@ You don't need to run the tests yourself before a pull request: CI runs them on 
 | index-images | 99% | 95 | Andrew | |
 | polyhistor_clip (in the index-images container) | 93% | 90 | Andrew | |
 | preprocess | 53% | 50 | Alex | |
-| index-text | 49% | 45 | Benedict | reach 50, then raise the floor |
+| index-text | 80% | 75 | Benedict | the rest needs the bge model: system tests of token counting, embedding and a full rebuild |
 | ingest | 39% | 35 | Alex | reach 50, then raise the floor |
 
 **Without tests yet** (CI only builds their images). Each needs a `tests/` folder, a `test-<service>` target in the Makefile and a line in the `test` matrix of `ci.yml`; copy `test-agent`:
