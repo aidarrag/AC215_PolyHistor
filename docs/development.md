@@ -132,8 +132,9 @@ run against the deployed service with `API_URL=... make test-api-live`.
 
 **Coverage.** Every `make test-<service>` measures the service's own code (`src/`, and the shared packages for the
 API), lists the lines no test runs, writes `coverage/<service>.xml` and `coverage/<service>-html/index.html`, and fails
-below the service's floor: 50%, or just under today's level where a service starts lower (ingest 35, index-images 30,
-index-text 45) until its owner raises it. CI shows each service's coverage in the run's summary and keeps the reports
+below the service's floor: 50%, or just under today's level where a service starts lower (ingest 35, index-text 45)
+until its owner raises it. A service well above 50% has its floor just under its level, so coverage can't fall
+(index-images 95, polyhistor_clip 90). CI shows each service's coverage in the run's summary and keeps the reports
 as artifacts (`coverage-<service>`).
 
 **Adding tests.** Put them in your service's `tests/`; `make test-<service>` and CI pick them up. Mark anything that
@@ -142,13 +143,14 @@ the Makefile and its name in the matrix of `ci.yml`.
 
 ### What each test folder covers
 
-Each service has a `tests/` folder (shared packages too). `make test` runs them all, and `make test-<service>` one (`test-ingest`, `test-preprocess`, `test-index-images`, `test-index-text`, `test-api`, `test-agent`), each inside its own container: the tests are mounted at run time rather than baked into the images, and pytest is added on the fly (`uv run --with pytest`), so images and lockfiles don't change. Tests work in temporary folders and never touch `data/`, the network, ChromaDB or the models; the agent's tests use a fake Claude, so they cost nothing.
+Each service has a `tests/` folder (shared packages too). `make test` runs them all, and `make test-<service>` one (`test-ingest`, `test-preprocess`, `test-index-images`, `test-polyhistor-clip`, `test-index-text`, `test-api`, `test-agent`), each inside its own container: the tests are mounted at run time rather than baked into the images, and pytest is added on the fly (`uv run --with pytest`), so images and lockfiles don't change. Tests work in temporary folders and never touch `data/`, the network, ChromaDB or the models; the agent's tests use a fake Claude, so they cost nothing.
 
 | Where | Covers |
 | --- | --- |
 | `services/ingest/tests` | the AIC query (description passes, keyset pagination), fixture mode, the fixture/real-version guard, skipping a built version |
 | `services/preprocess/tests` | HTML cleaning, AIC record → `Artwork`, building a catalog and manifest, the guard |
-| `services/index_images/tests` | the checks that stop a bad index (no images, too many missing, unnormalized vectors), the image fingerprint |
+| `services/index_images/tests` | the checks that stop a bad index (no images, too many missing, unnormalized vectors, a vector per id), the image fingerprint, the `CLIP_MODEL` setting, reading images in batches and skipping missing or broken ones, writing the three files row for row, when an existing index is reused, the whole step on a 3-painting catalog (build, skip, `FORCE_REBUILD`) with a fake CLIP |
+| `packages/polyhistor_clip/tests` (`make test-polyhistor-clip`, in the index-images container) | normalized vectors, the image and text helpers with a fake model, `model_info`, the macOS OpenMP restart; one `system` test loads the real model (`ARGS="-m system --no-cov"`) |
 | `services/index_text/tests` | the document template, chunking (header, limit, overlap), chunk metadata, when saved vectors may be reused |
 | `services/api/tests` | every endpoint, request validation (422), 503 without indexes, image serving |
 | `services/agent/tests` | the lens loop (tools, submission, caps, cut replies, forced turns, caching), the orchestrator, the curator's checks and fallback, refine, background jobs, the tools against a fake API |
