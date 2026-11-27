@@ -43,7 +43,7 @@ push-data:
 data-status:
 	@docker compose --profile tools build --quiet data-versioning
 	docker compose run --rm data-versioning status
-	
+
 # ---- Cloud Run (the API as a serverless service; deploy/*.sh, settings from .env) -------------------------------
 
 ## make cloud-setup: once per GCP project, idempotent: APIs, the Artifact Registry repo, the API's runtime service
@@ -60,6 +60,27 @@ release-data:
 ## smoke-test its URL. After every code change. WARM=1 keeps one instance up (a demo); COLD=1 lets it scale to zero.
 deploy-api:
 	bash deploy/cloudrun-deploy.sh $(if $(WARM),--warm,) $(if $(COLD),--cold,)
+
+## make cloud-setup-app: once per project, after cloud-setup: Secret Manager + Compute APIs, the agents' and the page's
+## runtime accounts, ANTHROPIC_API_KEY from .env into the secret (agents' account only), Private Google Access.
+cloud-setup-app:
+	bash deploy/cloudrun-setup-app.sh
+
+## make deploy-agent: the agents next to the API, reachable only from the page (ingress internal), fake lenses unless
+## REAL=1 (spends credits). PUBLIC=1 opens its URL for a smoke test or a demo.
+deploy-agent:
+	bash deploy/cloudrun-deploy-agent.sh $(if $(REAL),--real,) $(if $(PUBLIC),--public,)
+
+## make deploy-frontend: the page (nginx, public) pointed at the two services; smoke test through it.
+deploy-frontend:
+	bash deploy/cloudrun-deploy-frontend.sh
+
+## make deploy-app: api, agents, page, in order; prints the app's URL.
+deploy-app: deploy-api deploy-agent deploy-frontend
+
+## make undeploy-app: delete the three services (images, data release and the secret stay).
+undeploy-app:
+	bash deploy/cloudrun-undeploy.sh
 
 ## make test-api-live: the API's system tests against a running service (tests run in a container, so the compose
 ## API is http://api:8000, not localhost): API_URL=http://api:8000 make test-api-live, or API_URL=https://...run.app
@@ -297,3 +318,7 @@ clean:
 ## make lock: refresh every service's uv.lock after editing its pyproject.toml
 lock:
 	@for s in ingest preprocess index_images index_text api agent data_versioning tag; do echo "== $$s"; (cd services/$$s && uv lock); done
+
+## make cloud-evidence: the deployed services as Cloud Run describes them, their logs and a smoke test, into reports/ms4/cloudrun.
+cloud-evidence:
+	bash deploy/evidence.sh

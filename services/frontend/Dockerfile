@@ -6,8 +6,10 @@ FROM nginx:1.27-alpine
 
 # The image's entrypoint renders /etc/nginx/templates/*.template into /etc/nginx/conf.d/ with envsubst; the filter
 # limits substitution to our two names so nginx's own $variables survive.
-ENV API_UPSTREAM=http://api:8000 AGENT_UPSTREAM=http://agent:8000 \
-    NGINX_ENVSUBST_FILTER='^(API_UPSTREAM|AGENT_UPSTREAM)$'
+# RESOLVER is the DNS server nginx asks for the upstreams' addresses: Docker's in compose, the metadata server on
+# Cloud Run (deploy/cloudrun-deploy-frontend.sh sets 169.254.169.254).
+ENV API_UPSTREAM=http://api:8000 AGENT_UPSTREAM=http://agent:8000 RESOLVER=127.0.0.11 \
+    NGINX_ENVSUBST_FILTER='^(API_UPSTREAM|AGENT_UPSTREAM|RESOLVER)$'
 COPY services/frontend/nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY services/frontend/public /usr/share/nginx/html
 # nginx's worker runs as the nginx user: make the page readable whatever permissions the files had on the host

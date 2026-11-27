@@ -1,0 +1,41 @@
+[1m[32m✔[39;0m[1m Service polyhistor-agent in region us-central1[m
+
+URL:     https://polyhistor-agent-1094849543643.us-central1.run.app
+Ingress: internal
+Traffic:
+  100% [1mLATEST (currently polyhistor-agent-00001-d52)[m
+
+Scaling:     Auto (Min: 0, Max: 20)
+SSH enabled: false
+
+Last updated on 2026-11-27T15:10:10.718255Z by totes.not.a.rus.bot@gmail.com:
+  [1mRevision polyhistor-agent-00001-d52[m
+  Container None
+    Image:           us-central1-docker.pkg.dev/ac-215-project-511620/polyhistor/agent:6e81e1c
+    Port:            8000
+    Memory:          1Gi
+    CPU:             1
+    Env vars:
+      AGENT_CURATOR_MODEL claude-opus-5-5
+      AGENT_EFFORT   high
+      AGENT_FAKE     1
+      AGENT_MODEL    claude-haiku-5-5
+      AGENT_WEB_SEARCH 0
+      API_URL        https://polyhistor-api-7yszj5eita-uc.a.run.app
+      GIT_COMMIT     6e81e1c
+      LOG_FORMAT     json
+    Secrets:
+      ANTHROPIC_API_KEY anthropic-api-key:latest
+    Startup Probe:
+      TCP every 240s
+      Port:          8000
+      Initial delay: 0s
+      Timeout:       240s
+      Failure threshold: 1
+      Type:          Default
+  Service account:   polyhistor-agent@ac-215-project-511620.iam.gserviceaccount.com
+  Concurrency:       20
+  Scaling:
+    Max instances:   1
+  Timeout:           600s
+  CPU Allocation:    CPU is always allocated

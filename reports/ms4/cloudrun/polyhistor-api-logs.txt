@@ -1,0 +1,73 @@
+2026-11-27 15:51:03 GET 200 https://polyhistor-api-7yszj5eita-uc.a.run.app/artworks/aic:56905
+2026-11-27 15:51:03 GET 200 https://polyhistor-api-7yszj5eita-uc.a.run.app/images/8991.jpg
+2026-11-27 15:51:04
+2026-11-27 15:51:04
+2026-11-27 15:51:11
+2026-11-27 15:51:11
+2026-11-27 15:51:12 Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]
+2026-11-27 15:51:12 Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]
+2026-11-27 15:51:12 Loading weights:   6%|▌         | 11/199 [00:00<00:01, 96.83it/s]
+2026-11-27 15:51:12 Loading weights:  11%|█         | 21/199 [00:00<00:01, 147.12it/s]
+2026-11-27 15:51:12 Loading weights:  11%|█         | 21/199 [00:00<00:02, 83.18it/s]
+2026-11-27 15:51:12 Loading weights:  18%|█▊        | 36/199 [00:00<00:01, 142.71it/s]
+2026-11-27 15:51:12 Loading weights:  23%|██▎       | 45/199 [00:00<00:01, 134.05it/s]
+2026-11-27 15:51:13 Loading weights:  34%|███▎      | 67/199 [00:00<00:00, 162.84it/s]
+2026-11-27 15:51:13 Loading weights:  30%|██▉       | 59/199 [00:00<00:01, 112.92it/s]
+2026-11-27 15:51:13 Loading weights:  42%|████▏     | 83/199 [00:00<00:00, 151.43it/s]
+2026-11-27 15:51:13 Loading weights:  36%|███▌      | 71/199 [00:00<00:01, 104.90it/s]
+2026-11-27 15:51:13 Loading weights:  51%|█████▏    | 102/199 [00:00<00:00, 140.01it/s]
+2026-11-27 15:51:13 Loading weights:  41%|████      | 82/199 [00:00<00:01, 104.75it/s]
+2026-11-27 15:51:13 Loading weights:  48%|████▊     | 96/199 [00:00<00:00, 107.90it/s]
+2026-11-27 15:51:13 Loading weights:  58%|█████▊    | 116/199 [00:00<00:00, 138.93it/s]
+2026-11-27 15:51:13 Loading weights:  58%|█████▊    | 116/199 [00:00<00:00, 132.91it/s]
+2026-11-27 15:51:13 Loading weights:  65%|██████▌   | 130/199 [00:00<00:00, 124.78it/s]
+2026-11-27 15:51:13 Loading weights:  73%|███████▎  | 145/199 [00:01<00:00, 175.10it/s]
+2026-11-27 15:51:13 Loading weights:  76%|███████▌  | 151/199 [00:01<00:00, 146.41it/s]
+2026-11-27 15:51:13 Loading weights:  84%|████████▍ | 167/199 [00:01<00:00, 110.69it/s]
+2026-11-27 15:51:13 Loading weights:  85%|████████▌ | 170/199 [00:01<00:00, 183.07it/s]
+2026-11-27 15:51:13 Loading weights:  95%|█████████▍| 189/199 [00:01<00:00, 112.40it/s]
+2026-11-27 15:51:13 Loading weights: 100%|██████████| 199/199 [00:01<00:00, 127.05it/s]
+2026-11-27 15:51:13 Loading weights:  90%|█████████ | 180/199 [00:01<00:00, 102.77it/s]
+2026-11-27 15:51:13 Loading weights: 100%|██████████| 199/199 [00:01<00:00, 132.47it/s]
+2026-11-27 15:51:14
+2026-11-27 15:51:14
+2026-11-27 15:51:14
+2026-11-27 15:51:14
+2026-11-27 15:51:14
+2026-11-27 15:51:14
+2026-11-27 15:52:07 GET 200 https://polyhistor-api-7yszj5eita-uc.a.run.app/images/56905.jpg
+2026-11-27 15:52:07 GET 200 https://polyhistor-api-7yszj5eita-uc.a.run.app/images/16571.jpg
+2026-11-27 15:52:19 GET 200 https://polyhistor-api-7yszj5eita-uc.a.run.app/images/14655.jpg
+2026-11-27 15:52:19 GET 200 https://polyhistor-api-7yszj5eita-uc.a.run.app/images/80607.jpg
+2026-11-27 15:52:19 GET 200 https://polyhistor-api-7yszj5eita-uc.a.run.app/images/28560.jpg
+2026-11-27 15:52:27 GET 200 https://polyhistor-api-7yszj5eita-uc.a.run.app/artworks/aic:11723
+2026-11-27 15:52:28 GET 200 https://polyhistor-api-7yszj5eita-uc.a.run.app/artworks/aic:20684
+2026-11-27 15:52:35 GET 200 https://polyhistor-api-7yszj5eita-uc.a.run.app/artworks/aic:8991
+2026-11-27 15:52:58 GET 200 https://polyhistor-api-7yszj5eita-uc.a.run.app/artworks/aic:27992
+2026-11-27 15:58:26 GET 200 https://polyhistor-api-7yszj5eita-uc.a.run.app/health
+2026-11-27 15:58:27 GET 200 https://polyhistor-api-7yszj5eita-uc.a.run.app/images/20684.jpg
+2026-11-27 15:58:28 GET 200 https://polyhistor-api-7yszj5eita-uc.a.run.app/health
+2026-11-27 16:03:07
+2026-11-27 16:03:09
+2026-11-27 16:03:15
+2026-11-27 16:03:16 Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]
+2026-11-27 16:03:16 Loading weights:  17%|█▋        | 33/199 [00:00<00:00, 308.05it/s]
+2026-11-27 16:03:16 Loading weights:  32%|███▏      | 64/199 [00:00<00:00, 244.05it/s]
+2026-11-27 16:03:16 Loading weights:  45%|████▌     | 90/199 [00:00<00:00, 216.75it/s]
+2026-11-27 16:03:16 Loading weights:  57%|█████▋    | 113/199 [00:00<00:00, 206.78it/s]
+2026-11-27 16:03:17 Loading weights:  67%|██████▋   | 134/199 [00:00<00:00, 193.03it/s]
+2026-11-27 16:03:17 Loading weights:  77%|███████▋  | 154/199 [00:00<00:00, 190.44it/s]
+2026-11-27 16:03:17 Loading weights:  87%|████████▋ | 174/199 [00:00<00:00, 180.34it/s]
+2026-11-27 16:03:17 Loading weights: 100%|██████████| 199/199 [00:00<00:00, 205.89it/s]
+2026-11-27 16:03:18
+2026-11-27 16:03:18
+2026-11-27 16:03:18
+2026-11-27 16:03:28 GET 200 https://polyhistor-api-7yszj5eita-uc.a.run.app/health
+2026-11-27 16:03:28 POST 200 https://polyhistor-api-7yszj5eita-uc.a.run.app/search
+2026-11-27 16:03:28
+2026-11-27 16:03:29
+2026-11-27 16:03:29
+2026-11-27 16:03:31
+2026-11-27 16:03:31
+2026-11-27 16:03:31
+2026-11-27 16:03:31

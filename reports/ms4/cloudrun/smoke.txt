@@ -1,0 +1,11 @@
+# 2026-11-27T16:07Z · https://polyhistor-frontend-7yszj5eita-uc.a.run.app
+/  200  3216 bytes  0.214601s
+/api/health  200  261 bytes  0.273268s
+/agent/health  200  231 bytes  0.196496s
+/api/images/20684.jpg  200  45491 bytes  0.673408s
+
+# /api/health
+{"status":"ok","catalog_size":12534,"catalog":"/bucket/releases/data-v2/processed/data-v2/artworks.parquet","versions":{"dataset_version":"data-v2","clip_model":"ViT-B-32/laion2b_s34b_b79k","text_embedding_model":"BAAI/bge-base-en-v1.5","git_commit":"6e81e1c"}}
+
+# /agent/health
+{"status":"ok","model":"claude-haiku-5-5","lenses":["artist","historical","literary","visual"],"fake_lenses":["artist","historical","literary","visual"],"api_url":"https://polyhistor-api-7yszj5eita-uc.a.run.app","web_search":false}
