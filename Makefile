@@ -5,7 +5,7 @@ GIT_COMMIT := $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
 export GIT_COMMIT
 
 .PHONY: run api down pull-data push-data data-status pipeline rebuild fixture rag-example logs test clean lock \
-	test-ingest test-preprocess test-index-images test-index-text test-api test-agent tag tag-batch tag-eval describe describe-tidy eda viewer \
+	test-ingest test-preprocess test-index-images test-polyhistor-clip test-index-text test-api test-agent tag tag-batch tag-eval describe describe-tidy eda viewer \
 	exhibit exhibit-viewer cloud-setup release-data deploy-api test-api-live check lint format hook test-system test-tag test-data-versioning test-frontend
 # ---- Run the app ---------------------------------------------------------------------------------------------
 
@@ -248,10 +248,10 @@ COV_FLOOR = 50
 COV = -m "not system" --cov=src --cov-report=term-missing --cov-report=xml:/coverage/$(1).xml \
 	--cov-report=html:/coverage/$(1)-html --cov-fail-under=$(or $(2),$(COV_FLOOR))
 TEST_RUN = docker compose run --rm --no-deps -e COVERAGE_FILE=/tmp/.coverage -v ./coverage:/coverage
-test: test-ingest test-preprocess test-index-images test-index-text test-api test-agent test-tag test-data-versioning test-frontend
+test: test-ingest test-preprocess test-index-images test-polyhistor-clip test-index-text test-api test-agent test-tag test-data-versioning test-frontend
 
-# ingest, index-images and index-text start below 50% (39, 34, 49): their floors sit just under where they are today,
-# so coverage can't fall, and their owners raise them to 50
+# ingest and index-text start below 50% (39, 49): their floors sit just under where they are today, so coverage can't
+# fall, and their owners raise them to 50
 test-ingest:
 	@docker compose build --quiet ingest
 	@echo "=== ingest ==="
@@ -267,13 +267,23 @@ test-index-images:
 	@docker compose build --quiet index-images
 	@echo; echo "=== index-images ==="
 	@$(TEST_RUN) -v ./services/index_images/tests:/repo/services/index_images/tests index-images $(PYTEST) tests \
-	  $(call COV,index-images,30)
+	  $(call COV,index-images,95)
+
+## make test-polyhistor-clip: the shared CLIP package (packages/polyhistor_clip), in the index-images container, which has
+## it installed; coverage of the package itself. ARGS="-m system --no-cov" runs the test that loads the real model instead.
+test-polyhistor-clip:
+	@docker compose build --quiet index-images
+	@echo; echo "=== polyhistor-clip (packages/polyhistor_clip) ==="
+	@$(TEST_RUN) -v ./packages/polyhistor_clip/tests:/repo/packages/polyhistor_clip/tests index-images $(PYTEST) \
+	  ../../packages/polyhistor_clip/tests -m "not system" --cov=polyhistor_clip --cov-report=term-missing \
+	  --cov-report=xml:/coverage/polyhistor-clip.xml --cov-report=html:/coverage/polyhistor-clip-html \
+	  --cov-fail-under=90 $(ARGS)
 
 test-index-text:
 	@docker compose build --quiet index-text
 	@echo; echo "=== index-text ==="
 	@$(TEST_RUN) -v ./services/index_text/tests:/repo/services/index_text/tests index-text $(PYTEST) tests \
-	  $(call COV,index-text,45)
+	  $(call COV,index-text,75)
 
 test-api:
 	@docker compose build --quiet api

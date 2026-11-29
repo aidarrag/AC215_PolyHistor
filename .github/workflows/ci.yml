@@ -34,7 +34,7 @@ jobs:
     strategy:
       fail-fast: false  # one service failing still lets the others report
       matrix:
-        service: [ingest, preprocess, index-images, index-text, api, agent, tag, data-versioning, frontend]
+        service: [ingest, preprocess, index-images, polyhistor-clip, index-text, api, agent, tag, data-versioning, frontend]
     steps:
       - uses: actions/checkout@v4
       # The images with torch and the CLIP and text models are several GB; the runner starts with about 14 GB free
