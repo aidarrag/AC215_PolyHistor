@@ -137,13 +137,14 @@ You don't need to run the tests yourself before a pull request: CI runs them on 
 | preprocess | 53% | 50 | Alex | |
 | index-text | 49% | 45 | Benedict | reach 50, then raise the floor |
 | ingest | 97% | 90 | Alex | |
+| tag | 56% | 52 | Alex | |
+| data_versioning (bash; tests, no coverage figure) | — | — | Alex | |
 | index-images | 34% | 30 | Andrew | reach 50, then raise the floor |
 
 **Without tests yet** (CI only builds their images). Each needs a `tests/` folder, a `test-<service>` target in the Makefile and a line in the `test` matrix of `ci.yml`; copy `test-agent`:
 
 | Service | Owner |
 | --- | --- |
-| `services/tag`, `services/data_versioning` | Alex |
 | `services/describe` | Kyle |
 | `packages/polyhistor_clip` | Andrew |
 | `services/frontend`: unit tests of the pure `js/model.js` (`node --test`), ESLint, and an end-to-end run | Alex |

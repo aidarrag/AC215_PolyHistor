@@ -34,7 +34,7 @@ jobs:
     strategy:
       fail-fast: false  # one service failing still lets the others report
       matrix:
-        service: [ingest, preprocess, index-images, index-text, api, agent]
+        service: [ingest, preprocess, index-images, index-text, api, agent, tag, data-versioning]
     steps:
       - uses: actions/checkout@v4
       # The images with torch and the CLIP and text models are several GB; the runner starts with about 14 GB free
@@ -70,7 +70,7 @@ jobs:
       fail-fast: false
       matrix:
         # The images that have no tests yet: building them is their check for now
-        service: [frontend, tag, data_versioning]
+        service: [frontend]
     steps:
       - uses: actions/checkout@v4
       - run: docker build -f "services/${{ matrix.service }}/Dockerfile" -t "polyhistor-${{ matrix.service }}:ci" .

@@ -6,7 +6,7 @@ export GIT_COMMIT
 
 .PHONY: run api down pull-data push-data data-status pipeline rebuild fixture rag-example logs test clean lock \
 	test-ingest test-preprocess test-index-images test-index-text test-api test-agent tag tag-batch tag-eval describe describe-tidy eda viewer \
-	exhibit exhibit-viewer cloud-setup release-data deploy-api test-api-live check lint format hook test-system
+	exhibit exhibit-viewer cloud-setup release-data deploy-api test-api-live check lint format hook test-system test-tag test-data-versioning
 # ---- Run the app ---------------------------------------------------------------------------------------------
 
 ## make run: one command from a fresh clone. First makes data/ match the DVC pointers committed in git (make pull-data:
@@ -248,7 +248,7 @@ COV_FLOOR = 50
 COV = -m "not system" --cov=src --cov-report=term-missing --cov-report=xml:/coverage/$(1).xml \
 	--cov-report=html:/coverage/$(1)-html --cov-fail-under=$(or $(2),$(COV_FLOOR))
 TEST_RUN = docker compose run --rm --no-deps -e COVERAGE_FILE=/tmp/.coverage -v ./coverage:/coverage
-test: test-ingest test-preprocess test-index-images test-index-text test-api test-agent
+test: test-ingest test-preprocess test-index-images test-index-text test-api test-agent test-tag test-data-versioning
 
 # ingest, index-images and index-text start below 50% (39, 34, 49): their floors sit just under where they are today,
 # so coverage can't fall, and their owners raise them to 50
@@ -322,3 +322,15 @@ lock:
 ## make cloud-evidence: the deployed services as Cloud Run describes them, their logs and a smoke test, into reports/ms4/cloudrun.
 cloud-evidence:
 	bash deploy/evidence.sh
+
+## make test-tag: the tagger with a fake Claude (prompts, cleaning, inputs, requests, whole runs), the sample and the eval metrics.
+test-tag:
+	@docker compose build --quiet tag
+	@echo; echo "=== tag ==="
+	@$(TEST_RUN) --entrypoint "" -v ./services/tag/tests:/repo/services/tag/tests tag $(PYTEST) tests $(call COV,tag,52)
+
+## make test-data-versioning: dvc_tool.sh on a throwaway git repo with a fake dvc (bash: no coverage figure).
+test-data-versioning:
+	@docker compose build --quiet data-versioning
+	@echo; echo "=== data-versioning ==="
+	@docker compose run --rm --no-deps --entrypoint "" -w /opt/data_versioning data-versioning $(PYTEST) /repo/services/data_versioning/tests
