@@ -255,7 +255,7 @@ test: test-ingest test-preprocess test-index-images test-index-text test-api tes
 test-ingest:
 	@docker compose build --quiet ingest
 	@echo "=== ingest ==="
-	@$(TEST_RUN) -v ./services/ingest/tests:/repo/services/ingest/tests ingest $(PYTEST) tests $(call COV,ingest,35)
+	@$(TEST_RUN) -v ./services/ingest/tests:/repo/services/ingest/tests ingest $(PYTEST) tests $(call COV,ingest,90)
 
 test-preprocess:
 	@docker compose build --quiet preprocess

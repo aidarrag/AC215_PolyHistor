@@ -1,10 +1,10 @@
 # PolyHistor
 
-An AI assistant for art curators. 
+An AI assistant for art curators.
 
 Write a thematic prompt, such as *the modern city, 1860–1930*, and PolyHistor's agents will retrieve paintings and conceptual relationships (visual, artist, historical, literary) while a curator agent merges them into an exhibit. Then, explore the concept graph of paintings.
 
-The collection is the Art Institute of Chicago's public-domain paintings plus, 10,660 WikiArt paintings with generated descriptions. Search runs two ways at once: **by text**, comparing the brief with each painting's associated text embeddings, and **by image**, through CLIP. 
+The collection is the Art Institute of Chicago's public-domain paintings plus, 10,660 WikiArt paintings with generated descriptions. Search runs two ways at once: **by text**, comparing the brief with each painting's associated text embeddings, and **by image**, through CLIP.
 
 ![The concept-graph page: the brief, the exhibit, and the graph of themes by lens with the paintings inside](reports/ms3/frontend/01-generate-review.png)
 
@@ -136,7 +136,7 @@ You don't need to run the tests yourself before a pull request: CI runs them on 
 | api (+ shared packages) | 78% | 50 | Moksha | |
 | preprocess | 53% | 50 | Alex | |
 | index-text | 49% | 45 | Benedict | reach 50, then raise the floor |
-| ingest | 39% | 35 | Alex | reach 50, then raise the floor |
+| ingest | 97% | 90 | Alex | |
 | index-images | 34% | 30 | Andrew | reach 50, then raise the floor |
 
 **Without tests yet** (CI only builds their images). Each needs a `tests/` folder, a `test-<service>` target in the Makefile and a line in the `test` matrix of `ci.yml`; copy `test-agent`:
