@@ -139,13 +139,13 @@ You don't need to run the tests yourself before a pull request: CI runs them on 
 | preprocess | 53% | 50 | Alex | |
 | index-text | 80% | 75 | Benedict | the rest needs the bge model: system tests of token counting, embedding and a full rebuild |
 | ingest | 39% | 35 | Alex | reach 50, then raise the floor |
+| describe (in the preprocess container) | 99% | 95 | Kyle | the real model runs only in one `system` test, by hand on a Mac |
 
 **Without tests yet** (CI only builds their images). Each needs a `tests/` folder, a `test-<service>` target in the Makefile and a line in the `test` matrix of `ci.yml`; copy `test-agent`:
 
 | Service | Owner |
 | --- | --- |
 | `services/tag`, `services/data_versioning` | Alex |
-| `services/describe` | Kyle |
 | `services/frontend`: unit tests of the pure `js/model.js` (`node --test`), ESLint, and an end-to-end run | Alex |
 
 **System tests** run in CI's `system` job (`make test-system`: the whole app on the fixture with fake lenses, a brief through the page to an exhibit). Add a flow of yours to [tests/system/test_app.py](tests/system/test_app.py). **Coming next:** more agent tests (Moksha).
