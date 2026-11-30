@@ -154,7 +154,7 @@ You don't need to run the tests yourself before a pull request: CI runs them on 
 
 **System tests** run in CI's `system` job (`make test-system`: the whole app on the fixture with fake lenses, a brief through the page to an exhibit). Add a flow of yours to [tests/system/test_app.py](tests/system/test_app.py). **Coming next:** more agent tests (Moksha).
 
-**For Alex** (repository admin): in Settings → Branches, add a rule for `main`: require a pull request before merging, require the **CI summary** status check, and require branches to be up to date before merging. Create the `milestone4` branch when we submit.
+**For Alex** (repository admin): in Settings → Branches, add a rule for `main`: require a pull request before merging (0 approvals, so we can merge our own PRs), require the **CI summary** status check, require branches to be up to date before merging, and **do not allow bypassing the above settings** ("Include administrators"), so admins can't push to `main` directly either. Create the `milestone4` branch when we submit.
 
 ## MS3 evidence
 

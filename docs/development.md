@@ -146,7 +146,9 @@ on your own branch is fine; the merge button is the gate that keeps it out of `m
 Merge `main` into your branch every day or two (`git pull origin main`): small conflicts instead of big ones.
 
 **Branch protection** (repository admin, once): Settings → Branches → add a rule for `main`: require a pull request
-before merging; require status checks to pass, with **CI summary**; require branches to be up to date before merging.
+before merging (0 approvals); require status checks to pass, with **CI summary**; require branches to be up to date
+before merging; do not allow bypassing the above settings ("Include administrators"). Then nobody, admins included,
+can push to `main` directly: every change reaches it through a PR with green CI.
 
 ### The checks
 
