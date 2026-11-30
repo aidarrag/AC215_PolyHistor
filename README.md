@@ -121,14 +121,16 @@ The page and the agents then run anywhere against it (`API_UPSTREAM` for nginx, 
 
 ## MS4: CI and tests (what each of us does next)
 
-Every push and pull request now runs the gate on GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)): ruff, hadolint and actionlint, then every service's tests in its own container with coverage, then a build of the images without tests. The same checks run locally with `make check`. How it all works, and how to add tests: [docs/development.md](docs/development.md#checks-tests-and-ci).
+Every pull request, and every merge to `main`, runs the gate on GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)): ruff, hadolint and actionlint, every service's tests in its own container with coverage, a build of the images without tests, and the system tests on the whole app. A pull request is tested as it would be merged: the current `main` with your branch merged in. How it all works, and how to add tests: [docs/development.md](docs/development.md#checks-tests-and-ci).
+
+**How we work (GitHub Flow).** Branch from an up-to-date `main`, make your first commit, push, and open a **draft PR** right away (`gh pr create --draft`): from then on every push to your branch runs CI on the PR (a push without a PR runs nothing). When CI is green, mark it ready and merge. If the PR says *out-of-date*, click **Update branch**; if it says *has conflicts*, run `git pull origin main`, fix the marked lines, commit and push. The full walkthrough, with what each PR state means: [the workflow](docs/development.md#the-workflow-branch-draft-pr-merge-github-flow).
 
 **Everyone, once:**
 1. Merge `main` into your branch, or rebase onto it. The CI PR reformatted every Python file with ruff, so expect conflicts on older branches. Resolve them, then run `make format`.
 2. Run `make hook` (needs uv). Git never installs a hook from a clone, so each of us does it once. It then runs ruff and the small file checks on each commit, so format problems are caught before they reach CI.
-
-You don't need to run the tests yourself before a pull request: CI runs them on every push and shows the result on the PR. To get the answer before you push, run `make test-<service>` for one service, or `make check` for everything (slow: it builds every image).
 3. Mark any test that needs the network, real data, a model or a key with `@pytest.mark.system`, so `make test` and CI leave it out.
+
+You don't need to run the tests yourself before a pull request: CI runs them on every push to the PR and shows the result there. To get the answer before you push, run `make test-<service>` for one service, or `make check` for everything (slow: it builds every image).
 
 **Coverage today, and the floor CI enforces** (MS4 asks for at least 50%). When you raise a service's coverage, raise its floor in the Makefile (`$(call COV,<service>,<floor>)`) to just under the new figure:
 
@@ -152,7 +154,7 @@ You don't need to run the tests yourself before a pull request: CI runs them on 
 
 **System tests** run in CI's `system` job (`make test-system`: the whole app on the fixture with fake lenses, a brief through the page to an exhibit). Add a flow of yours to [tests/system/test_app.py](tests/system/test_app.py). **Coming next:** more agent tests (Moksha).
 
-**For Alex** (repository admin): in Settings → Branches, require the **CI summary** check before merging to `main`. Create the `milestone4` branch when we submit.
+**For Alex** (repository admin): in Settings → Branches, add a rule for `main`: require a pull request before merging, require the **CI summary** status check, and require branches to be up to date before merging. Create the `milestone4` branch when we submit.
 
 ## MS3 evidence
 

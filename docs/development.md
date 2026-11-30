@@ -104,8 +104,51 @@ Pushing needs write access to the bucket.
 ## Checks, tests and CI
 
 One gate, run in three places: `make check` in your terminal, the git hook (its fast part) before each commit, and
-GitHub Actions ([.github/workflows/ci.yml](../.github/workflows/ci.yml)) on every push to any branch and every pull
-request. It is the course's pattern (Lecture 9, and the cheese-app CI of Lecture 21).
+GitHub Actions ([.github/workflows/ci.yml](../.github/workflows/ci.yml)) on every pull request and after every merge
+to `main`. It is the course's pattern (Lecture 9, and the cheese-app CI of Lecture 21).
+
+### The workflow: branch, draft PR, merge (GitHub Flow)
+
+```bash
+git checkout main && git pull                  # start from the latest main
+git checkout -b <you>/<feature>                # one branch per feature or fix
+# ...first change...
+git add -A && git commit -m "..."              # the hook formats and lints the commit
+git push -u origin <you>/<feature>
+gh pr create --draft                           # once; GitHub needs one commit on the branch first
+```
+
+Then repeat **edit → `make test-<service>` → commit → `git push`**. You always push to the branch; the PR follows it.
+Mark the PR **Ready for review** when CI is green, and merge.
+
+**What runs when**
+
+| You do | What runs | What it tests |
+| --- | --- | --- |
+| `git commit` | the pre-commit hook (after `make hook` once): ruff format and check, file checks, no `.env` | the files you staged; a failure refuses the commit |
+| `git push`, no PR yet | nothing on GitHub (open a draft PR, or "Run workflow" in the Actions tab) | |
+| open a PR, or push to its branch | the whole CI (about 15 min); a newer push cancels the older run | `main` as it is now **with your branch merged in**: what `main` would become |
+| merge | branch protection: allowed only with **CI summary** green and the branch up to date with `main` | |
+| after the merge | the whole CI on `main` | `main` itself |
+
+CI runs *after* a push, so a push never fails because of it: the PR shows a red ✗ and GitHub notifies you. Broken code
+on your own branch is fine; the merge button is the gate that keeps it out of `main`.
+
+**What the PR page tells you, and what to do**
+
+| The PR says | Meaning | Do |
+| --- | --- | --- |
+| ✅ checks passed, no conflicts | ready | Ready for review, then merge |
+| ❌ a check failed | your bug, or your change clashes with something merged to `main` since | open the job's **Details**, fix, `make test-<service>`, commit, push |
+| out-of-date, with **Update branch** | `main` moved, no overlapping edits | click it (it merges `main` into your branch on GitHub and CI reruns), then `git pull` on your laptop |
+| **has conflicts** | you and `main` edited the same lines | `git pull origin main`, fix the files between the `<<<<<<<` and `>>>>>>>` markers (usually keep both changes), `make test-<service>`, `git add`, `git commit`, push |
+
+Merge `main` into your branch every day or two (`git pull origin main`): small conflicts instead of big ones.
+
+**Branch protection** (repository admin, once): Settings → Branches → add a rule for `main`: require a pull request
+before merging; require status checks to pass, with **CI summary**; require branches to be up to date before merging.
+
+### The checks
 
 | Check | Tool | Command | In the hook | In CI |
 | --- | --- | --- | --- | --- |
@@ -132,9 +175,9 @@ run against the deployed service with `API_URL=... make test-api-live`.
 
 **Coverage.** Every `make test-<service>` measures the service's own code (`src/`, and the shared packages for the
 API), lists the lines no test runs, writes `coverage/<service>.xml` and `coverage/<service>-html/index.html`, and fails
-below the service's floor: 50%, or just under today's level where a service starts lower (ingest 35, index-text 45)
-until its owner raises it. A service well above 50% has its floor just under its level, so coverage can't fall
-(index-images 95, polyhistor_clip 90). CI shows each service's coverage in the run's summary and keeps the reports
+below the service's floor: 50%, or just under today's level where a service starts lower (ingest 35) until its owner
+raises it. A service well above 50% has its floor just under its level, so coverage can't fall (index-images 95,
+polyhistor_clip 90, index-text 75, describe 95). CI shows each service's coverage in the run's summary and keeps the reports
 as artifacts (`coverage-<service>`).
 
 **Adding tests.** Put them in your service's `tests/`; `make test-<service>` and CI pick them up. Mark anything that
