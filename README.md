@@ -15,12 +15,12 @@ The collection is the Art Institute of Chicago's public-domain paintings plus, 1
 To run, requires at minimum [Docker Desktop](https://www.docker.com/products/docker-desktop/) running and, for the real data, the [gcloud CLI](https://cloud.google.com/sdk/docs/install) with read access to the bucket.
 
 ```bash
-cp .env.example .env                       # then set DATA_VERSION=data-v2 and AGENT_FAKE=1 (see below)
+cp .env.example .env                       # the defaults work as they are: data-v2, fake lenses, no key
 gcloud auth application-default login      # once: lets the data-versioning container read the bucket
 make run                                   # makes data/ match the versioned data (pulls from the bucket; ~3 GB the first time), runs every container, starts the app
 ```
 
-Open **http://localhost:3000**, type a brief, and generate an exhibit. With `AGENT_FAKE=1` every lens answers from a fixture in under a second and no API key is needed. To test the lens agents for real, put an `ANTHROPIC_API_KEY` in `.env`. To test lenses seperately, set `AGENT_FAKE` to the lenses that should be served from a pre-computed framework (e.g. `AGENT_FAKE=visual,historical,literary` runs only the artist lens, a few cents to ~$0.50 per full brief on Sonnet). The API's interactive docs are at http://localhost:8000/docs; the agents' at http://localhost:8002/docs.
+Open **http://localhost:3000**, type a brief, and generate an exhibit. By default (`AGENT_FAKE=1`) every lens answers from a fixture in under a second and no API key is needed. To run the lens agents for real, put an `ANTHROPIC_API_KEY` in `.env` and set `AGENT_FAKE=0`. To test lenses seperately, set `AGENT_FAKE` to the lenses that should be served from a pre-computed framework (e.g. `AGENT_FAKE=visual,historical,literary` runs only the artist lens, a few cents to ~$0.50 per full brief on Sonnet). The API's interactive docs are at http://localhost:8000/docs; the agents' at http://localhost:8002/docs.
 
 **No bucket access?** `make fixture` runs the same pipeline on 50 paintings committed in the repo, with no credentials. Every other command is in [docs/development.md](docs/development.md#all-commands).
 
