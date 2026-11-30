@@ -85,9 +85,11 @@ rebuild:
 	FORCE_REBUILD=1 docker compose up --build --no-deps index-images index-text
 
 ## make fixture: everything on the committed 50-painting sample, as its own version "fixture" (never data-v1).
-## For quick tests, or without bucket access. Downloads its 50 images on the first run.
+## For quick tests, or without bucket access: no edits, no credentials, no key. The lenses answer from their fixture;
+## `make fixture AGENT_FAKE=0` runs them for real (needs ANTHROPIC_API_KEY in .env).
+fixture: AGENT_FAKE ?= 1
 fixture:
-	DATA_VERSION=fixture INGEST_MODE=fixture DOWNLOAD_IMAGES=1 docker compose up --build
+	DATA_VERSION=fixture INGEST_MODE=fixture DOWNLOAD_IMAGES=1 AGENT_FAKE=$(AGENT_FAKE) docker compose up --build
 
 # ---- LLM tags, EDA and the viewer (Alex) -----------------------------------------------------------------------
 
