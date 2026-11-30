@@ -12,3 +12,7 @@ dependencies = [
 [tool.uv]
 package = false  # a runnable script, not a library
 environments = ["sys_platform == 'darwin' and platform_machine == 'arm64'"]  # MLX runs on Apple Silicon only
+
+[tool.pytest.ini_options]
+# A marker is a name a test can carry; -m chooses by it. make test runs -m "not system"; the system tests run on their own
+markers = ["system: needs a running service, real data or a model key (not run by make test)"]

@@ -143,7 +143,7 @@ the Makefile and its name in the matrix of `ci.yml`.
 
 ### What each test folder covers
 
-Each service has a `tests/` folder (shared packages too). `make test` runs them all, and `make test-<service>` one (`test-ingest`, `test-preprocess`, `test-index-images`, `test-polyhistor-clip`, `test-index-text`, `test-api`, `test-agent`), each inside its own container: the tests are mounted at run time rather than baked into the images, and pytest is added on the fly (`uv run --with pytest`), so images and lockfiles don't change. Tests work in temporary folders and never touch `data/`, the network, ChromaDB or the models; the agent's tests use a fake Claude, so they cost nothing.
+Each service has a `tests/` folder (shared packages too). `make test` runs them all, and `make test-<service>` one (`test-ingest`, `test-preprocess`, `test-index-images`, `test-polyhistor-clip`, `test-index-text`, `test-api`, `test-agent`, `test-describe`), each inside its own container: the tests are mounted at run time rather than baked into the images, and pytest is added on the fly (`uv run --with pytest`), so images and lockfiles don't change. Tests work in temporary folders and never touch `data/`, the network, ChromaDB or the models; the agent's tests use a fake Claude, so they cost nothing.
 
 | Where | Covers |
 | --- | --- |
@@ -153,5 +153,6 @@ Each service has a `tests/` folder (shared packages too). `make test` runs them 
 | `packages/polyhistor_clip/tests` (`make test-polyhistor-clip`, in the index-images container) | normalized vectors, the image and text helpers with a fake model, `model_info`, the macOS OpenMP restart; one `system` test loads the real model (`ARGS="-m system --no-cov"`) |
 | `services/index_text/tests` | the document template, chunking (header, limit, overlap), chunk metadata, when saved vectors may be reused |
 | `services/api/tests` | every endpoint, request validation (422), 503 without indexes, image serving |
+| `services/describe/tests` (`make test-describe`, in the preprocess container: MLX installs only on Apple Silicon) | the stratified sample (share, floor, seed, shuffle), the prompt details, resuming after a stop or a half-written line, image loading, dry runs and whole runs with a fake `mlx_vlm` (records, resume, a missing image, Ctrl+C), every tidy fix and that tidying twice changes nothing; one `system` test loads the real model |
 | `services/agent/tests` | the lens loop (tools, submission, caps, cut replies, forced turns, caching), the orchestrator, the curator's checks and fallback, refine, background jobs, the tools against a fake API |
 | `packages/*/tests` | reciprocal rank fusion, `Artwork.from_row`, paths, the guard |

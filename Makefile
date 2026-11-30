@@ -227,7 +227,7 @@ COV_FLOOR = 50
 COV = -m "not system" --cov=src --cov-report=term-missing --cov-report=xml:/coverage/$(1).xml \
 	--cov-report=html:/coverage/$(1)-html --cov-fail-under=$(or $(2),$(COV_FLOOR))
 TEST_RUN = docker compose run --rm --no-deps -e COVERAGE_FILE=/tmp/.coverage -v ./coverage:/coverage
-test: test-ingest test-preprocess test-index-images test-polyhistor-clip test-index-text test-api test-agent
+test: test-ingest test-preprocess test-index-images test-polyhistor-clip test-index-text test-api test-agent test-describe
 
 # ingest and index-text start below 50% (39, 49): their floors sit just under where they are today, so coverage can't
 # fall, and their owners raise them to 50
@@ -296,6 +296,17 @@ test-agent:
 	@echo; echo "=== agent ==="
 	@$(TEST_RUN) -e ANTHROPIC_API_KEY= -v ./services/agent/tests:/repo/services/agent/tests agent $(PYTEST) tests \
 	  $(call COV,agent)
+
+## make test-describe: describe.py and tidy.py without the model: the sample, the prompt details, resuming, tidying,
+## and whole runs with a fake mlx_vlm. MLX only installs on Apple Silicon, so the tests run in the preprocess container
+## (it has pandas; Pillow is added on the fly like pytest). The one test that loads the real model is a system test,
+## run by hand on a Mac: see services/describe/README.md
+test-describe:
+	@docker compose build --quiet preprocess
+	@echo; echo "=== describe (in the preprocess container; the model stays on a Mac) ==="
+	@$(TEST_RUN) -v ./services/describe:/repo/services/describe -w /repo/services/describe preprocess \
+	  uv run --frozen --no-sync --project /repo/services/preprocess --with "pytest>=8,<9" --with "pytest-cov>=6,<7" \
+	  --with "pillow>=10" python -m pytest -v --no-header -p no:cacheprovider tests $(call COV,describe,95)
 
 # ---- Housekeeping ------------------------------------------------------------------------------------------------
 

@@ -36,4 +36,8 @@ make describe                       # everything left in the sample; stop with C
 make describe-tidy ARGS="--dry-run" # after the run: the fixes it would make; then without --dry-run to apply them
 ```
 
+**Tests** (`tests/`): everything but the model, with a fake `mlx_vlm` for whole runs. `make test-describe` runs them in the
+preprocess container with coverage, as CI does. On a Mac, in this folder, `uv run --with pytest python -m pytest tests` runs
+them in the real environment, and `-m system` adds the one test that loads Gemma (about 15 GB, a minute or two).
+
 If it fails with `ModuleNotFoundError` and the repo is in an iCloud-synced folder (e.g. `~/Documents`), iCloud has hidden files in `.venv`: run `chflags -R nohidden services/describe/.venv` and try again.
