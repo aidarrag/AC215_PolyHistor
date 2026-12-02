@@ -55,6 +55,23 @@ def test_a_brief_becomes_an_exhibit(app):
         assert record["artwork_id"] == artwork_id
 
 
+def test_the_graph_the_page_draws_is_consistent_and_its_thumbnails_are_served(app):
+    """What js/model.js relies on: every link names a theme and a painting in the pool, every exhibit painting has at
+    least one link (so it sits on the graph, not beside it), and each painting's thumbnail comes back through nginx."""
+    exhibit = run_job(app, "/agent/exhibits/jobs", {"brief": BRIEF, "exhibit_size": 4})["result"]
+    graph = exhibit["graph"]
+    themes = {t["theme_id"] for t in graph["themes"]}
+    pool = set(graph["artwork_ids"])
+    assert all(link["theme_id"] in themes and link["artwork_id"] in pool for link in graph["links"])
+    linked = {link["artwork_id"] for link in graph["links"]}
+    assert set(exhibit["exhibit"]) <= linked, "a painting in the exhibit always has a theme to hang from"
+    assert all(link["evidence"] for link in graph["links"]), "every link carries evidence (grounded / web / inferred)"
+    for artwork_id in exhibit["exhibit"]:
+        source, n = artwork_id.split(":", 1)
+        image = app.get(f"/api/images/{'' if source == 'aic' else source + '-'}{n}.jpg")  # the page's imageUrl rule
+        assert image.status_code == 200 and image.headers["content-type"].startswith("image/")
+
+
 def test_an_unknown_job_is_a_clear_error(app):
     response = app.get("/agent/exhibits/jobs/no-such-job")
     assert response.status_code == 404

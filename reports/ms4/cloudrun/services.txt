@@ -1,0 +1,4 @@
+   SERVICE              REGION       URL                                                            LAST DEPLOYED BY               LAST DEPLOYED AT
+[32m✔[39;0m  polyhistor-agent     us-central1  https://polyhistor-agent-1094849543643.us-central1.run.app     totes.not.a.rus.bot@gmail.com  2026-11-27T15:10:10.718255Z
+[32m✔[39;0m  polyhistor-api       us-central1  https://polyhistor-api-1094849543643.us-central1.run.app       totes.not.a.rus.bot@gmail.com  2026-11-27T16:03:20.666885Z
+[32m✔[39;0m  polyhistor-frontend  us-central1  https://polyhistor-frontend-1094849543643.us-central1.run.app  totes.not.a.rus.bot@gmail.com  2026-11-27T15:10:42.311699Z

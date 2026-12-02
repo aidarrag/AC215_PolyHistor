@@ -1,0 +1,37 @@
+[1m[32m✔[39;0m[1m Service polyhistor-frontend in region us-central1[m
+
+URL:     https://polyhistor-frontend-1094849543643.us-central1.run.app
+Ingress: all
+Traffic:
+  100% [1mLATEST (currently polyhistor-frontend-00001-dxh)[m
+
+Scaling:     Auto (Min: 0, Max: 20)
+SSH enabled: false
+
+Last updated on 2026-11-27T15:10:42.311699Z by totes.not.a.rus.bot@gmail.com:
+  [1mRevision polyhistor-frontend-00001-dxh[m
+  Container None
+    Image:           us-central1-docker.pkg.dev/ac-215-project-511620/polyhistor/frontend:6e81e1c
+    Port:            80
+    Memory:          256Mi
+    CPU:             1
+    Env vars:
+      AGENT_UPSTREAM https://polyhistor-agent-7yszj5eita-uc.a.run.app
+      API_UPSTREAM   https://polyhistor-api-7yszj5eita-uc.a.run.app
+      RESOLVER       169.254.169.254
+    Startup Probe:
+      TCP every 240s
+      Port:          80
+      Initial delay: 0s
+      Timeout:       240s
+      Failure threshold: 1
+      Type:          Default
+  Service account:   polyhistor-frontend@ac-215-project-511620.iam.gserviceaccount.com
+  Concurrency:       80
+  Scaling:
+    Max instances:   2
+  Timeout:           600s
+  VPC access:
+    Network:         default
+    Subnet:          default
+    Egress:          all-traffic

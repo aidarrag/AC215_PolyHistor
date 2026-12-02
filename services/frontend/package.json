@@ -1,0 +1,14 @@
+{
+  "name": "polyhistor-frontend",
+  "private": true,
+  "type": "module",
+  "description": "The PolyHistor page: static modules behind nginx. npm is used only for the checks (make test-frontend).",
+  "scripts": {
+    "test": "node --test",
+    "lint": "eslint public/js tests"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.17.0",
+    "eslint": "^9.17.0"
+  }
+}

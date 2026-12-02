@@ -90,7 +90,7 @@ def clean(fields: dict, tags: dict, meta: dict | None = None) -> dict:
     for name, f in fields.items():
         value = tags.get(name)
         many = f["kind"] in ("list", "enum_list")
-        values = value if many else [value]
+        values = (value or []) if many else [value]  # a missing list field is an empty list, not an error
         values = [v.strip() for v in values if isinstance(v, str) and v.strip()]
         if f.get("lower"):
             values = [v.lower() for v in values]
