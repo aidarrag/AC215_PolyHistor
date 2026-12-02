@@ -12,17 +12,19 @@ The collection is the Art Institute of Chicago's public-domain paintings plus, 1
 
 ## Quick start
 
-To run, requires at minimum [Docker Desktop](https://www.docker.com/products/docker-desktop/) running and, for the real data, the [gcloud CLI](https://cloud.google.com/sdk/docs/install) with read access to the bucket.
+**Quickest: no edits, no credentials, no key.** With [Docker Desktop](https://www.docker.com/products/docker-desktop/) running, `make fixture` runs the whole app on 50 paintings committed in the repo, with the lens agents answering from a pre-computed fixture. Open **http://localhost:3000** once it's up.
+
+**The real run** (the full collection and the real agents) needs, in addition, the [gcloud CLI](https://cloud.google.com/sdk/docs/install) with read access to the bucket and an Anthropic API key:
 
 ```bash
-cp .env.example .env                       # then set DATA_VERSION=data-v2 and AGENT_FAKE=1 (see below)
+cp .env.example .env                       # then put your ANTHROPIC_API_KEY in it
 gcloud auth application-default login      # once: lets the data-versioning container read the bucket
 make run                                   # makes data/ match the versioned data (pulls from the bucket; ~3 GB the first time), runs every container, starts the app
 ```
 
-Open **http://localhost:3000**, type a brief, and generate an exhibit. With `AGENT_FAKE=1` every lens answers from a fixture in under a second and no API key is needed. To test the lens agents for real, put an `ANTHROPIC_API_KEY` in `.env`. To test lenses seperately, set `AGENT_FAKE` to the lenses that should be served from a pre-computed framework (e.g. `AGENT_FAKE=visual,historical,literary` runs only the artist lens, a few cents to ~$0.50 per full brief on Sonnet). The API's interactive docs are at http://localhost:8000/docs; the agents' at http://localhost:8002/docs.
+Open **http://localhost:3000**, type a brief, and generate an exhibit. The lens agents run for real on Claude (a few cents to ~$0.50 per brief). Without a key, set `AGENT_FAKE=1` in `.env`: every lens answers from a fixture in under a second, for free. To test lenses seperately, set `AGENT_FAKE` to the lenses that should be served from a pre-computed framework (e.g. `AGENT_FAKE=visual,historical,literary` runs only the artist lens, a few cents to ~$0.50 per full brief on Sonnet). The API's interactive docs are at http://localhost:8000/docs; the agents' at http://localhost:8002/docs.
 
-**No bucket access?** `make fixture` runs the same pipeline on 50 paintings committed in the repo, with no credentials. Every other command is in [docs/development.md](docs/development.md#all-commands).
+Every other command is in [docs/development.md](docs/development.md#all-commands).
 
 ## Build Pipeline
 
@@ -119,14 +121,16 @@ The page and the agents then run anywhere against it (`API_UPSTREAM` for nginx, 
 
 ## MS4: CI and tests (what each of us does next)
 
-Every push and pull request now runs the gate on GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)): ruff, hadolint and actionlint, then every service's tests in its own container with coverage, then a build of the images without tests. The same checks run locally with `make check`. How it all works, and how to add tests: [docs/development.md](docs/development.md#checks-tests-and-ci).
+Every pull request, and every merge to `main`, runs the gate on GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)): ruff, hadolint and actionlint, every service's tests in its own container with coverage, a build of the images without tests, and the system tests on the whole app. A pull request is tested as it would be merged: the current `main` with your branch merged in. How it all works, and how to add tests: [docs/development.md](docs/development.md#checks-tests-and-ci).
+
+**How we work (GitHub Flow).** Branch from an up-to-date `main`, make your first commit, push, and open a **draft PR** right away (`gh pr create --draft`): from then on every push to your branch runs CI on the PR (a push without a PR runs nothing). When CI is green, mark it ready and merge. If the PR says *out-of-date*, click **Update branch**; if it says *has conflicts*, run `git pull origin main`, fix the marked lines, commit and push. The full walkthrough, with what each PR state means: [the workflow](docs/development.md#the-workflow-branch-draft-pr-merge-github-flow).
 
 **Everyone, once:**
 1. Merge `main` into your branch, or rebase onto it. The CI PR reformatted every Python file with ruff, so expect conflicts on older branches. Resolve them, then run `make format`.
 2. Run `make hook` (needs uv). Git never installs a hook from a clone, so each of us does it once. It then runs ruff and the small file checks on each commit, so format problems are caught before they reach CI.
-
-You don't need to run the tests yourself before a pull request: CI runs them on every push and shows the result on the PR. To get the answer before you push, run `make test-<service>` for one service, or `make check` for everything (slow: it builds every image).
 3. Mark any test that needs the network, real data, a model or a key with `@pytest.mark.system`, so `make test` and CI leave it out.
+
+You don't need to run the tests yourself before a pull request: CI runs them on every push to the PR and shows the result there. To get the answer before you push, run `make test-<service>` for one service, or `make check` for everything (slow: it builds every image).
 
 **Coverage today, and the floor CI enforces** (MS4 asks for at least 50%). When you raise a service's coverage, raise its floor in the Makefile (`$(call COV,<service>,<floor>)`) to just under the new figure:
 
@@ -142,17 +146,17 @@ You don't need to run the tests yourself before a pull request: CI runs them on 
 | tag | 56% | 52 | Alex | |
 | data_versioning (bash; tests, no coverage figure) | — | — | Alex | |
 | frontend (`node --test` on `js/model.js`, ESLint; the e2e flow is in the system job) | — | — | Alex | |
+| describe (in the preprocess container) | 99% | 95 | Kyle | the real model runs only in one `system` test, by hand on a Mac |
 
 **Without tests yet** (CI only builds their images). Each needs a `tests/` folder, a `test-<service>` target in the Makefile and a line in the `test` matrix of `ci.yml`; copy `test-agent`:
 
 | Service | Owner |
 | --- | --- |
-| `services/describe` | Kyle |
-
+| — (every service has tests now) | |
 
 **System tests** run in CI's `system` job (`make test-system`: the whole app on the fixture with fake lenses, a brief through the page to an exhibit). Add a flow of yours to [tests/system/test_app.py](tests/system/test_app.py). **Coming next:** more agent tests (Moksha).
 
-**For Alex** (repository admin): in Settings → Branches, require the **CI summary** check before merging to `main`. Create the `milestone4` branch when we submit.
+**For Alex** (repository admin): in Settings → Branches, add a rule for `main`: require a pull request before merging (0 approvals, so we can merge our own PRs), require the **CI summary** status check, require branches to be up to date before merging, and **do not allow bypassing the above settings** ("Include administrators"), so admins can't push to `main` directly either. Create the `milestone4` branch when we submit.
 
 ## MS3 evidence
 

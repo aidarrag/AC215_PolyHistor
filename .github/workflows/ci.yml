@@ -1,5 +1,11 @@
-# CI: the gate, on GitHub's machines, after every push to any branch and on every pull request. It runs the same
-# Makefile targets as a laptop (make lint, make test-<service>), so a green run here means a green run there.
+# CI: the gate, on GitHub's machines, on every pull request (each push to it) and after every merge to main. It runs
+# the same Makefile targets as a laptop (make lint, make test-<service>), so a green run here means a green run there.
+#
+# The flow (GitHub Flow): branch, first commit, push, open a draft PR; from then on every push runs this on the PR.
+# A pull_request run tests the PR's merge result (main as it is now, with the branch merged in), which is what main
+# would become, so a clash with something merged since is caught before it lands. A push to a branch without a PR runs
+# nothing: open a draft PR, or use "Run workflow" in the Actions tab. Branch protection on main requires the CI summary
+# check and an up-to-date branch before merging.
 #
 # Built from the course's templates: Lecture 9's babykev (check.yaml: the same gate as the hook and the terminal, every
 # branch, read-only), the cheese-app-ci-cd pipeline (Lecture 21: each kind of check its own job, coverage reports kept
@@ -8,17 +14,18 @@
 name: CI
 
 on:
+  pull_request:  # opening a PR (draft or not), and every push to its branch
   push:
-    branches: ["**"]  # every branch, and no tag
-  pull_request:
-  workflow_dispatch:  # a person can also run it from the Actions tab
+    branches: [main]  # after a merge: confirms main itself is green
+  workflow_dispatch:  # a person can also run it on any branch from the Actions tab
 
 permissions:
   contents: read  # the jobs read the code, and change nothing on GitHub
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true  # a newer push to the same branch replaces a run that has not finished
+  group: ci-${{ github.ref }}  # one group per PR (refs/pull/<n>/merge), and one for main
+  # A newer push to a PR replaces its run that has not finished; on main every merge is checked to the end
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   lint:
@@ -34,7 +41,7 @@ jobs:
     strategy:
       fail-fast: false  # one service failing still lets the others report
       matrix:
-        service: [ingest, preprocess, index-images, polyhistor-clip, index-text, api, agent, tag, data-versioning, frontend]
+        service: [ingest, preprocess, index-images, polyhistor-clip, index-text, api, agent, describe, tag, data-versioning, frontend]
     steps:
       - uses: actions/checkout@v4
       # The images with torch and the CLIP and text models are several GB; the runner starts with about 14 GB free
