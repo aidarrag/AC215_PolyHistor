@@ -40,4 +40,4 @@ make test-api # tests/, inside the api container: no model, no ChromaDB server, 
 | `test_combined.py` | the two searches replaced by fixed rankings | `rrf_merge` (found by both ranks first, summed reciprocal ranks, inputs untouched); `search_combined` (the same query and filters to both searches, the larger pool, the merged ranking) |
 | `test_neighbours.py` | a three-vector index in memory | which paintings in a set look most alike |
 
-What they leave to the system tests (`make test-system`, [test_live.py](../../services/api/tests/test_live.py) on the fixture): the real CLIP and bge models, a real ChromaDB server, and whether the matches are any good.
+What they leave to the system tests (`make test-system`, [test_live.py](../../services/api/tests/test_live.py) on the fixture): the real CLIP and bge models, a real ChromaDB server, and whether the matches are any good (its search-quality tests: a query that describes a painting in other words must find it in the top 5, for text and for image search separately).
