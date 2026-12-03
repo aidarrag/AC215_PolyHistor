@@ -75,3 +75,28 @@ def test_date_filter_is_respected(api):
     for r in results:
         start = r["artwork"].get("date_start")
         assert start is None or 1850 <= start <= 1900
+
+
+# ---- search quality: the right painting, not just a well-formed answer ----------------------------------------------
+# The tests above check the shape of a search result. These check its meaning: on the 50-painting fixture, a query
+# that describes one painting in other words must find it in the top 5. Text and image search are checked separately,
+# so a broken text index can't hide behind a working image index (combined search merges both). The queries avoid
+# the titles' own words. They only hold on the fixture, so they are skipped on any other dataset (e.g. Cloud Run).
+GOLDEN = [
+    ("text", "people with umbrellas walking down a wet city street", "aic:20684"),  # Caillebotte, Paris Street
+    ("text", "a steam train pulling into a railway station", "aic:16571"),  # Monet, Gare Saint-Lazare
+    ("text", "the pond in the painter's garden at Giverny", "aic:16568"),  # Monet, Water Lilies
+    ("image", "a rainy street with umbrellas", "aic:20684"),
+    ("image", "flowers floating on a pond", "aic:16568"),
+    ("image", "a small bedroom with a bed, two chairs and a window", "aic:28560"),  # van Gogh, The Bedroom
+    ("image", "an abstract grid of black lines and coloured squares", "aic:109819"),  # Mondrian
+]
+
+
+@pytest.mark.parametrize("mode, query, expected", GOLDEN, ids=[f"{m}: {q}" for m, q, _ in GOLDEN])
+def test_search_finds_the_painting_a_query_describes(api, mode, query, expected):
+    if api.get("/health").raise_for_status().json()["versions"]["dataset_version"] != "fixture":
+        pytest.skip("the expected paintings are the fixture's")
+    results = api.post("/search", json={"query": query, "mode": mode, "top_k": 5}).raise_for_status().json()
+    found = [r["artwork_id"] for r in results]
+    assert expected in found, f"{mode} search for {query!r} missed {expected}; top 5: {found}"

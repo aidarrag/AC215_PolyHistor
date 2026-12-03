@@ -171,7 +171,9 @@ image search, a fake Claude and fake tools for the agents). Both are
 hermetic (no network, data, ChromaDB, models or key), so they run on every commit. System: the whole program with its
 real parts; they need the running app, so they carry the `system` marker and `make test` leaves them out
 (`-m "not system"`). `make test-system` starts every container on the committed 50-painting fixture with fake lenses
-(no key, no cost), waits for the API, and runs them: the API's live tests (`services/api/tests/test_live.py`) and the
+(no key, no cost), waits for the API, and runs them: the API's live tests (`services/api/tests/test_live.py`,
+which include search quality: on the fixture, text and image search must each find the painting a query describes
+in other words, in the top 5) and the
 user's flows through the page's nginx (`tests/system/test_app.py`: the page and the API behind it, a search, a brief
 becoming an exhibit of catalog paintings, and the error states: an unknown job, a bad request, refine without a key).
 They download the fixture's images, so they are not hermetic: CI runs them as their own job. The same live API tests
