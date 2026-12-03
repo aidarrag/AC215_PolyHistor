@@ -1,7 +1,9 @@
-"""Reciprocal rank fusion: how text and image results are merged. Run with `make test` (inside the api container)."""
+"""Reciprocal rank fusion: how text and image results are merged, and search_combined, which runs both searches and
+merges them (with the two searches replaced by stand-ins). Run with `make test-api` (inside the api container)."""
 
 import pytest
-from polyhistor_schema import Candidate
+from polyhistor_schema import Candidate, SearchFilters
+from polyhistor_search import combined
 from polyhistor_search.combined import rrf_merge
 
 
@@ -37,3 +39,45 @@ def test_inputs_are_not_modified():
     text = ranked(["a"], "text")
     rrf_merge([text, ranked(["a"], "image")])
     assert text[0].found_by == ["text"]
+
+
+# --- search_combined: both searches, then the merge ---
+
+
+@pytest.fixture
+def both_searches(monkeypatch):
+    """search_combined with the image and the text search replaced: each answers a fixed ranking and records how it
+    was called."""
+    calls = {}
+
+    def search_images(text=None, artwork_id=None, filters=None, top_k=10):
+        calls["image"] = {"query": text, "filters": filters, "top_k": top_k}
+        return ranked(["a", "c", "d"], "image")
+
+    def search_text(query, filters=None, top_k=10):
+        calls["text"] = {"query": query, "filters": filters, "top_k": top_k}
+        return ranked(["a", "b", "c"], "text", text="chunk")
+
+    monkeypatch.setattr(combined, "search_images", search_images)
+    monkeypatch.setattr(combined, "search_text", search_text)
+    return calls
+
+
+def test_combined_search_sends_the_query_and_the_filters_to_both_searches(both_searches):
+    filters = SearchFilters(date_from=1860, date_to=1930)
+    combined.search_combined("the modern city", filters=filters, top_k=5)
+    assert both_searches["image"]["query"] == both_searches["text"]["query"] == "the modern city"
+    assert both_searches["image"]["filters"] is filters and both_searches["text"]["filters"] is filters
+
+
+@pytest.mark.parametrize(("top_k", "pool"), [(5, 30), (10, 30), (20, 60)])
+def test_combined_search_asks_each_search_for_a_larger_pool_than_it_returns(both_searches, top_k, pool):
+    combined.search_combined("the modern city", top_k=top_k)
+    assert both_searches["image"]["top_k"] == both_searches["text"]["top_k"] == pool
+
+
+def test_combined_search_returns_the_merged_ranking(both_searches):
+    merged = combined.search_combined("the modern city", top_k=3)
+    assert [c.artwork_id for c in merged] == ["a", "c", "b"]  # a and c were found by both searches
+    assert set(merged[0].found_by) == {"text", "image"}
+    assert merged[0].matched_text == "chunk a"
