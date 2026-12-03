@@ -137,7 +137,7 @@ You don't need to run the tests yourself before a pull request: CI runs them on 
 | Service | Coverage | Floor | Owner | To do |
 | --- | --- | --- | --- | --- |
 | agent | 89% | 50 | Moksha | more tests of the endpoints and the CLI; a system test of a real lens |
-| api (+ shared packages) | 78% | 50 | Moksha | |
+| api (+ shared packages) | 89% | 50 | Moksha (search package: Kyle) | |
 | index-images | 99% | 95 | Andrew | |
 | polyhistor_clip (in the index-images container) | 93% | 90 | Andrew | |
 | preprocess | 53% | 50 | Alex | |
