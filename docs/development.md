@@ -159,13 +159,15 @@ can push to `main` directly: every change reaches it through a PR with green CI.
 | CI workflows | actionlint | `make lint` | no | job `lint` |
 | Whitespace, YAML, large files, no `.env` | pre-commit-hooks ([.pre-commit-config.yaml](../.pre-commit-config.yaml)) | `make hook` | yes | no |
 | Unit and integration tests, with coverage | pytest, pytest-cov | `make test`, `make test-<service>` | no: Docker and minutes | job `test`, one per service |
-| Images without tests | docker build | | no | job `build` |
+| The page's logic, and JavaScript rules | node's test runner (`node --test`), ESLint ([eslint.config.mjs](../services/frontend/eslint.config.mjs)) | `make test-frontend` | no | job `test` (frontend) |
+| The frontend image | docker build | | no | job `build` |
 | System tests: the whole app on the fixture | pytest, marked `system` | `make test-system` | no | job `system` |
 
 The CI summary job fails if any job failed: it is the check to require before merging to `main`.
 
 **Kinds of tests.** Unit: one function. Integration: several of our parts together, with stand-ins for what is
-outside (a temporary three-painting catalog for the API, a fake Claude and fake tools for the agents). Both are
+outside (a temporary three-painting catalog for the API, a five-painting FAISS index with a fake CLIP encoder for
+image search, a fake Claude and fake tools for the agents). Both are
 hermetic (no network, data, ChromaDB, models or key), so they run on every commit. System: the whole program with its
 real parts; they need the running app, so they carry the `system` marker and `make test` leaves them out
 (`-m "not system"`). `make test-system` starts every container on the committed 50-painting fixture with fake lenses
@@ -177,10 +179,10 @@ run against the deployed service with `API_URL=... make test-api-live`.
 
 **Coverage.** Every `make test-<service>` measures the service's own code (`src/`, and the shared packages for the
 API), lists the lines no test runs, writes `coverage/<service>.xml` and `coverage/<service>-html/index.html`, and fails
-below the service's floor: 50%, or just under today's level where a service starts lower (ingest 35) until its owner
-raises it. A service well above 50% has its floor just under its level, so coverage can't fall (index-images 95,
-polyhistor_clip 90, index-text 75, describe 95). CI shows each service's coverage in the run's summary and keeps the reports
-as artifacts (`coverage-<service>`).
+below the service's floor: 50% (the API, the agents, preprocess). A service well above 50% has its floor just under
+its level, so coverage can't fall (ingest 90, index-images 95, polyhistor_clip 90, index-text 75, describe 95, tag 52).
+The data-versioning tests (a bash script) and the frontend's (JavaScript) run without a coverage figure. CI shows each
+service's coverage in the run's summary and keeps the reports as artifacts (`coverage-<service>`).
 
 **Adding tests.** Put them in your service's `tests/`; `make test-<service>` and CI pick them up. Mark anything that
 needs the network, real data, a model or a key `@pytest.mark.system`. A new service needs a `test-<service>` target in
@@ -188,7 +190,7 @@ the Makefile and its name in the matrix of `ci.yml`.
 
 ### What each test folder covers
 
-Each service has a `tests/` folder (shared packages too). `make test` runs them all, and `make test-<service>` one (`test-ingest`, `test-preprocess`, `test-index-images`, `test-polyhistor-clip`, `test-index-text`, `test-api`, `test-agent`, `test-describe`), each inside its own container: the tests are mounted at run time rather than baked into the images, and pytest is added on the fly (`uv run --with pytest`), so images and lockfiles don't change. Tests work in temporary folders and never touch `data/`, the network, ChromaDB or the models; the agent's tests use a fake Claude, so they cost nothing.
+Each service has a `tests/` folder (shared packages too). `make test` runs them all, and `make test-<service>` one (`test-ingest`, `test-preprocess`, `test-index-images`, `test-polyhistor-clip`, `test-index-text`, `test-api`, `test-agent`, `test-describe`, `test-tag`, `test-data-versioning`, `test-frontend`), each inside its own container: the tests are mounted at run time rather than baked into the images, and pytest is added on the fly (`uv run --with pytest`), so images and lockfiles don't change. Tests work in temporary folders and never touch `data/`, the network, ChromaDB or the models; the agent's tests use a fake Claude, so they cost nothing.
 
 | Where | Covers |
 | --- | --- |
@@ -200,5 +202,8 @@ Each service has a `tests/` folder (shared packages too). `make test` runs them 
 | `services/api/tests` | every endpoint, request validation (422), 503 without indexes, image serving |
 | `services/describe/tests` (`make test-describe`, in the preprocess container: MLX installs only on Apple Silicon) | the stratified sample (share, floor, seed, shuffle), the prompt details, resuming after a stop or a half-written line, image loading, dry runs and whole runs with a fake `mlx_vlm` (records, resume, a missing image, Ctrl+C), every tidy fix and that tidying twice changes nothing; one `system` test loads the real model |
 | `services/agent/tests` | the lens loop (tools, submission, caps, cut replies, forced turns, caching), the orchestrator, the curator's checks and fallback, refine, background jobs, the tools against a fake API |
+| `services/tag/tests` | prompt versions and their strict schema (vocabularies as enums), cleaning a reply (lowercase, duplicates, caps, aliases, values off the vocabulary), loading the AIC and WikiArt inputs, the request (each image before its metadata, an unreadable image left out), a reply cut at `max_tokens`, whole runs with a fake Claude (a rerun skips what is tagged, twenty per request without images, a failed request, `--limit`), the stratified eval sample and the eval metrics (accuracy, consistency, cost) |
+| `services/data_versioning/tests` | `dvc_tool.sh` on a throwaway git repo with a fake `dvc`: the first-run setup, credentials, an unknown command, a folder that is not a git repo, push (refuses a version that is not built; tracks the raw sources, the version, the tags and only real indexes) and pull (refuses when nothing is versioned; downloads what the pointers say). Bash, so no coverage figure |
+| `services/frontend/tests` (`make test-frontend`, in a node container) | `js/model.js` with node's test runner: a link's support (grounded, web, inferred), the year in a date, the lens palette, building the graph's model from a response (a band per lens, themes, relevance, edges, pairs, the curator's sections) and an empty response; then ESLint on every module. The page's flows are in the system tests |
 | `packages/polyhistor_search/tests` (in `make test-api`) | image search on a five-painting FAISS index with a fake CLIP encoder (ranking, more like this, date filters applied before the search, the index checks); text search with a fake model and collection (the query instruction, three chunks per painting wanted, the best chunk per painting, Chroma's filter syntax) and on saved vectors in memory; reciprocal rank fusion and `search_combined` |
 | `packages/polyhistor_schema/tests` (in `make test-api`) | `Artwork.from_row`, paths, the guard, the log line |
