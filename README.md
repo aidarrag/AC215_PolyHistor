@@ -119,6 +119,15 @@ API_URL=https://<service url> make test-api-live    # services/api/tests/test_li
 
 The page and the agents then run anywhere against it (`API_UPSTREAM` for nginx, `API_URL` for the agents' tools; see [services/frontend](services/frontend/README.md)). The agent service is not deployed publicly: every call to it spends Claude credits, so it stays behind IAM when it moves to the cloud (MS5). The service is deleted between demos; `bash deploy/cloudrun-deploy.sh --no-build` brings it back from the pushed image in about a minute.
 
+**Kubernetes** (Milestone 5, in progress; Kyle): the same three containers on a cluster. On a laptop it needs only Docker and `data-v2` on disk; GKE is next. Manifests, scripts, the scaling commands and what we measured: [deploy/k8s](deploy/k8s/README.md).
+
+```bash
+make kind-up        # a three-node cluster on this laptop (kind)
+make kind-deploy    # build the images, load them, start the app: http://localhost:3100 (fake lenses; REAL=1 for real ones)
+make k8s-shell      # kubectl, e.g. kubectl scale deployment api --replicas=3
+make kind-down      # delete the cluster
+```
+
 ## MS4: CI and tests (what each of us does next)
 
 Every pull request, and every merge to `main`, runs the gate on GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)): ruff, hadolint and actionlint, every service's tests in its own container with coverage, a build of the images without tests, and the system tests on the whole app. A pull request is tested as it would be merged: the current `main` with your branch merged in. How it all works, and how to add tests: [docs/development.md](docs/development.md#checks-tests-and-ci).

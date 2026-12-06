@@ -1,0 +1,102 @@
+# The catalog API: search (CLIP + bge + FAISS, all in the pod's memory), records, tags, images. It keeps nothing of
+# its own between requests, so any copy can answer any request: this is the Deployment we scale
+# (kubectl scale deployment api --replicas=3, or ../hpa.yaml).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: api-config
+data:
+  DATA_DIR: /data # where the data volume is mounted (the PersistentVolumeClaim below; each cluster supplies the volume)
+  DATA_VERSION: data-v2
+  TAGS_VERSION: tags-v2c
+  # No ChromaDB in the cluster: the text index is searched in memory from the saved vectors, as on Cloud Run
+  CHROMA_MODE: embedded
+  LOG_FORMAT: json
+  # Reported by /health; the models themselves are baked into the image at these versions
+  CLIP_MODEL: ViT-B-32/laion2b_s34b_b79k
+  TEXT_EMBEDDING_MODEL: BAAI/bge-base-en-v1.5
+  # torch counts the node's CPUs, not the pod's limit: without this it starts one thread per node CPU and they
+  # queue for the 2 CPUs below. Keep it equal to the CPU limit.
+  OMP_NUM_THREADS: "2"
+  PYTHONWARNINGS: ignore
+  HF_HUB_DISABLE_PROGRESS_BARS: "1"
+  TRANSFORMERS_VERBOSITY: error
+  TQDM_DISABLE: "1"
+---
+# The data the API reads (catalog, both indexes, tags, images), read-only. The claim is the same on every cluster;
+# the volume behind it is the cluster's own: ../kind/data-volume.yaml (the laptop's data/ folder), the bucket on GKE.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: polyhistor-data
+spec:
+  accessModes: [ReadOnlyMany]
+  storageClassName: ""
+  volumeName: polyhistor-data
+  resources:
+    requests: { storage: 5Gi }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+  labels: { app: api }
+spec:
+  # No `replicas`: it starts at one, and from then on kubectl scale or the autoscaler owns the number. Writing it
+  # here would knock a scaled-out API back down on every `kubectl apply`.
+  selector:
+    matchLabels: { app: api }
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxSurge: 1, maxUnavailable: 0 } # a new pod is ready before an old one leaves
+  template:
+    metadata:
+      labels: { app: api }
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: api
+          image: polyhistor-api # pinned by each cluster's kustomization
+          ports: [{ name: http, containerPort: 8000 }]
+          envFrom:
+            - configMapRef: { name: api-config }
+            # GIT_COMMIT, from the deploy script: what /health reports. The last one wins.
+            - configMapRef: { name: deploy-settings, optional: true }
+          resources:
+            # Measured on kind with data-v2: an idle pod holds about 1.9 GiB (the two models, the vectors, the
+            # catalog). 2 CPUs at most, as on Cloud Run: one pod is then a known amount of search capacity,
+            # and more pods are more of it. The autoscaler's percentage is of the CPU request.
+            requests: { cpu: "1", memory: 2Gi }
+            limits: { cpu: "2", memory: 3Gi }
+          startupProbe: # loading CLIP, bge and the vectors takes 10 to 60 s; the pod gets up to 3 minutes
+            httpGet: { path: /health, port: http }
+            periodSeconds: 3
+            failureThreshold: 60
+          readinessProbe: # no traffic until the models and indexes are loaded (the app only starts answering then)
+            httpGet: { path: /health, port: http }
+            periodSeconds: 5
+            timeoutSeconds: 5
+          livenessProbe: # generous: a pod busy with searches is slow to answer, and restarting it would not help
+            httpGet: { path: /health, port: http }
+            periodSeconds: 15
+            timeoutSeconds: 10
+            failureThreshold: 6
+          lifecycle:
+            preStop: # keep answering while the Service stops sending this pod new requests
+              sleep: { seconds: 5 }
+          securityContext:
+            allowPrivilegeEscalation: false
+          volumeMounts:
+            - { name: data, mountPath: /data, readOnly: true }
+      volumes:
+        - name: data
+          persistentVolumeClaim: { claimName: polyhistor-data, readOnly: true }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: api # the name the agents call (http://api:8000) and nginx forwards /api/* to
+spec:
+  selector: { app: api }
+  ports: [{ name: http, port: 8000, targetPort: http }]

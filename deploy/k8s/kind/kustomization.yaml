@@ -1,0 +1,30 @@
+# The workloads on kind, the cluster on your laptop: everything in base/, plus what GKE would give us.
+#   - The bucket: data-volume.yaml, the laptop's data/ folder behind the same claim
+#   - A registry: none. The images are built on this laptop and copied into the nodes (kind load), tagged "local"
+#   - A load balancer: the page on a port of every node, which ../kind.yaml maps to localhost:3100
+# Apply with ../scripts/deploy-kind.sh, which also builds and loads the images.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: polyhistor
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: polyhistor
+resources:
+  - ../base
+  - data-volume.yaml
+images:
+  - name: polyhistor-api
+    newTag: local
+  - name: polyhistor-agent
+    newTag: local
+  - name: polyhistor-frontend
+    newTag: local
+patches:
+  - target: { kind: Service, name: frontend }
+    patch: |
+      - op: add
+        path: /spec/type
+        value: NodePort
+      - op: add
+        path: /spec/ports/0/nodePort
+        value: 30080

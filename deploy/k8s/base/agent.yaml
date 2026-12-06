@@ -1,0 +1,76 @@
+# The agent service: the four lens sub-agents, the orchestrator and the curator. One copy only: an exhibit job lives
+# in the process's memory (services/agent/src/jobs.py), so a second copy would not know the first one's jobs and the
+# page's polling would get 404s. Scaling it means moving jobs to a shared store first (Redis); see the README.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: agent-config
+data:
+  API_URL: http://api:8000 # the agents' search tools call the API through its Service
+  # Every lens answers from its fixture: no key, no cost. With REAL=1 the deploy script overrides this with 0
+  # (in deploy-settings) and makes the Secret below.
+  AGENT_FAKE: "1"
+  AGENT_MODEL: claude-haiku-5-5
+  AGENT_EFFORT: high
+  AGENT_CURATOR_MODEL: claude-opus-5-5
+  AGENT_WEB_SEARCH: "0"
+  DATA_VERSION: data-v2
+  LOG_FORMAT: json
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agent
+  labels: { app: agent }
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate # never two copies, not even during an update (jobs in progress are lost: the page says "generate again")
+  selector:
+    matchLabels: { app: agent }
+  template:
+    metadata:
+      labels: { app: agent }
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: agent
+          image: polyhistor-agent # pinned by each cluster's kustomization
+          ports: [{ name: http, containerPort: 8000 }]
+          envFrom:
+            - configMapRef: { name: agent-config }
+            # GIT_COMMIT and, with REAL=1, AGENT_FAKE=0, from the deploy script. The last one wins.
+            - configMapRef: { name: deploy-settings, optional: true }
+          env:
+            # Never in git or in the image: the deploy script makes this Secret from .env (kind) or Secret Manager
+            # (GKE). Optional, so the pod starts without it and real lenses answer 503 with the reason.
+            - name: ANTHROPIC_API_KEY
+              valueFrom:
+                secretKeyRef: { name: anthropic, key: ANTHROPIC_API_KEY, optional: true }
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { memory: 1Gi }
+          startupProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 4
+          securityContext:
+            allowPrivilegeEscalation: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: agent # nginx forwards /agent/* here
+spec:
+  selector: { app: agent }
+  ports: [{ name: http, port: 8000, targetPort: http }]

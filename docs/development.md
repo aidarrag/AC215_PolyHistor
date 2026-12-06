@@ -22,6 +22,7 @@ Working on one component without running everything.
 | `make hook` | Once per clone (needs uv) | Installs the git hook: ruff and small file checks before every commit. Git never installs hooks from a clone, so each person runs this once |
 | `make test-system` | Optional; CI runs it | The whole app on the fixture with fake lenses, then the system tests (several minutes; leaves the app running, `make down` stops it) |
 | `make test` | Before a pull request (`make test-<service>` for one service) | Runs every service's unit and integration tests inside its own container, with coverage (a few minutes; never touches `data/`) |
+| `make kind-up`, `make kind-deploy`, `make kind-down` | Running the app on Kubernetes on your laptop | A three-node kind cluster, the three images built and loaded into it, the app on http://localhost:3100 with fake lenses (`REAL=1` for real ones); `make kind-load` sends searches, `make k8s-shell` opens kubectl. Needs only Docker and `data-v2` on disk: [deploy/k8s](../deploy/k8s/README.md) |
 | `make eda` | Looking at the data | Profiles the raw AIC records and the WikiArt CSV into `reports/ms3/eda/eda-<v>.html` |
 | `make viewer` | Looking at the data | Paintings with their LLM tags, tag versions side by side, and the EDA report, at http://localhost:8765/services/preprocess/viewer/ |
 | `make tag`, `make tag-batch`, `make tag-eval` | Alex only (API credits) | Claude Haiku tags into `data/tags/`; the same through the Batch API at half price; a prompt scored on the 40-painting eval set |

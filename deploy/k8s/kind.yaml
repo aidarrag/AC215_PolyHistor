@@ -1,0 +1,26 @@
+# The laptop cluster: three nodes, each a Docker container. scripts/create-cluster-kind.sh fills in __HOST_DATA__
+# (this repo's data/ folder, by its path on the laptop) and creates it.
+# Kubernetes 1.36 and this node image are the ones the course's cheese-app-v3 tutorial uses.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+    image: kindest/node:v1.36.4@sha256:099e049362a1526b2db71494e1947aae99bd16290d7c895f2b7ea312e3cbfaed
+    extraPortMappings:
+      # http://localhost:3100 on the laptop reaches the page's NodePort (3000 is the compose page)
+      - containerPort: 30080
+        hostPort: 3100
+  # The app's pods run on the two workers. Each mounts data/ read-only, the way GKE's nodes mount the bucket:
+  # the API reads its catalog, indexes and images from there (kind/data-volume.yaml).
+  - role: worker
+    image: kindest/node:v1.36.4@sha256:099e049362a1526b2db71494e1947aae99bd16290d7c895f2b7ea312e3cbfaed
+    extraMounts:
+      - hostPath: __HOST_DATA__
+        containerPath: /polyhistor-data
+        readOnly: true
+  - role: worker
+    image: kindest/node:v1.36.4@sha256:099e049362a1526b2db71494e1947aae99bd16290d7c895f2b7ea312e3cbfaed
+    extraMounts:
+      - hostPath: __HOST_DATA__
+        containerPath: /polyhistor-data
+        readOnly: true

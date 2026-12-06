@@ -19,6 +19,8 @@ chroma/
 *.json.key
 gcp-key*.json
 
+# The laptop cluster's credentials (deploy/k8s/shell.sh keeps the kubeconfig here)
+/deploy/k8s/.local/
 # Python
 __pycache__/
 *.pyc

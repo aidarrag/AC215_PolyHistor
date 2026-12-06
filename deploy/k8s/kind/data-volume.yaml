@@ -1,0 +1,12 @@
+# The data volume on the laptop: this repo's data/ folder, which kind mounts into both workers at /polyhistor-data
+# (../kind.yaml). GKE's overlay puts the bucket behind the same claim instead.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: polyhistor-data
+spec:
+  capacity: { storage: 5Gi }
+  accessModes: [ReadOnlyMany]
+  storageClassName: ""
+  persistentVolumeReclaimPolicy: Retain
+  hostPath: { path: /polyhistor-data, type: Directory }

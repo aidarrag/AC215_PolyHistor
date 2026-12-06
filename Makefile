@@ -6,7 +6,8 @@ export GIT_COMMIT
 
 .PHONY: run api down pull-data push-data data-status pipeline rebuild fixture rag-example logs test clean lock \
 	test-ingest test-preprocess test-index-images test-polyhistor-clip test-index-text test-api test-agent tag tag-batch tag-eval describe describe-tidy eda viewer \
-	exhibit exhibit-viewer cloud-setup release-data deploy-api test-api-live check lint format hook test-system test-tag test-data-versioning test-frontend
+	exhibit exhibit-viewer cloud-setup release-data deploy-api test-api-live check lint format hook test-system test-tag test-data-versioning test-frontend \
+	kind-up kind-deploy kind-load kind-down k8s-shell
 # ---- Run the app ---------------------------------------------------------------------------------------------
 
 ## make run: one command from a fresh clone. First makes data/ match the DVC pointers committed in git (make pull-data:
@@ -81,6 +82,32 @@ deploy-app: deploy-api deploy-agent deploy-frontend
 ## make undeploy-app: delete the three services (images, data release and the secret stay).
 undeploy-app:
 	bash deploy/cloudrun-undeploy.sh
+
+# ---- Kubernetes (deploy/k8s/README.md). kind and kubectl run in a tools container: the laptop needs only Docker -----
+
+## make kind-up: a three-node Kubernetes cluster on this laptop (kind), with metrics-server. Needs a built version
+## in data/ (make pull-data), which the cluster's nodes mount read-only.
+kind-up:
+	deploy/k8s/shell.sh scripts/create-cluster-kind.sh
+
+## make kind-deploy: build the api, agent and frontend images, copy them into the cluster and start the app on
+## http://localhost:3100. Fake lenses (no key, no cost) unless REAL=1: then the key from .env goes into a Secret and
+## each brief spends credits. Run it again after a code change.
+kind-deploy:
+	REAL=$(REAL) deploy/k8s/shell.sh scripts/deploy-kind.sh
+
+## make kind-load [N=300] [P=8]: N searches through the page, P at a time, to keep the API's pods busy (no Claude
+## call, no cost). Watch them in another terminal: make k8s-shell, then kubectl get pods,hpa -w
+kind-load:
+	deploy/k8s/shell.sh scripts/load.sh $(or $(N),300) $(or $(P),8)
+
+## make k8s-shell: a shell with kubectl and kind, pointed at the cluster and the polyhistor namespace
+k8s-shell:
+	deploy/k8s/shell.sh
+
+## make kind-down: delete the laptop cluster (data/ and the images stay)
+kind-down:
+	deploy/k8s/shell.sh scripts/delete-cluster-kind.sh
 
 ## make test-api-live: the API's system tests against a running service (tests run in a container, so the compose
 ## API is http://api:8000, not localhost): API_URL=http://api:8000 make test-api-live, or API_URL=https://...run.app
@@ -222,7 +249,7 @@ lint:
 	@$(RUFF) format --check .
 	@$(RUFF) check .
 	@echo "=== hadolint (Dockerfiles) ==="
-	@docker run --rm -i -v "$(CURDIR)":/repo -w /repo hadolint/hadolint:v2.12.0 hadolint services/*/Dockerfile
+	@docker run --rm -i -v "$(CURDIR)":/repo -w /repo hadolint/hadolint:v2.12.0 hadolint services/*/Dockerfile deploy/k8s/Dockerfile
 	@echo "=== actionlint (CI workflows) ==="
 	@docker run --rm -v "$(CURDIR)":/repo -w /repo rhysd/actionlint:1.7.7 -color
 
