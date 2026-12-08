@@ -43,8 +43,8 @@ spec:
             # GIT_COMMIT and, with REAL=1, AGENT_FAKE=0, from the deploy script. The last one wins.
             - configMapRef: { name: deploy-settings, optional: true }
           env:
-            # Never in git or in the image: the deploy script makes this Secret from .env (kind) or Secret Manager
-            # (GKE). Optional, so the pod starts without it and real lenses answer 503 with the reason.
+            # Never in git or in the image: with REAL=1 the deploy script makes this Secret from the key in .env.
+            # Optional, so the pod starts without it and real lenses answer 503 with the reason.
             - name: ANTHROPIC_API_KEY
               valueFrom:
                 secretKeyRef: { name: anthropic, key: ANTHROPIC_API_KEY, optional: true }

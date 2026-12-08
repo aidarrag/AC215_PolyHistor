@@ -1,7 +1,7 @@
 # Kubernetes
 
 The same three containers as `make run` (the page, the agents, the API), on a Kubernetes cluster: on your laptop
-with kind, and on Google Cloud with GKE (next). Owner: Kyle. The layout follows the course's
+with kind, and on Google Cloud with GKE. Owner: Kyle. The layout follows the course's
 [cheese-app-v3](https://github.com/dlops-io/cheese-app-v3) tutorial: one set of manifests in `base/`, and one small
 folder per cluster on top.
 
@@ -18,7 +18,8 @@ laptop.
 
 ## On your laptop (kind)
 
-Docker is the only thing you need: kind and kubectl run in a tools container (`Dockerfile`, opened by `shell.sh`).
+Docker is the only thing you need: kind and kubectl run in a tools container (`Dockerfile`, opened by `shell.sh`;
+its first build takes a few minutes).
 Give Docker at least 8 GB of memory (Docker Desktop: **Settings > Resources**): an API pod holds about 1.9 GB, and
 with three of them about 1.7 GB is left. Keep port 3100 free, and have `data-v2` on disk (`make pull-data`).
 
@@ -111,6 +112,56 @@ brings its own.
 make kind-down      # delete the cluster; data/ and the images stay
 ```
 
+## On Google Cloud (GKE)
+
+The same `base/` on a GKE cluster, made with Pulumi as in the course's tutorial. **Status: written and checked
+without a cluster** (the manifests render, `pulumi preview` plans the 8 resources, the linters pass). It has not
+run on GKE yet: that waits for deploy rights in the team's project. What we measure there will be added beside
+the laptop's numbers.
+
+| | On the laptop | On GKE |
+| --- | --- | --- |
+| The cluster | `kind.yaml`: three containers | `pulumi/`: a network with Cloud NAT, a zonal cluster, three `e2-standard-2` nodes |
+| The images | built for the laptop, copied into the nodes | built for `linux/amd64`, pushed to Artifact Registry, deployed by digest |
+| The data | the `data/` folder | the bucket, mounted read-only by the Cloud Storage FUSE driver; `DATA_DIR` is one release in it, as on Cloud Run |
+| Who may read the data | anyone on the laptop | the API's pods only: Workload Identity gives their ServiceAccount one role on the bucket, with no key file |
+| The page | `localhost:3100`, a port on the nodes | a Gateway: Google's load balancer on a fixed public address |
+
+**Once per project**, by someone who administers it (Owner), with `gcloud` logged in on their laptop and
+`GCP_PROJECT` in `.env`:
+
+```bash
+make gke-setup      # APIs, the registry, the page's fixed address, two service accounts, the deployer's key
+```
+
+It creates nothing that runs. The key lands in `../secrets/deployment.json`, beside the repo and never in it:
+whoever has it can deploy, and CI will get it as a GitHub Actions secret. The data must be in the bucket once per
+version (`make release-data`, the same release Cloud Run reads).
+
+**Then**, from any laptop with the key:
+
+```bash
+make gke-up         # the cluster, with Pulumi: about 12 minutes
+make gke-deploy     # build and push the three images, start the app, print its address (fake lenses; REAL=1 for real)
+```
+
+`make gke-deploy` again after a code change replaces pods one at a time, and only where an image or a setting
+changed. `make k8s-shell` now points at GKE (`kubectl config get-contexts` lists both clusters), and everything in
+[Scaling](#scaling) and [Look inside](#look-inside) works there with the app's address:
+
+```bash
+scripts/load.sh 300 8 http://<the app's address>
+scripts/scale-demo.sh http://<the app's address> | tee /repo/reports/ms5/k8s/gke-scaling.log
+```
+
+The cluster costs about $0.25 an hour while it exists (three nodes, the load balancer, Cloud NAT). Delete it when
+you are done; the address, the images and the bucket stay, so the two commands above bring the app back on the same
+URL:
+
+```bash
+make gke-down       # the workloads and the load balancer first, then the cluster: about 15 minutes
+```
+
 ## Review the code
 
 | File | What it does |
@@ -124,8 +175,14 @@ make kind-down      # delete the cluster; data/ and the images stay
 | `kind/` | what the laptop needs on top: `data/` as the data volume, local images, the page's port |
 | `scripts/create-cluster-kind.sh` | creates the cluster and installs metrics-server |
 | `scripts/deploy-kind.sh` | builds the images, `kind load`s them into the workers, applies `kind/` |
-| `scripts/load.sh` | the load: searches, any number, any number at a time |
+| `scripts/load.sh` | the load: searches, any number, any number at a time, at any address |
 | `scripts/scale-demo.sh` | the scaling demonstration: by hand up and down, then the autoscaler under load, every command logged |
+| `scripts/setup-gke.sh` | once per project: the APIs, the registry, the address, the nodes' and the deployer's accounts, the key |
+| `pulumi/` | the GKE cluster as code: the network and Cloud NAT, the cluster and its nodes, the bucket's read grant |
+| `scripts/create-cluster-gke.sh`, `delete-cluster-gke.sh` | `pulumi up`, and the teardown in the right order (workloads, load balancer, cluster) |
+| `gke/` | what GKE needs on top: the bucket as the data volume, the API's identity, the Gateway |
+| `scripts/deploy-gke.sh` | builds and pushes the images, pins them by digest in a generated overlay, applies `gke/`, waits for the address to answer |
+| `scripts/gcp-login.sh` | read by the GKE scripts: the settings from `.env` and a login as the deployer |
 
 Three things to notice in `base/api.yaml`:
 
@@ -146,3 +203,8 @@ Three things to notice in `base/api.yaml`:
   part of them.
 - **A large API image.** 6 GB, because the models are inside it. A new node pulls it before its first API pod
   starts.
+- **HTTP only on GKE.** The Gateway answers on an address, not a name: HTTPS needs a domain and a certificate.
+- **A fixed number of nodes.** Three, as in the course's example. Pods scale; nodes do not (no cluster
+  autoscaler), so three API pods is the ceiling the autoscaler is given.
+- **One powerful key.** The deployer's key can create and delete the cluster. It stays in `../secrets/` and in
+  CI's secrets, and `make gke-setup` replaces it if it leaks (delete the old key in the console first).

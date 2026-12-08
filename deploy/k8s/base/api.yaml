@@ -24,7 +24,8 @@ data:
   TQDM_DISABLE: "1"
 ---
 # The data the API reads (catalog, both indexes, tags, images), read-only. The claim is the same on every cluster;
-# the volume behind it is the cluster's own: ../kind/data-volume.yaml (the laptop's data/ folder), the bucket on GKE.
+# the volume behind it is the cluster's own: ../kind/data-volume.yaml (the laptop's data/ folder) or
+# ../gke/data-volume.yaml (the bucket).
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -61,7 +62,8 @@ spec:
           ports: [{ name: http, containerPort: 8000 }]
           envFrom:
             - configMapRef: { name: api-config }
-            # GIT_COMMIT, from the deploy script: what /health reports. The last one wins.
+            # From the deploy script: GIT_COMMIT (what /health reports) and, on GKE, the release inside the
+            # bucket that DATA_DIR points at. The last one wins.
             - configMapRef: { name: deploy-settings, optional: true }
           resources:
             # Measured on kind with data-v2: an idle pod holds about 1.9 GiB (the two models, the vectors, the

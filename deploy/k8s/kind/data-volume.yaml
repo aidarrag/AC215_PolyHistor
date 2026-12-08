@@ -1,5 +1,5 @@
 # The data volume on the laptop: this repo's data/ folder, which kind mounts into both workers at /polyhistor-data
-# (../kind.yaml). GKE's overlay puts the bucket behind the same claim instead.
+# (../kind.yaml). GKE's overlay (../gke/data-volume.yaml) puts the bucket behind the same claim instead.
 apiVersion: v1
 kind: PersistentVolume
 metadata:

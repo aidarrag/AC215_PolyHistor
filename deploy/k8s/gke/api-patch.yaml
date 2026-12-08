@@ -1,0 +1,18 @@
+# What the API's pods need on GKE to read the bucket, on top of base/api.yaml:
+#   - to run as the Kubernetes ServiceAccount in api-identity.yaml, the identity the bucket trusts
+#   - the annotation that asks GKE to add the Cloud Storage FUSE sidecar, which does the reading
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+spec:
+  template:
+    metadata:
+      annotations:
+        gke-gcsfuse/volumes: "true"
+        # The sidecar only fetches files (the catalog and the vectors once at start-up, then one image at a time):
+        # it asks for little, so a pod still fits beside the system pods on a 2-CPU node
+        gke-gcsfuse/cpu-request: 50m
+        gke-gcsfuse/memory-request: 128Mi
+    spec:
+      serviceAccountName: api

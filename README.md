@@ -119,13 +119,18 @@ API_URL=https://<service url> make test-api-live    # services/api/tests/test_li
 
 The page and the agents then run anywhere against it (`API_UPSTREAM` for nginx, `API_URL` for the agents' tools; see [services/frontend](services/frontend/README.md)). The agent service is not deployed publicly: every call to it spends Claude credits, so it stays behind IAM when it moves to the cloud (MS5). The service is deleted between demos; `bash deploy/cloudrun-deploy.sh --no-build` brings it back from the pushed image in about a minute.
 
-**Kubernetes** (Milestone 5, in progress; Kyle): the same three containers on a cluster. On a laptop it needs only Docker and `data-v2` on disk; GKE is next. Manifests, scripts, the scaling commands and what we measured: [deploy/k8s](deploy/k8s/README.md).
+**Kubernetes** (Milestone 5, in progress; Kyle): the same three containers on a cluster. On a laptop it needs only Docker and `data-v2` on disk. On Google Cloud it is a GKE cluster made with Pulumi, with the bucket mounted read-only and a public address (written; not yet run on a cluster). Manifests, scripts, the scaling commands and what we measured: [deploy/k8s](deploy/k8s/README.md).
 
 ```bash
 make kind-up        # a three-node cluster on this laptop (kind)
 make kind-deploy    # build the images, load them, start the app: http://localhost:3100 (fake lenses; REAL=1 for real ones)
 make k8s-shell      # kubectl, e.g. kubectl scale deployment api --replicas=3
 make kind-down      # delete the cluster
+
+make gke-setup      # once per GCP project, by an Owner: APIs, registry, the address, service accounts, the deployer's key
+make gke-up         # the GKE cluster, with Pulumi (about 12 minutes; about $0.25 an hour until gke-down)
+make gke-deploy     # build and push the images, start the app, print its public address
+make gke-down       # delete the cluster; the address, the images and the bucket stay
 ```
 
 ## MS4: CI and tests (what each of us does next)

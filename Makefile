@@ -7,7 +7,7 @@ export GIT_COMMIT
 .PHONY: run api down pull-data push-data data-status pipeline rebuild fixture rag-example logs test clean lock \
 	test-ingest test-preprocess test-index-images test-polyhistor-clip test-index-text test-api test-agent tag tag-batch tag-eval describe describe-tidy eda viewer \
 	exhibit exhibit-viewer cloud-setup release-data deploy-api test-api-live check lint format hook test-system test-tag test-data-versioning test-frontend \
-	kind-up kind-deploy kind-load kind-down k8s-shell
+	kind-up kind-deploy kind-load kind-down k8s-shell gke-setup gke-up gke-deploy gke-load gke-down
 # ---- Run the app ---------------------------------------------------------------------------------------------
 
 ## make run: one command from a fresh clone. First makes data/ match the DVC pointers committed in git (make pull-data:
@@ -83,7 +83,8 @@ deploy-app: deploy-api deploy-agent deploy-frontend
 undeploy-app:
 	bash deploy/cloudrun-undeploy.sh
 
-# ---- Kubernetes (deploy/k8s/README.md). kind and kubectl run in a tools container: the laptop needs only Docker -----
+# ---- Kubernetes (deploy/k8s/README.md). kind, kubectl, gcloud and Pulumi run in a tools container: the laptop needs
+# ---- only Docker. First the cluster on a laptop (kind-*), then the one on Google Cloud (gke-*) -----------------------
 
 ## make kind-up: a three-node Kubernetes cluster on this laptop (kind), with metrics-server. Needs a built version
 ## in data/ (make pull-data), which the cluster's nodes mount read-only.
@@ -101,13 +102,42 @@ kind-deploy:
 kind-load:
 	deploy/k8s/shell.sh scripts/load.sh $(or $(N),300) $(or $(P),8)
 
-## make k8s-shell: a shell with kubectl and kind, pointed at the cluster and the polyhistor namespace
+## make k8s-shell: a shell with kubectl, pointed at the cluster you last created (the laptop's or GKE's) and the
+## polyhistor namespace. kubectl config get-contexts lists both; kubectl config use-context <name> switches.
 k8s-shell:
 	deploy/k8s/shell.sh
 
 ## make kind-down: delete the laptop cluster (data/ and the images stay)
 kind-down:
 	deploy/k8s/shell.sh scripts/delete-cluster-kind.sh
+
+## make gke-setup: once per Google Cloud project, by someone who administers it (gcloud on your laptop, GCP_PROJECT
+## in .env): the APIs, the registry, the page's fixed address, the nodes' and the deployer's service accounts, and
+## the deployer's key in ../secrets/deployment.json. Creates nothing that runs.
+gke-setup:
+	deploy/k8s/scripts/setup-gke.sh
+
+## make gke-up: the GKE cluster, with Pulumi (deploy/k8s/pulumi): a network, three e2-standard-2 nodes, the bucket
+## readable by the API's pods. About 12 minutes, and about $0.25 an hour until make gke-down. Needs the key from
+## make gke-setup. GKE_NODES and GKE_MACHINE change the nodes.
+gke-up:
+	deploy/k8s/shell.sh scripts/create-cluster-gke.sh
+
+## make gke-deploy: build the three images for linux/amd64, push them, start the app on the cluster and print its
+## address. Fake lenses unless REAL=1 (the key from .env goes into a Secret; briefs spend credits). NO_BUILD=1
+## deploys the images already pushed for this commit. Needs this data version in the bucket (make release-data).
+gke-deploy:
+	REAL=$(REAL) NO_BUILD=$(NO_BUILD) deploy/k8s/shell.sh scripts/deploy-gke.sh
+
+## make gke-load URL=http://<the app's address> [N=300] [P=8]: the same searches as kind-load, at the GKE address
+gke-load:
+	@test -n "$(URL)" || { echo "Usage: make gke-load URL=http://<the app's address> (make gke-deploy prints it)"; exit 1; }
+	deploy/k8s/shell.sh scripts/load.sh $(or $(N),300) $(or $(P),8) $(URL)
+
+## make gke-down: delete the workloads, the load balancer and the cluster (about 15 minutes). The registry, the
+## bucket, the address and the accounts stay, so gke-up and gke-deploy bring the app back on the same address.
+gke-down:
+	deploy/k8s/shell.sh scripts/delete-cluster-gke.sh
 
 ## make test-api-live: the API's system tests against a running service (tests run in a container, so the compose
 ## API is http://api:8000, not localhost): API_URL=http://api:8000 make test-api-live, or API_URL=https://...run.app
