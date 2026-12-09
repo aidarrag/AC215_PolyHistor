@@ -2,9 +2,9 @@
 # Take the GKE cluster down cleanly: delete the workloads first, so GKE removes the Gateway's load balancer and lets
 # go of the address, then destroy what Pulumi made (the cluster, its nodes, its network). Destroying the cluster
 # with the Gateway still in it can leave parts of the load balancer behind, holding the address and still billing.
-# About 15 minutes.
+# About 13 minutes.
 #   deploy/k8s/shell.sh scripts/delete-cluster-gke.sh      (make gke-down)
-# What setup-gke.sh made stays: the registry and its images, the bucket, the page's address, the accounts. So
+# What setup-gke.sh made stays: the registry and its images, the bucket, the page's address. So
 # create-cluster-gke.sh and deploy-gke.sh bring the app back on the same address.
 set -euo pipefail
 cd "$(dirname -- "${BASH_SOURCE[0]}")/.."

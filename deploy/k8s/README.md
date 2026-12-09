@@ -114,10 +114,10 @@ make kind-down      # delete the cluster; data/ and the images stay
 
 ## On Google Cloud (GKE)
 
-The same `base/` on a GKE cluster, made with Pulumi as in the course's tutorial. **Status: written and checked
-without a cluster** (the manifests render, `pulumi preview` plans the 8 resources, the linters pass). It has not
-run on GKE yet: that waits for deploy rights in the team's project. What we measure there will be added beside
-the laptop's numbers.
+The same `base/` on a GKE cluster, made with Pulumi as in the course's tutorial. **Status: it ran on GKE on
+9 December 2026**, in the team's project: the page, search, the paintings' images from the bucket, an exhibit with
+the fake lenses, and scaling by hand and by the autoscaler ([what we saw](#what-we-saw-on-gke)). The cluster is
+deleted between uses, so the address below answers only while one is up.
 
 | | On the laptop | On GKE |
 | --- | --- | --- |
@@ -127,26 +127,36 @@ the laptop's numbers.
 | Who may read the data | anyone on the laptop | the API's pods only: Workload Identity gives their ServiceAccount one role on the bucket, with no key file |
 | The page | `localhost:3100`, a port on the nodes | a Gateway: Google's load balancer on a fixed public address |
 
-**Once per project**, by someone who administers it (Owner), with `gcloud` logged in on their laptop and
-`GCP_PROJECT` in `.env`:
+The `gke-*` commands act as you on Google Cloud. **Log in once** on the laptop, and put `GCP_PROJECT` in `.env`:
 
 ```bash
-make gke-setup      # APIs, the registry, the page's fixed address, two service accounts, the deployer's key
+gcloud auth application-default login
 ```
 
-It creates nothing that runs. The key lands in `../secrets/deployment.json`, beside the repo and never in it:
-whoever has it can deploy, and CI will get it as a GitHub Actions secret. The data must be in the bucket once per
-version (`make release-data`, the same release Cloud Run reads).
+The tools container reads that login (read-only), so `gcloud`, `kubectl`, `docker push` and Pulumi inside it all
+act as you. No key file is created.
 
-**Then**, from any laptop with the key:
+**Once per project**, by someone who may change its access (Owner, or Editor with Project IAM Admin):
+
+```bash
+make gke-setup      # APIs, the registry, the page's fixed address, what the nodes' account (gke-nodes) may do
+```
+
+It creates nothing that runs. The data must be in the bucket once per version (`make release-data`, the same
+release Cloud Run reads).
+
+**Then**, as someone who may create clusters in the project and change who reads the bucket (Editor, Kubernetes
+Engine Admin, Storage Admin):
 
 ```bash
 make gke-up         # the cluster, with Pulumi: about 12 minutes
 make gke-deploy     # build and push the three images, start the app, print its address (fake lenses; REAL=1 for real)
 ```
 
-`make gke-deploy` again after a code change replaces pods one at a time, and only where an image or a setting
-changed. `make k8s-shell` now points at GKE (`kubectl config get-contexts` lists both clusters), and everything in
+The first `make gke-deploy` took 12 minutes with the images already built: most of it is pushing the API's image
+and waiting for Google's load balancer. `make gke-deploy` again after a code change replaces pods one at a time,
+and only where an image or a setting changed; with nothing changed it took 21 seconds and replaced no pod.
+`make k8s-shell` now points at GKE (`kubectl config get-contexts` lists both clusters), and everything in
 [Scaling](#scaling) and [Look inside](#look-inside) works there with the app's address:
 
 ```bash
@@ -154,12 +164,36 @@ scripts/load.sh 300 8 http://<the app's address>
 scripts/scale-demo.sh http://<the app's address> | tee /repo/reports/ms5/k8s/gke-scaling.log
 ```
 
+### What we saw on GKE
+
+Three `e2-standard-2` nodes (2 CPUs and 8 GB each), one API pod per node at most, the app at
+`http://136.81.125.16`. The record is [reports/ms5/k8s/gke-scaling.log](../../reports/ms5/k8s/gke-scaling.log);
+what was running is in [gke-deployed.log](../../reports/ms5/k8s/gke-deployed.log).
+
+| By hand | One API pod | Three API pods |
+| --- | --- | --- |
+| 300 searches, 16 at a time | 78 s, 95% within 4.6 s | 33 s, 95% within 3.3 s |
+| A new pod is Ready | | 2 min 20 s after `kubectl scale` on a node that has never run one (it pulls the 6 GB image first, about 90 s); about a minute once the node has the image |
+
+| With the autoscaler, 1200 searches, 16 at a time | |
+| --- | --- |
+| Two more pods are wanted | about 25 s after the load starts (CPU at 170% of what the pod asked for) |
+| All three pods are Ready | about 1 min 40 s after the load starts |
+| The 1200 searches | all answered, in 177 s, 95% within 4.5 s |
+| Afterwards | back to one pod about 75 s after the load stops |
+
+A node gives a pod at most its 2 virtual CPUs, which are slower than a laptop's cores, so every time is longer
+than on kind. The gain is similar: three pods answer the same searches in under half the time, and here each pod
+has a node's CPUs to itself. A new pod also takes longer to be Ready (about a minute against 7 s): it loads the
+models on those CPUs and reads the vectors and the catalog from the bucket, not from a local disk. We did not
+measure the two parts separately.
+
 The cluster costs about $0.25 an hour while it exists (three nodes, the load balancer, Cloud NAT). Delete it when
 you are done; the address, the images and the bucket stay, so the two commands above bring the app back on the same
 URL:
 
 ```bash
-make gke-down       # the workloads and the load balancer first, then the cluster: about 15 minutes
+make gke-down       # the workloads and the load balancer first, then the cluster: about 13 minutes
 ```
 
 ## Review the code
@@ -177,12 +211,12 @@ make gke-down       # the workloads and the load balancer first, then the cluste
 | `scripts/deploy-kind.sh` | builds the images, `kind load`s them into the workers, applies `kind/` |
 | `scripts/load.sh` | the load: searches, any number, any number at a time, at any address |
 | `scripts/scale-demo.sh` | the scaling demonstration: by hand up and down, then the autoscaler under load, every command logged |
-| `scripts/setup-gke.sh` | once per project: the APIs, the registry, the address, the nodes' and the deployer's accounts, the key |
+| `scripts/setup-gke.sh` | once per project: the APIs, the registry, the address, what the nodes' account may do |
 | `pulumi/` | the GKE cluster as code: the network and Cloud NAT, the cluster and its nodes, the bucket's read grant |
 | `scripts/create-cluster-gke.sh`, `delete-cluster-gke.sh` | `pulumi up`, and the teardown in the right order (workloads, load balancer, cluster) |
 | `gke/` | what GKE needs on top: the bucket as the data volume, the API's identity, the Gateway |
 | `scripts/deploy-gke.sh` | builds and pushes the images, pins them by digest in a generated overlay, applies `gke/`, waits for the address to answer |
-| `scripts/gcp-login.sh` | read by the GKE scripts: the settings from `.env` and a login as the deployer |
+| `scripts/gcp-login.sh` | read by the GKE scripts: the settings from `.env` and your Google login |
 
 Three things to notice in `base/api.yaml`:
 
@@ -206,5 +240,5 @@ Three things to notice in `base/api.yaml`:
 - **HTTP only on GKE.** The Gateway answers on an address, not a name: HTTPS needs a domain and a certificate.
 - **A fixed number of nodes.** Three, as in the course's example. Pods scale; nodes do not (no cluster
   autoscaler), so three API pods is the ceiling the autoscaler is given.
-- **One powerful key.** The deployer's key can create and delete the cluster. It stays in `../secrets/` and in
-  CI's secrets, and `make gke-setup` replaces it if it leaks (delete the old key in the console first).
+- **Your own login.** The scripts act as the person who runs them, with that person's rights. A deploy from CI
+  will need a service account of its own, with fewer rights (push images, update the workloads).

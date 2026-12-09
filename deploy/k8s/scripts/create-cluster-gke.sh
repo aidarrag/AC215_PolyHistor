@@ -14,7 +14,6 @@ pulumi_login
 pulumi up --stack dev --yes --non-interactive
 
 gke_credentials
-kubectl config set-context "${CONTEXT}" --namespace=polyhistor >/dev/null
 kubectl --context "${CONTEXT}" get nodes -o wide
 
 cat <<MSG

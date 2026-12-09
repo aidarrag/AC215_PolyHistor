@@ -1,0 +1,75 @@
+PolyHistor on GKE: what was running, 2026-12-09 23:01 UTC
+cluster: gke_ac-215-project-511620_us-central1-a_polyhistor-cluster · page: http://136.81.125.16 · commit: b5c12c1
+
+[23:01:11] $ kubectl get nodes -o wide
+NAME                                                  STATUS   ROLES    AGE   VERSION               INTERNAL-IP   EXTERNAL-IP   OS-IMAGE                             KERNEL-VERSION      CONTAINER-RUNTIME
+gke-polyhistor-cluste-polyhistor-pool-dddea8ab-5hqc   Ready    <none>   24m   v1.36.4-gke.2377003   10.0.0.3      <none>        Container-Optimized OS from Google   6.12.110+ (amd64)   containerd://2.2.7
+gke-polyhistor-cluste-polyhistor-pool-dddea8ab-lqrj   Ready    <none>   25m   v1.36.4-gke.2377003   10.0.0.5      <none>        Container-Optimized OS from Google   6.12.110+ (amd64)   containerd://2.2.7
+gke-polyhistor-cluste-polyhistor-pool-dddea8ab-phrl   Ready    <none>   25m   v1.36.4-gke.2377003   10.0.0.4      <none>        Container-Optimized OS from Google   6.12.110+ (amd64)   containerd://2.2.7
+
+[23:01:11] $ kubectl get deployments,pods,services -o wide
+NAME                       READY   UP-TO-DATE   AVAILABLE   AGE   CONTAINERS   IMAGES                                                                                                                                         SELECTOR
+deployment.apps/agent      1/1     1            1           17m   agent        us-central1-docker.pkg.dev/ac-215-project-511620/polyhistor/agent@sha256:b1ecddbb27b2d90d5d8cb27e319f65939ae9e07a2896c8af0d9931613a85f5f1      app=agent
+deployment.apps/api        1/1     1            1           17m   api          us-central1-docker.pkg.dev/ac-215-project-511620/polyhistor/api@sha256:9e127d64cc51b33cc33d2ccc7b15442032e6949658adbb9f8bb3a45645c9dd44        app=api
+deployment.apps/frontend   2/2     2            2           17m   frontend     us-central1-docker.pkg.dev/ac-215-project-511620/polyhistor/frontend@sha256:447c718768bafda758aa0a5592a5e9c4ac1651e04b41c010ca0881bb389f727d   app=frontend
+
+NAME                            READY   STATUS    RESTARTS   AGE   IP           NODE                                                  NOMINATED NODE   READINESS GATES
+pod/agent-7db4d5b7df-hprfm      1/1     Running   0          17m   10.12.2.4    gke-polyhistor-cluste-polyhistor-pool-dddea8ab-lqrj   <none>           <none>
+pod/api-66975cc976-stvfp        2/2     Running   0          17m   10.12.0.5    gke-polyhistor-cluste-polyhistor-pool-dddea8ab-5hqc   <none>           <none>
+pod/frontend-7b6b47f559-9xl5m   1/1     Running   0          17m   10.12.1.14   gke-polyhistor-cluste-polyhistor-pool-dddea8ab-phrl   <none>           <none>
+pod/frontend-7b6b47f559-cxkcp   1/1     Running   0          17m   10.12.2.5    gke-polyhistor-cluste-polyhistor-pool-dddea8ab-lqrj   <none>           <none>
+
+NAME               TYPE        CLUSTER-IP       EXTERNAL-IP   PORT(S)    AGE   SELECTOR
+service/agent      ClusterIP   34.118.227.25    <none>        8000/TCP   17m   app=agent
+service/api        ClusterIP   34.118.229.154   <none>        8000/TCP   17m   app=api
+service/frontend   ClusterIP   34.118.225.207   <none>        80/TCP     17m   app=frontend
+
+[23:01:12] $ kubectl get gateway,httproute,healthcheckpolicy,gcpbackendpolicy
+NAME                                           CLASS                            ADDRESS         PROGRAMMED   AGE
+gateway.gateway.networking.k8s.io/polyhistor   gke-l7-global-external-managed   136.81.125.16   True         17m
+
+NAME                                             HOSTNAMES   AGE
+httproute.gateway.networking.k8s.io/polyhistor               17m
+
+NAME                                           AGE
+healthcheckpolicy.networking.gke.io/frontend   17m
+
+NAME                                          AGE
+gcpbackendpolicy.networking.gke.io/frontend   17m
+
+[23:01:13] $ kubectl get persistentvolume,persistentvolumeclaim
+NAME                               CAPACITY   ACCESS MODES   RECLAIM POLICY   STATUS   CLAIM                        STORAGECLASS   VOLUMEATTRIBUTESCLASS   REASON   AGE
+persistentvolume/polyhistor-data   5Gi        ROX            Retain           Bound    polyhistor/polyhistor-data                  <unset>                          17m
+
+NAME                                    STATUS   VOLUME            CAPACITY   ACCESS MODES   STORAGECLASS   VOLUMEATTRIBUTESCLASS   AGE
+persistentvolumeclaim/polyhistor-data   Bound    polyhistor-data   5Gi        ROX                           <unset>                 17m
+
+[23:01:13] $ kubectl get serviceaccount api
+NAME   AGE
+api    17m
+
+[23:01:13] $ kubectl top pods --containers
+POD                         NAME                  CPU(cores)   MEMORY(bytes)
+agent-7db4d5b7df-hprfm      agent                 3m           46Mi
+api-66975cc976-stvfp        api                   4m           1515Mi
+api-66975cc976-stvfp        gke-gcsfuse-sidecar   1m           34Mi
+frontend-7b6b47f559-9xl5m   frontend              1m           3Mi
+frontend-7b6b47f559-cxkcp   frontend              1m           3Mi
+
+[23:01:14] $ kubectl top nodes
+NAME                                                  CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)
+gke-polyhistor-cluste-polyhistor-pool-dddea8ab-5hqc   143m         7%       3324Mi          55%
+gke-polyhistor-cluste-polyhistor-pool-dddea8ab-lqrj   136m         7%       3196Mi          53%
+gke-polyhistor-cluste-polyhistor-pool-dddea8ab-phrl   156m         8%       3748Mi          62%
+
+[23:01:15] $ curl -sS -m 20 http://136.81.125.16/api/health
+{"status":"ok","catalog_size":12534,"catalog":"/data/releases/data-v2/processed/data-v2/artworks.parquet","versions":{"dataset_version":"data-v2","clip_model":"ViT-B-32/laion2b_s34b_b79k","text_embedding_model":"BAAI/bge-base-en-v1.5","git_commit":"b5c12c1"}}
+
+[23:01:15] $ curl -sS -m 20 -o /dev/null -w %{http_code} %{content_type} %{size_download} bytes\n http://136.81.125.16/
+200 text/html 3216 bytes
+
+[23:01:15] $ curl -sS -m 20 -o /dev/null -w %{http_code} %{content_type} %{size_download} bytes\n http://136.81.125.16/api/images/wikiart-58385.jpg
+200 image/jpeg 12977 bytes
+
+[23:01:15] $ curl -sS -m 20 http://136.81.125.16/agent/health
+{"status":"ok","model":"claude-haiku-5-5","lenses":["artist","historical","literary","visual"],"fake_lenses":["artist","historical","literary","visual"],"api_url":"http://api:8000","web_search":false}

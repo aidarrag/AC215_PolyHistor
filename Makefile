@@ -111,15 +111,17 @@ k8s-shell:
 kind-down:
 	deploy/k8s/shell.sh scripts/delete-cluster-kind.sh
 
-## make gke-setup: once per Google Cloud project, by someone who administers it (gcloud on your laptop, GCP_PROJECT
-## in .env): the APIs, the registry, the page's fixed address, the nodes' and the deployer's service accounts, and
-## the deployer's key in ../secrets/deployment.json. Creates nothing that runs.
+## The gke-* targets act as you on Google Cloud: log in once with `gcloud auth application-default login`, and put
+## GCP_PROJECT in .env.
+## make gke-setup: once per Google Cloud project, by someone who may change its access (Owner, or Editor with Project
+## IAM Admin): the APIs, the registry, the page's fixed address, and what the nodes' service account (gke-nodes) may
+## do. Creates nothing that runs.
 gke-setup:
-	deploy/k8s/scripts/setup-gke.sh
+	deploy/k8s/shell.sh scripts/setup-gke.sh
 
 ## make gke-up: the GKE cluster, with Pulumi (deploy/k8s/pulumi): a network, three e2-standard-2 nodes, the bucket
-## readable by the API's pods. About 12 minutes, and about $0.25 an hour until make gke-down. Needs the key from
-## make gke-setup. GKE_NODES and GKE_MACHINE change the nodes.
+## readable by the API's pods. About 12 minutes, and about $0.25 an hour until make gke-down. After make gke-setup.
+## GKE_NODES and GKE_MACHINE change the nodes.
 gke-up:
 	deploy/k8s/shell.sh scripts/create-cluster-gke.sh
 
@@ -134,8 +136,8 @@ gke-load:
 	@test -n "$(URL)" || { echo "Usage: make gke-load URL=http://<the app's address> (make gke-deploy prints it)"; exit 1; }
 	deploy/k8s/shell.sh scripts/load.sh $(or $(N),300) $(or $(P),8) $(URL)
 
-## make gke-down: delete the workloads, the load balancer and the cluster (about 15 minutes). The registry, the
-## bucket, the address and the accounts stay, so gke-up and gke-deploy bring the app back on the same address.
+## make gke-down: delete the workloads, the load balancer and the cluster (about 13 minutes). The registry, the
+## bucket and the address stay, so gke-up and gke-deploy bring the app back on the same address.
 gke-down:
 	deploy/k8s/shell.sh scripts/delete-cluster-gke.sh
 

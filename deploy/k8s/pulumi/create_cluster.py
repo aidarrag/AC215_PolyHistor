@@ -14,7 +14,7 @@ ksa_namespace = "polyhistor"
 ksa_name = "api"
 
 
-def create_cluster(project, zone, network, subnet, app_name, bucket):
+def create_cluster(project, zone, network, subnet, app_name, bucket, node_sa):
     """A zonal GKE cluster (one control plane, covered by GKE's free tier) with private nodes, and three things the
     workloads rely on: Workload Identity (pods reach Google Cloud as themselves, with no key file), the Cloud Storage
     FUSE driver (the bucket as a folder in the API's pods) and the Gateway API (the public load balancer)."""
@@ -42,8 +42,8 @@ def create_cluster(project, zone, network, subnet, app_name, bucket):
         resource_labels={"app": app_name},
     )
 
-    # The nodes run as their own account (made by setup-gke.sh): it may pull our images and write logs and metrics,
-    # nothing else
+    # The nodes run as their own account (gke-nodes, see setup-gke.sh): it may pull our images and write logs and
+    # metrics, nothing else
     node_pool = gcp.container.NodePool(
         f"{app_name}-pool",
         name=f"{app_name}-pool",
@@ -51,7 +51,7 @@ def create_cluster(project, zone, network, subnet, app_name, bucket):
         location=zone,
         node_count=node_count,
         node_config=gcp.container.NodePoolNodeConfigArgs(
-            service_account=f"{app_name}-gke-nodes@{project}.iam.gserviceaccount.com",
+            service_account=node_sa,
             machine_type=machine_type,
             image_type="cos_containerd",
             disk_size_gb=machine_disk_size,

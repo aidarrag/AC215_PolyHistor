@@ -31,12 +31,15 @@ done
 
 # image <name> <tag>: build services/<name>/Dockerfile for the nodes' CPUs, push it, and print it as a kustomize
 # images entry pinned to the digest the registry reports. Progress goes to the terminal, the entry to the overlay.
-gcloud auth configure-docker "${GCP_REGION}-docker.pkg.dev" --quiet 2>/dev/null
 image() {
     local ref="${AR_REPO}/${1}:${2}" digest
     if [[ "${NO_BUILD:-}" != 1 ]]; then
         echo "=== ${1}: build for linux/amd64, push ${ref}" >&2
         docker build --platform linux/amd64 -f "/repo/services/${1}/Dockerfile" -t "${ref}" /repo >&2
+        # The registry takes a token from your login. A fresh one each time: the API's first build can be long.
+        gcp_token
+        printf '%s' "${CLOUDSDK_AUTH_ACCESS_TOKEN}" |
+            docker login -u oauth2accesstoken --password-stdin "https://${GCP_REGION}-docker.pkg.dev" >/dev/null 2>&1
         docker push --quiet "${ref}" >&2
     fi
     if ! digest=$(gcloud artifacts docker images describe "${ref}" --format='value(image_summary.digest)' 2>/dev/null); then
