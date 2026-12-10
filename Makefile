@@ -7,7 +7,7 @@ export GIT_COMMIT
 .PHONY: run api down pull-data push-data data-status pipeline rebuild fixture rag-example logs test clean lock \
 	test-ingest test-preprocess test-index-images test-polyhistor-clip test-index-text test-api test-agent tag tag-batch tag-eval describe describe-tidy eda viewer \
 	exhibit exhibit-viewer cloud-setup release-data deploy-api test-api-live check lint format hook test-system test-tag test-data-versioning test-frontend \
-	kind-up kind-deploy kind-load kind-down k8s-shell gke-setup gke-up gke-deploy gke-load gke-down
+	kind-up kind-deploy kind-load kind-down k8s-shell gke-setup gke-ci-setup gke-up gke-deploy gke-load gke-down
 # ---- Run the app ---------------------------------------------------------------------------------------------
 
 ## make run: one command from a fresh clone. First makes data/ match the DVC pointers committed in git (make pull-data:
@@ -118,6 +118,12 @@ kind-down:
 ## do. Creates nothing that runs.
 gke-setup:
 	deploy/k8s/shell.sh scripts/setup-gke.sh
+
+## make gke-ci-setup: once per project, after gke-setup, by a project owner: the github-deployer service account that
+## .github/workflows/deploy-app.yml deploys as (push images, update the workloads; nothing more), and its key for the
+## repository secret GOOGLE_APPLICATION_CREDENTIALS. Prints the gh commands that put it in GitHub.
+gke-ci-setup:
+	deploy/k8s/shell.sh scripts/setup-ci.sh
 
 ## make gke-up: the GKE cluster, with Pulumi (deploy/k8s/pulumi): a network, three e2-standard-2 nodes, the bucket
 ## readable by the API's pods. About 12 minutes, and about $0.25 an hour until make gke-down. After make gke-setup.

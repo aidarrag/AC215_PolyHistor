@@ -1,0 +1,86 @@
+# Continuous deployment (Milestone 5), as in the course's cheese-app-v4: put /deploy-app in a commit message on main
+# (or press Run workflow under Actions > Deploy app), and once CI passes, the three images are built for linux/amd64,
+# pushed to Artifact Registry and rolled out to the GKE cluster, a pod at a time, only where something changed.
+# It runs make gke-deploy: deploy/k8s/scripts/deploy-gke.sh in the deployment tools container, the same command in
+# the same container as on a laptop. When a deploy fails here, make gke-deploy on a laptop shows the same thing.
+#
+# It deploys to a cluster that exists; it does not create one (make gke-up) or delete one (make gke-down), because
+# the cluster costs money while it is up. With no cluster the deploy job fails and says so.
+#
+# Needs, under the repository's Settings > Secrets and variables > Actions (deploy/k8s/scripts/setup-ci.sh, run once
+# by a project owner, makes the key and prints these):
+#   secret   GOOGLE_APPLICATION_CREDENTIALS   the github-deployer service account's key (the whole JSON file)
+#   variable GCP_PROJECT                      the project ID
+#   variable REAL_LENSES (optional)           1: the lenses and the curator call Claude (also needs the secret
+#                                             ANTHROPIC_API_KEY); otherwise the agents answer from their fixture
+# Everything else (bucket, data version, tags, region) comes from .env.example, the defaults a laptop starts from.
+name: Deploy app
+run-name: Deploy app (${{ github.event_name == 'workflow_dispatch' && 'by hand' || github.event.head_commit.message }})
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    name: CI
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '/deploy-app')
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    name: Deploy to GKE
+    needs: ci
+    runs-on: ubuntu-latest
+    # One deploy at a time; a second one waits for the first. On the job, not the workflow: pushes without
+    # /deploy-app never join the queue.
+    concurrency:
+      group: gke-deploy
+      cancel-in-progress: false
+    # A first deploy took 12 minutes on a laptop (pushing the 6 GB API image, waiting for the load balancer)
+    timeout-minutes: 60
+    environment: production  # the deploys are listed under the repo's Environments; a reviewer can be required there
+    env:
+      GCP_PROJECT: ${{ vars.GCP_PROJECT }}
+      REAL: ${{ vars.REAL_LENSES == '1' && '1' || '' }}
+    steps:
+      - uses: actions/checkout@v4
+      # The API's image (torch, CLIP and bge inside) is about 6 GB; the runner starts with about 14 GB free
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
+      - name: Settings and the deployment key
+        env:
+          KEY: ${{ secrets.GOOGLE_APPLICATION_CREDENTIALS }}
+        run: |
+          if [[ -z "${GCP_PROJECT}" ]]; then echo "::error::Set the repository variable GCP_PROJECT"; exit 1; fi
+          if [[ -z "${KEY}" ]]; then echo "::error::Add the repository secret GOOGLE_APPLICATION_CREDENTIALS"; exit 1; fi
+          # The laptop's defaults (bucket, data version, tags); GCP_PROJECT and REAL above win over them
+          cp .env.example .env
+          # The key, readable by this user only, outside the repo; deploy/k8s/shell.sh mounts the file this names
+          mkdir -p "${RUNNER_TEMP}/secrets"
+          (umask 077 && printf '%s' "${KEY}" >"${RUNNER_TEMP}/secrets/deployment.json")
+          echo "GOOGLE_APPLICATION_CREDENTIALS=${RUNNER_TEMP}/secrets/deployment.json" >>"${GITHUB_ENV}"
+      - name: Build, push and roll out
+        env:
+          # Only read by the deploy when REAL is 1, and then put into a Kubernetes Secret, never printed
+          ANTHROPIC_API_KEY: ${{ vars.REAL_LENSES == '1' && secrets.ANTHROPIC_API_KEY || '' }}
+        run: make gke-deploy
+      - name: The app's address and what is running
+        if: always()
+        run: |
+          # The single quotes are on purpose: CONTEXT and ADDRESS are set inside the tools container (gcp-login.sh)
+          # shellcheck disable=SC2016
+          {
+            echo "### Deployed commit ${GITHUB_SHA::7} ($([[ "${REAL}" == 1 ]] && echo "real lenses" || echo "fake lenses"))"
+            echo '```'
+            deploy/k8s/shell.sh bash -c 'source scripts/gcp-login.sh && gke_credentials &&
+              kubectl --context "${CONTEXT}" -n polyhistor get deployments,pods -o wide &&
+              echo && echo "http://$(gcloud compute addresses describe "${ADDRESS}" --global --format="value(address)")"' 2>&1 || true
+            echo '```'
+          } >>"${GITHUB_STEP_SUMMARY}"
+      - name: Remove the key
+        if: always()
+        run: rm -rf "${RUNNER_TEMP}/secrets"
