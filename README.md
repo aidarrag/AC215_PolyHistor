@@ -133,6 +133,13 @@ make gke-deploy     # build and push the images, start the app, print its public
 make gke-down       # delete the cluster; the address, the images and the bucket stay
 ```
 
+**Continuous deployment** (Moksha): a commit on `main` with `/deploy-app` in its message (or **Actions > Deploy app > Run workflow**) runs CI and then `make gke-deploy` on GitHub's runner, as the `github-deployer` service account: the course's cheese-app-v4 pattern ([.github/workflows/deploy-app.yml](.github/workflows/deploy-app.yml), [how it works](deploy/k8s/README.md#continuous-deployment-cd)).
+
+What each of us does next for CD:
+- **Alex** (project owner, repository admin): once, `make gke-ci-setup` (the deploy account and its key), then the `gh secret set` / `gh variable set` lines it prints. Optional: under Settings > Environments > `production`, require a reviewer before each deploy.
+- **Kyle**: `make gke-up` before a demo (CD deploys to the cluster that exists; it does not create one), `make gke-down` after.
+- **Everyone**: to ship a merged change, put `/deploy-app` in the merge commit's message, or press **Run workflow**. Watch it under Actions > Deploy app; the run's summary has the address.
+
 ## MS4: CI and tests (what each of us does next)
 
 Every pull request, and every merge to `main`, runs the gate on GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)): ruff, hadolint and actionlint, every service's tests in its own container with coverage, a build of the images without tests, and the system tests on the whole app. A pull request is tested as it would be merged: the current `main` with your branch merged in. How it all works, and how to add tests: [docs/development.md](docs/development.md#checks-tests-and-ci).

@@ -196,6 +196,50 @@ URL:
 make gke-down       # the workloads and the load balancer first, then the cluster: about 13 minutes
 ```
 
+## Continuous deployment (CD)
+
+A commit on `main` with `/deploy-app` in its message deploys the app to the GKE cluster, as in the course's
+cheese-app-v4. [.github/workflows/deploy-app.yml](../../.github/workflows/deploy-app.yml) runs the whole CI first
+([ci.yml](../../.github/workflows/ci.yml), called as a reusable workflow) and, only if it passes, runs `make
+gke-deploy` on GitHub's runner: the same script, in the same tools container, as on a laptop. It signs in as its own
+service account, `github-deployer`, with a key kept in a repository secret.
+
+```bash
+git commit -m "Brighter section titles /deploy-app"    # on main: in practice the PR's merge commit, see below
+git push
+```
+
+Or **Actions > Deploy app > Run workflow**, with no commit. In the **Actions** tab, the run shows **CI**, then
+**Deploy to GKE**; the run's summary has the deployed commit, the pods and the app's address. Pods are replaced one
+at a time and only where an image or a setting changed, so the page stays up during a deploy (the agent pod is the
+exception: an exhibit being generated during a deploy is lost; see [Known limits](#known-limits)).
+
+With GitHub Flow, the commit that lands on `main` is the PR's merge commit: put `/deploy-app` in its message (edit it
+in the **Merge pull request** box), or press **Run workflow** after merging. GitHub reads only the newest commit of a
+push.
+
+| | |
+| --- | --- |
+| What it deploys | the three images built from that commit, tagged with it, pinned by digest; data from `.env.example` (`DATA_VERSION`, `TAGS_VERSION`, the bucket) |
+| Lenses | fake (no cost) unless the repository variable `REAL_LENSES` is `1` and the secret `ANTHROPIC_API_KEY` is set |
+| Where | the cluster that exists. CD does not create or delete it (`make gke-up` / `make gke-down`: it costs money while up); with no cluster the deploy job fails and says so |
+| One at a time | a second deploy waits for the first (`concurrency: gke-deploy`) |
+| What the account may do | push images, apply the workloads, read the address and the data release. Not create or delete clusters, change access, or read the Anthropic key |
+
+**Once per project** (an Owner, or Editor with Project IAM Admin and Service Account Key Admin), after `make gke-setup`:
+
+```bash
+make gke-ci-setup   # github-deployer, its four roles, a key in deploy/k8s/.local/github-deployer.json; prints the next commands
+```
+
+Then, as a repository admin (Settings > Secrets and variables > Actions, or with `gh`):
+
+```bash
+gh secret set GOOGLE_APPLICATION_CREDENTIALS < deploy/k8s/.local/github-deployer.json
+gh variable set GCP_PROJECT --body <the project ID>
+rm deploy/k8s/.local/github-deployer.json      # the key now lives in GitHub only
+```
+
 ## Review the code
 
 | File | What it does |
@@ -216,7 +260,9 @@ make gke-down       # the workloads and the load balancer first, then the cluste
 | `scripts/create-cluster-gke.sh`, `delete-cluster-gke.sh` | `pulumi up`, and the teardown in the right order (workloads, load balancer, cluster) |
 | `gke/` | what GKE needs on top: the bucket as the data volume, the API's identity, the Gateway |
 | `scripts/deploy-gke.sh` | builds and pushes the images, pins them by digest in a generated overlay, applies `gke/`, waits for the address to answer |
-| `scripts/gcp-login.sh` | read by the GKE scripts: the settings from `.env` and your Google login |
+| `scripts/gcp-login.sh` | read by the GKE scripts: the settings from `.env` and your Google login (in CI, the deploy account's key) |
+| `scripts/setup-ci.sh` | once per project: the `github-deployer` account CD deploys as, its roles and its key |
+| `../../.github/workflows/deploy-app.yml` | CD: `/deploy-app` on `main` runs CI, then `make gke-deploy` on GitHub's runner |
 
 Three things to notice in `base/api.yaml`:
 
@@ -240,5 +286,7 @@ Three things to notice in `base/api.yaml`:
 - **HTTP only on GKE.** The Gateway answers on an address, not a name: HTTPS needs a domain and a certificate.
 - **A fixed number of nodes.** Three, as in the course's example. Pods scale; nodes do not (no cluster
   autoscaler), so three API pods is the ceiling the autoscaler is given.
-- **Your own login.** The scripts act as the person who runs them, with that person's rights. A deploy from CI
-  will need a service account of its own, with fewer rights (push images, update the workloads).
+- **Your own login on a laptop, a key in CI.** On a laptop the scripts act as the person who runs them, with that
+  person's rights. CD acts as `github-deployer`, with fewer (push images, update the workloads), through a key in a
+  repository secret, as in the course's templates. Workload Identity Federation would remove the key; it needs
+  `google-github-actions/auth` in the workflow and a pool in the project.

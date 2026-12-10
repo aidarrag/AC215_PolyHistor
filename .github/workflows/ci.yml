@@ -10,7 +10,8 @@
 # Built from the course's templates: Lecture 9's babykev (check.yaml: the same gate as the hook and the terminal, every
 # branch, read-only), the cheese-app-ci-cd pipeline (Lecture 21: each kind of check its own job, coverage reports kept
 # as artifacts, a summary job that fails if any job failed) and cheese-app-v4 (a matrix with fail-fast off, a newer
-# push cancelling an older run). It needs no secret and changes nothing outside this run. Deployment is Milestone 5.
+# push cancelling an older run). It needs no secret and changes nothing outside this run. Deployment is deploy-app.yml,
+# which calls this workflow first and deploys only if it passes.
 name: CI
 
 on:
@@ -18,12 +19,15 @@ on:
   push:
     branches: [main]  # after a merge: confirms main itself is green
   workflow_dispatch:  # a person can also run it on any branch from the Actions tab
+  workflow_call:  # deploy-app.yml runs it before deploying, as cheese-app-v4 does
 
 permissions:
   contents: read  # the jobs read the code, and change nothing on GitHub
 
 concurrency:
-  group: ci-${{ github.ref }}  # one group per PR (refs/pull/<n>/merge), and one for main
+  # One group per PR (refs/pull/<n>/merge) and one for main. Called from deploy-app.yml, github.workflow is "Deploy
+  # app", so that run does not queue behind (or cancel) the CI run the same push starts
+  group: ${{ github.workflow }}-${{ github.ref }}
   # A newer push to a PR replaces its run that has not finished; on main every merge is checked to the end
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 

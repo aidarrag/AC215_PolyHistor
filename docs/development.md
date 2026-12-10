@@ -132,6 +132,7 @@ Mark the PR **Ready for review** when CI is green, and merge.
 | open a PR, or push to its branch | the whole CI (about 15 min); a newer push cancels the older run | `main` as it is now **with your branch merged in**: what `main` would become |
 | merge | branch protection: allowed only with **CI summary** green and the branch up to date with `main` | |
 | after the merge | the whole CI on `main` | `main` itself |
+| merge with `/deploy-app` in the merge commit's message (or Actions > Deploy app > Run workflow) | CI again, then the deploy to the GKE cluster ([deploy-app.yml](../.github/workflows/deploy-app.yml)) | `main`, then the app on GKE: [continuous deployment](../deploy/k8s/README.md#continuous-deployment-cd) |
 
 CI runs *after* a push, so a push never fails because of it: the PR shows a red ✗ and GitHub notifies you. Broken code
 on your own branch is fine; the merge button is the gate that keeps it out of `main`.
