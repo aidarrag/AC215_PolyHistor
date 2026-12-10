@@ -1,0 +1,3 @@
+# What the Pulumi program imports. The course's cheese-app-v3 versions; ../Dockerfile installs them into /opt/venv.
+pulumi==3.272.0
+pulumi-gcp==10.2.0

@@ -1,0 +1,6 @@
+name: polyhistor-gke
+description: The GKE cluster - a VPC with Cloud NAT, private nodes, Workload Identity and the bucket's read access
+runtime:
+  name: python
+  options:
+    virtualenv: /opt/venv

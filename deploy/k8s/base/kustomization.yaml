@@ -1,0 +1,15 @@
+# PolyHistor's workloads, the same on every cluster. Each cluster adds its own pieces on top:
+#   ../kind/   the laptop: the data/ folder as the data volume, images built locally, the page on localhost:3100
+#   ../gke/    Google Cloud: the bucket as the data volume, images from Artifact Registry, a public Gateway
+# ../hpa.yaml (the autoscaler) is left out on purpose: apply it after showing kubectl scale by hand.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: polyhistor
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: polyhistor
+resources:
+  - namespace.yaml
+  - api.yaml
+  - agent.yaml
+  - frontend.yaml

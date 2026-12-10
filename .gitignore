@@ -18,7 +18,11 @@ chroma/
 .env
 *.json.key
 gcp-key*.json
+# The GKE deployer's key lives in ../secrets/, beside the repo; this is for the day someone copies it in
+deployment*.json
 
+# The laptop cluster's credentials (deploy/k8s/shell.sh keeps the kubeconfig here)
+/deploy/k8s/.local/
 # Python
 __pycache__/
 *.pyc

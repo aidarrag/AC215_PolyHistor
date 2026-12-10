@@ -1,0 +1,20 @@
+# The workloads on GKE: everything in base/, plus what Google Cloud gives us in place of the laptop's stand-ins.
+#   - The data: data-volume.yaml, the bucket behind the same claim, mounted read-only (as the API on Cloud Run)
+#   - Who may read it: api-identity.yaml, a Kubernetes ServiceAccount the bucket trusts; api-patch.yaml runs the
+#     API's pods as it and asks for the driver's sidecar
+#   - A public entrance: gateway.yaml, Google's load balancer on a fixed address
+# Apply with ../scripts/deploy-gke.sh: it builds and pushes the images, and puts what is specific to a project and a
+# deploy (the bucket's name, the images, the data version, the commit) in a generated overlay on top of this one.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: polyhistor
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: polyhistor
+resources:
+  - ../base
+  - data-volume.yaml
+  - api-identity.yaml
+  - gateway.yaml
+patches:
+  - path: api-patch.yaml

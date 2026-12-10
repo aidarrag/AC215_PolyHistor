@@ -11,6 +11,8 @@ every command explained is the "Cloud Run guide" tab of the team's MS3 plan; thi
 | `cloudrun-deploy.sh` | `make deploy-api` (`WARM=1` / `COLD=1`) | after every code change | build the image for linux/amd64, push, `gcloud run deploy` with the bucket mounted at `/bucket` and `CHROMA_MODE=embedded`, then `/health` and one search on the URL |
 | `env.sh` | — | sourced by the others | reads `.env`, derives the image name, tag (`<data version>-<commit>`) and service-account address |
 
+The same containers on Kubernetes (a laptop cluster with kind, then GKE) are in [k8s/](k8s/README.md).
+
 Then `API_URL=https://<service url> make test-api-live` runs `services/api/tests/test_live.py` against it.
 
 How the deployed API differs from `make run`: no ChromaDB container, so the text index is the saved vectors loaded

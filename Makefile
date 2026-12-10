@@ -6,7 +6,8 @@ export GIT_COMMIT
 
 .PHONY: run api down pull-data push-data data-status pipeline rebuild fixture rag-example logs test clean lock \
 	test-ingest test-preprocess test-index-images test-polyhistor-clip test-index-text test-api test-agent tag tag-batch tag-eval describe describe-tidy eda viewer \
-	exhibit exhibit-viewer cloud-setup release-data deploy-api test-api-live check lint format hook test-system test-tag test-data-versioning test-frontend
+	exhibit exhibit-viewer cloud-setup release-data deploy-api test-api-live check lint format hook test-system test-tag test-data-versioning test-frontend \
+	kind-up kind-deploy kind-load kind-down k8s-shell gke-setup gke-up gke-deploy gke-load gke-down
 # ---- Run the app ---------------------------------------------------------------------------------------------
 
 ## make run: one command from a fresh clone. First makes data/ match the DVC pointers committed in git (make pull-data:
@@ -81,6 +82,64 @@ deploy-app: deploy-api deploy-agent deploy-frontend
 ## make undeploy-app: delete the three services (images, data release and the secret stay).
 undeploy-app:
 	bash deploy/cloudrun-undeploy.sh
+
+# ---- Kubernetes (deploy/k8s/README.md). kind, kubectl, gcloud and Pulumi run in a tools container: the laptop needs
+# ---- only Docker. First the cluster on a laptop (kind-*), then the one on Google Cloud (gke-*) -----------------------
+
+## make kind-up: a three-node Kubernetes cluster on this laptop (kind), with metrics-server. Needs a built version
+## in data/ (make pull-data), which the cluster's nodes mount read-only.
+kind-up:
+	deploy/k8s/shell.sh scripts/create-cluster-kind.sh
+
+## make kind-deploy: build the api, agent and frontend images, copy them into the cluster and start the app on
+## http://localhost:3100. Fake lenses (no key, no cost) unless REAL=1: then the key from .env goes into a Secret and
+## each brief spends credits. Run it again after a code change.
+kind-deploy:
+	REAL=$(REAL) deploy/k8s/shell.sh scripts/deploy-kind.sh
+
+## make kind-load [N=300] [P=8]: N searches through the page, P at a time, to keep the API's pods busy (no Claude
+## call, no cost). Watch them in another terminal: make k8s-shell, then kubectl get pods,hpa -w
+kind-load:
+	deploy/k8s/shell.sh scripts/load.sh $(or $(N),300) $(or $(P),8)
+
+## make k8s-shell: a shell with kubectl, pointed at the cluster you last created (the laptop's or GKE's) and the
+## polyhistor namespace. kubectl config get-contexts lists both; kubectl config use-context <name> switches.
+k8s-shell:
+	deploy/k8s/shell.sh
+
+## make kind-down: delete the laptop cluster (data/ and the images stay)
+kind-down:
+	deploy/k8s/shell.sh scripts/delete-cluster-kind.sh
+
+## The gke-* targets act as you on Google Cloud: log in once with `gcloud auth application-default login`, and put
+## GCP_PROJECT in .env.
+## make gke-setup: once per Google Cloud project, by someone who may change its access (Owner, or Editor with Project
+## IAM Admin): the APIs, the registry, the page's fixed address, and what the nodes' service account (gke-nodes) may
+## do. Creates nothing that runs.
+gke-setup:
+	deploy/k8s/shell.sh scripts/setup-gke.sh
+
+## make gke-up: the GKE cluster, with Pulumi (deploy/k8s/pulumi): a network, three e2-standard-2 nodes, the bucket
+## readable by the API's pods. About 12 minutes, and about $0.25 an hour until make gke-down. After make gke-setup.
+## GKE_NODES and GKE_MACHINE change the nodes.
+gke-up:
+	deploy/k8s/shell.sh scripts/create-cluster-gke.sh
+
+## make gke-deploy: build the three images for linux/amd64, push them, start the app on the cluster and print its
+## address. Fake lenses unless REAL=1 (the key from .env goes into a Secret; briefs spend credits). NO_BUILD=1
+## deploys the images already pushed for this commit. Needs this data version in the bucket (make release-data).
+gke-deploy:
+	REAL=$(REAL) NO_BUILD=$(NO_BUILD) deploy/k8s/shell.sh scripts/deploy-gke.sh
+
+## make gke-load URL=http://<the app's address> [N=300] [P=8]: the same searches as kind-load, at the GKE address
+gke-load:
+	@test -n "$(URL)" || { echo "Usage: make gke-load URL=http://<the app's address> (make gke-deploy prints it)"; exit 1; }
+	deploy/k8s/shell.sh scripts/load.sh $(or $(N),300) $(or $(P),8) $(URL)
+
+## make gke-down: delete the workloads, the load balancer and the cluster (about 13 minutes). The registry, the
+## bucket and the address stay, so gke-up and gke-deploy bring the app back on the same address.
+gke-down:
+	deploy/k8s/shell.sh scripts/delete-cluster-gke.sh
 
 ## make test-api-live: the API's system tests against a running service (tests run in a container, so the compose
 ## API is http://api:8000, not localhost): API_URL=http://api:8000 make test-api-live, or API_URL=https://...run.app
@@ -222,7 +281,7 @@ lint:
 	@$(RUFF) format --check .
 	@$(RUFF) check .
 	@echo "=== hadolint (Dockerfiles) ==="
-	@docker run --rm -i -v "$(CURDIR)":/repo -w /repo hadolint/hadolint:v2.12.0 hadolint services/*/Dockerfile
+	@docker run --rm -i -v "$(CURDIR)":/repo -w /repo hadolint/hadolint:v2.12.0 hadolint services/*/Dockerfile deploy/k8s/Dockerfile
 	@echo "=== actionlint (CI workflows) ==="
 	@docker run --rm -v "$(CURDIR)":/repo -w /repo rhysd/actionlint:1.7.7 -color
 

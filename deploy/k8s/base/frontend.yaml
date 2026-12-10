@@ -1,0 +1,46 @@
+# The page: static files behind nginx, which also forwards /api/* to the API and /agent/* to the agents, so the
+# browser only ever talks to this one Service. Two copies, so the page keeps loading whatever happens to a node.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+  labels: { app: frontend }
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: frontend }
+  template:
+    metadata:
+      labels: { app: frontend }
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: frontend
+          image: polyhistor-frontend # pinned by each cluster's kustomization
+          ports: [{ name: http, containerPort: 80 }]
+          env:
+            # nginx looks these names up itself, per request (services/frontend/nginx.conf.template), and its own
+            # lookup does not add the cluster's search domains: the names must be complete, and RESOLVER is the
+            # cluster's DNS Service (nginx resolves that one name with the system's resolver when it starts).
+            - name: API_UPSTREAM
+              value: http://api.polyhistor.svc.cluster.local:8000
+            - name: AGENT_UPSTREAM
+              value: http://agent.polyhistor.svc.cluster.local:8000
+            - name: RESOLVER
+              value: kube-dns.kube-system.svc.cluster.local
+          resources:
+            requests: { cpu: 50m, memory: 32Mi }
+            limits: { memory: 128Mi }
+          readinessProbe:
+            httpGet: { path: /, port: http }
+            periodSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+spec:
+  selector: { app: frontend }
+  ports: [{ name: http, port: 80, targetPort: http }]

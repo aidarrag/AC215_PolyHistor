@@ -1,0 +1,23 @@
+# The data volume on GKE: the bucket itself, mounted as a folder by the Cloud Storage FUSE driver (a GKE add-on the
+# cluster is created with). Nothing is copied into the cluster: a pod reads a file, the driver fetches the object.
+# The API's settings then point DATA_DIR at one release inside it (/data/releases/<data version>, set by
+# deploy-gke.sh), exactly as on Cloud Run. Read-only twice over: the mount, and the one role the pods have.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: polyhistor-data
+spec:
+  capacity: { storage: 5Gi } # required by the field, ignored by the driver: a bucket has no size
+  accessModes: [ReadOnlyMany]
+  storageClassName: ""
+  persistentVolumeReclaimPolicy: Retain # deleting the volume never touches the bucket
+  mountOptions:
+    # A release is uploaded as plain objects (make release-data), with no objects for the folders themselves:
+    # this shows processed/, indexes/ and tags/ as folders anyway
+    - implicit-dirs
+  csi:
+    driver: gcsfuse.csi.storage.gke.io
+    volumeHandle: polyhistor-215-project-data # the bucket; deploy-gke.sh sets it from GCS_BUCKET
+    volumeAttributes:
+      # A release never changes once published, so what the driver has learned about a file stays true
+      metadataCacheTTLSeconds: "-1"

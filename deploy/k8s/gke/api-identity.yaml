@@ -1,0 +1,7 @@
+# The identity of the API's pods. With Workload Identity the bucket trusts this ServiceAccount directly:
+# ../pulumi/create_cluster.py grants it Storage Object Viewer on the data bucket, the same one role the API has on
+# Cloud Run. No Google service account in between, and no key file anywhere.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: api

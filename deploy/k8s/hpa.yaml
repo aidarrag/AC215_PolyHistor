@@ -1,0 +1,27 @@
+# More searches, more copies of the API. Apply it after scaling by hand (a Deployment follows one or the other):
+#   kubectl apply -f hpa.yaml      kubectl delete -f hpa.yaml
+# The autoscaler reads each API pod's CPU (metrics-server) and adds pods while they use more than 70% of what they
+# asked for (the 1 CPU request in base/api.yaml). CPU is the right signal here: a search is two model calls
+# (CLIP and bge) on the pod's own CPU. The agents are not scaled: they mostly wait on Claude, and keep jobs in memory.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: api
+  namespace: polyhistor
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: api
+  minReplicas: 1
+  maxReplicas: 3
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: { type: Utilization, averageUtilization: 70 }
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 0
+    scaleDown:
+      stabilizationWindowSeconds: 60
