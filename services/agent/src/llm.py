@@ -10,7 +10,7 @@ AGENT_WEB_SEARCH  1 gives every lens Anthropic's own web-search tool ($10 per 1,
 ANTHROPIC_API_KEY read from the environment (.env); without it the service starts but /exhibits answers 503.
 LLM_PROVIDER      anthropic (default) or openai: the same calls go to an OpenAI-compatible server instead
                   (src/openai_compat.py: Gemini on Vertex AI), for testing without credits. Then OPENAI_BASE_URL and
-                  OPENAI_API_KEY say where, AGENT_MODEL names the model there (default google/gemini-2.5-flash-lite),
+                  OPENAI_API_KEY say where, AGENT_MODEL names the model there (default google/gemini-3.5-flash-lite),
                   and the key above is not needed.
 """
 
@@ -18,7 +18,7 @@ import os
 
 PROVIDER = os.environ.get("LLM_PROVIDER", "anthropic").strip().lower() or "anthropic"
 MODEL = os.environ.get("AGENT_MODEL") or (
-    "claude-haiku-5-5" if PROVIDER == "anthropic" else "google/gemini-2.5-flash-lite"
+    "claude-haiku-5-5" if PROVIDER == "anthropic" else "google/gemini-3.5-flash-lite"
 )
 EFFORT = os.environ.get("AGENT_EFFORT", "high").strip()
 MAX_TOKENS = 16000  # per reply: the model's thinking and a full submit_result (5 themes, 15 links with

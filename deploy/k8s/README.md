@@ -244,7 +244,7 @@ rm deploy/k8s/.local/github-deployer.json      # the key now lives in GitHub onl
 
 A brief with real lenses spends Anthropic credits: four twelve-turn Haiku searches and one Opus call. For testing the
 deployed app without that, the agents can send the same calls to Gemini on Vertex AI instead, pay per token (Gemini
-2.5 Flash-Lite: about $0.10 per million tokens in, $0.40 out, so a brief is cents): `LLM_PROVIDER=openai` in the
+3.5 Flash-Lite: about $0.30 per million tokens in, $2.50 out, so a brief is cents): `LLM_PROVIDER=openai` in the
 agent's environment, with Vertex AI's OpenAI-compatible endpoint as `OPENAI_BASE_URL`
 ([services/agent/src/openai_compat.py](../../services/agent/src/openai_compat.py) translates `messages.create` both
 ways: tools, tool calls and results; images are dropped, so a lens reads only the text a tool returned). The real
@@ -256,7 +256,7 @@ variables win over its ConfigMaps and survive a deploy; a brief in progress is l
 | | |
 | --- | --- |
 | `make gemini-setup` | once: the Vertex AI API, and `roles/aiplatform.user` for the agent pod's identity (the namespace's default ServiceAccount, through Workload Identity: no key anywhere) |
-| `make agent-gemini` | the agents call Gemini, every lens real; `GEMINI_MODEL=google/gemini-2.5-flash` for another model |
+| `make agent-gemini` | the agents call Gemini, every lens real; `GEMINI_MODEL=google/gemini-3.8-flash` for a stronger one |
 | `make agent-anthropic` | back to the deploy's settings |
 | `make llm-status` | what the agents call now |
 

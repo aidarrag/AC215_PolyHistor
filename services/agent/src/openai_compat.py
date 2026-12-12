@@ -8,7 +8,7 @@ response.stop_reason, response.usage). The server we use is Gemini on Vertex AI 
   OPENAI_BASE_URL=https://aiplatform.googleapis.com/v1/projects/<project>/locations/global/endpoints/openapi
   OPENAI_API_KEY=metadata      on GKE: a token from the pod's own identity (Workload Identity), no key anywhere
   OPENAI_API_KEY=$(gcloud auth print-access-token)      on a laptop, good for an hour
-  AGENT_MODEL=google/gemini-2.5-flash-lite              (and AGENT_CURATOR_MODEL)
+  AGENT_MODEL=google/gemini-3.5-flash-lite              (and AGENT_CURATOR_MODEL)
 
 Any other OpenAI-compatible server (vLLM, Ollama) works the same way with its own URL and key. For testing without
 Anthropic credits; the real deployment keeps LLM_PROVIDER=anthropic. What is lost here: images (the model only reads
@@ -75,9 +75,17 @@ def choice_of(choice) -> str | dict:
     return "required" if kind == "any" else "auto"
 
 
-def to_openai_messages(system, messages: list) -> list[dict]:
+# Gemini 3 and later refuse a function call sent back without the thought signature that came with it (a 400). The
+# signature travels in each tool call's extra_content; a call the model never made (tests, a trace from elsewhere)
+# passes validation with this value, which Google's thinking guide names for that purpose.
+SKIP_SIGNATURE = {"google": {"thought_signature": "skip_thought_signature_validator"}}
+
+
+def to_openai_messages(system, messages: list, google: bool = False) -> list[dict]:
     """Anthropic messages (and the system prompt) as OpenAI chat messages. A user message holding tool_result blocks
-    becomes one 'tool' message per result, followed by a user message for any text beside them."""
+    becomes one 'tool' message per result, followed by a user message for any text beside them. A tool_use block
+    carries back whatever extra fields the server sent with its call (Gemini's thought signature); with google=True
+    a call that has none gets the skip value, so the request is not refused."""
     out = []
     if system:
         out.append({"role": "system", "content": _text(system)})
@@ -91,16 +99,18 @@ def to_openai_messages(system, messages: list) -> list[dict]:
                 elif _get(block, "type") == "text":
                     texts.append(_get(block, "text", ""))
                 elif _get(block, "type") == "tool_use":
-                    calls.append(
-                        {
-                            "id": _get(block, "id"),
-                            "type": "function",
-                            "function": {
-                                "name": _get(block, "name"),
-                                "arguments": json.dumps(_get(block, "input") or {}, ensure_ascii=False),
-                            },
-                        }
-                    )
+                    call = {
+                        "id": _get(block, "id"),
+                        "type": "function",
+                        "function": {
+                            "name": _get(block, "name"),
+                            "arguments": json.dumps(_get(block, "input") or {}, ensure_ascii=False),
+                        },
+                        **(_get(block, "extra") or {}),
+                    }
+                    if google and not calls and "extra_content" not in call:
+                        call["extra_content"] = SKIP_SIGNATURE
+                    calls.append(call)
             entry = {"role": "assistant", "content": "\n".join(t for t in texts if t) or None}
             if calls:
                 entry["tool_calls"] = calls
@@ -147,6 +157,8 @@ def from_openai_reply(data: dict) -> SimpleNamespace:
                 id=call.get("id") or f"call_{uuid.uuid4().hex[:12]}",
                 name=function.get("name"),
                 input=parsed,
+                # what else the server attached to the call, sent back with it (Gemini: extra_content.thought_signature)
+                extra={k: v for k, v in call.items() if k not in ("id", "type", "function", "index")},
             )
         )
     finish = choice.get("finish_reason")
@@ -193,7 +205,7 @@ class _Messages:
         body: dict = {
             "model": model,
             "max_tokens": max_tokens,
-            "messages": to_openai_messages(system, messages),
+            "messages": to_openai_messages(system, messages, google=".googleapis.com" in self.base_url),
         }
         functions = [f for f in (tool_definition(t) for t in tools) if f]
         if functions:

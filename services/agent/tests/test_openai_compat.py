@@ -28,7 +28,7 @@ def serve(reply: dict, status: int = 200):
 
 
 REPLY = {
-    "model": "google/gemini-2.5-flash-lite",
+    "model": "google/gemini-3.5-flash-lite",
     "choices": [
         {
             "finish_reason": "tool_calls",
@@ -39,6 +39,7 @@ REPLY = {
                         "id": "call_1",
                         "type": "function",
                         "function": {"name": "search_paintings", "arguments": '{"query": "rain"}'},
+                        "extra_content": {"google": {"thought_signature": "sig-1"}},
                     },
                     {"id": "call_2", "type": "function", "function": {"name": "get_painting", "arguments": "not json"}},
                 ],
@@ -87,7 +88,7 @@ def test_an_anthropic_conversation_becomes_openai_messages_tools_and_a_forced_ch
     ]
     response = asyncio.run(
         client.messages.create(
-            model="google/gemini-2.5-flash-lite",
+            model="google/gemini-3.5-flash-lite",
             max_tokens=100,
             system=[{"type": "text", "text": "You are a lens."}],
             tools=tools,
@@ -98,7 +99,7 @@ def test_an_anthropic_conversation_becomes_openai_messages_tools_and_a_forced_ch
     )
     body = seen["body"]
     assert seen["url"] == "http://fake/v1/chat/completions" and seen["auth"] == "Bearer secret"
-    assert body["model"] == "google/gemini-2.5-flash-lite" and body["max_tokens"] == 100
+    assert body["model"] == "google/gemini-3.5-flash-lite" and body["max_tokens"] == 100
     assert [m["role"] for m in body["messages"]] == ["system", "user", "assistant", "tool", "user"]
     assert body["messages"][0]["content"] == "You are a lens."
     assistant = body["messages"][2]
@@ -122,6 +123,9 @@ def test_an_anthropic_conversation_becomes_openai_messages_tools_and_a_forced_ch
     assert response.content[0].text == "Searching for rain.", "the <think> block is stripped"
     use = response.content[1]
     assert (use.id, use.name, use.input) == ("call_1", "search_paintings", {"query": "rain"})
+    assert use.extra == {"extra_content": {"google": {"thought_signature": "sig-1"}}}, (
+        "kept, to send back with the call"
+    )
     assert response.content[3].input == {} and "not valid JSON" in response.content[2].text
     assert (
         response.usage.input_tokens == 120
@@ -139,6 +143,24 @@ def test_plain_text_replies_and_the_stop_reasons():
         assert response.stop_reason == stop and response.content[0].text == "Done."
         assert "tools" not in seen["body"] and "tool_choice" not in seen["body"]
         assert seen["body"]["messages"] == [{"role": "system", "content": "s"}, {"role": "user", "content": "hi"}]
+
+
+def test_gemini_gets_its_thought_signatures_back_and_a_skip_value_where_there_is_none():
+    signed = SimpleNamespace(
+        type="tool_use", id="c1", name="f", input={}, extra={"extra_content": {"google": {"thought_signature": "sig"}}}
+    )
+    plain = SimpleNamespace(type="tool_use", id="c2", name="g", input={}, extra={})
+    calls = oc.to_openai_messages(None, [{"role": "assistant", "content": [signed, plain]}], google=True)[0][
+        "tool_calls"
+    ]
+    assert calls[0]["extra_content"] == {"google": {"thought_signature": "sig"}} and "extra_content" not in calls[1]
+    # calls without one (a test's fake, a trace from another model): the skip value on the first call only
+    bare = {"role": "assistant", "content": [SimpleNamespace(type="tool_use", id="c1", name="f", input={}), plain]}
+    calls = oc.to_openai_messages(None, [bare], google=True)[0]["tool_calls"]
+    assert calls[0]["extra_content"] == oc.SKIP_SIGNATURE and "extra_content" not in calls[1]
+    assert "extra_content" not in oc.to_openai_messages(None, [bare])[0]["tool_calls"][0], (
+        "other servers get nothing extra"
+    )
 
 
 def test_without_a_base_url_the_adapter_refuses_to_start():
@@ -181,7 +203,7 @@ def test_metadata_token_is_fetched_once_and_sent_as_the_bearer():
     for _ in range(2):
         asyncio.run(
             client.messages.create(
-                model="google/gemini-2.5-flash-lite", max_tokens=5, messages=[{"role": "user", "content": "hi"}]
+                model="google/gemini-3.5-flash-lite", max_tokens=5, messages=[{"role": "user", "content": "hi"}]
             )
         )
     assert calls["token"] == 1, "the token is reused until it is about to expire"
@@ -196,7 +218,7 @@ def test_llm_client_switches_to_the_adapter_without_an_anthropic_key(monkeypatch
     monkeypatch.delenv("AGENT_MODEL", raising=False)
     importlib.reload(llm)
     try:
-        assert llm.PROVIDER == "openai" and llm.MODEL == "google/gemini-2.5-flash-lite" and llm.server_tools() == []
+        assert llm.PROVIDER == "openai" and llm.MODEL == "google/gemini-3.5-flash-lite" and llm.server_tools() == []
         assert isinstance(llm.client(), oc.AnthropicLike)
     finally:
         monkeypatch.setenv("LLM_PROVIDER", "anthropic")

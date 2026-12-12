@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Which model the deployed agents call: Anthropic as deployed, or Gemini on Vertex AI for testing without Anthropic
-# credits (pay per token: Gemini 2.5 Flash-Lite is about $0.10 per million tokens in, $0.40 out; a brief is cents).
+# credits (pay per token: Gemini 3.5 Flash-Lite is about $0.30 per million tokens in, $2.50 out; a brief is cents).
 # Run it through the tools container, after make gke-up and a deploy that includes services/agent/src/openai_compat.py:
 #   deploy/k8s/shell.sh scripts/llm.sh <command>          (the make targets below)
 #
 #   gemini-setup   once: turn on the Vertex AI API and let the agent pod's identity call it (make gemini-setup)
 #   gemini         the agents call Gemini on Vertex AI; every lens real (make agent-gemini; GEMINI_MODEL picks the
-#                  model, default google/gemini-2.5-flash-lite)
+#                  model, default google/gemini-3.5-flash-lite)
 #   anthropic      back to Anthropic, as deployed: the settings from the deploy (make agent-anthropic)
 #   status         what the agents call now (make llm-status)
 #
@@ -20,7 +20,7 @@ gke_credentials || { echo "No cluster ${CLUSTER}: make gke-up first" >&2; exit 1
 k() { kubectl --context "${CONTEXT}" -n polyhistor "$@"; }
 g() { gcloud --project "${GCP_PROJECT}" "$@"; }
 
-GEMINI_MODEL="${GEMINI_MODEL:-google/gemini-2.5-flash-lite}"
+GEMINI_MODEL="${GEMINI_MODEL:-google/gemini-3.5-flash-lite}"
 VERTEX_URL="https://aiplatform.googleapis.com/v1/projects/${GCP_PROJECT}/locations/global/endpoints/openapi"
 # The agent pod's identity, as the bucket binding names the API's (api-identity.yaml): the namespace's default
 # ServiceAccount, through Workload Identity.
