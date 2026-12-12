@@ -8,11 +8,18 @@ AGENT_EFFORT      how hard that model thinks: low, medium, high, xhigh or max; e
 AGENT_WEB_SEARCH  1 gives every lens Anthropic's own web-search tool ($10 per 1,000 searches plus tokens; max 3 per
                   lens run). Off by default: search_wikipedia (src/tools.py) is the free one.
 ANTHROPIC_API_KEY read from the environment (.env); without it the service starts but /exhibits answers 503.
+LLM_PROVIDER      anthropic (default) or openai: the same calls go to an OpenAI-compatible server instead
+                  (src/openai_compat.py: Gemini on Vertex AI), for testing without credits. Then OPENAI_BASE_URL and
+                  OPENAI_API_KEY say where, AGENT_MODEL names the model there (default google/gemini-2.5-flash-lite),
+                  and the key above is not needed.
 """
 
 import os
 
-MODEL = os.environ.get("AGENT_MODEL", "claude-haiku-5-5")
+PROVIDER = os.environ.get("LLM_PROVIDER", "anthropic").strip().lower() or "anthropic"
+MODEL = os.environ.get("AGENT_MODEL") or (
+    "claude-haiku-5-5" if PROVIDER == "anthropic" else "google/gemini-2.5-flash-lite"
+)
 EFFORT = os.environ.get("AGENT_EFFORT", "high").strip()
 MAX_TOKENS = 16000  # per reply: the model's thinking and a full submit_result (5 themes, 15 links with
 # evidence: ~6k tokens) share it. At 8000 Haiku's submissions were cut short (measured:
@@ -26,6 +33,10 @@ _client = None
 def client():
     """Created once, like the tag service's client. The SDK retries rate limits and server errors itself."""
     global _client
+    if _client is None and PROVIDER == "openai":
+        from src.openai_compat import AnthropicLike
+
+        _client = AnthropicLike()
     if _client is None:
         if not os.environ.get("ANTHROPIC_API_KEY"):
             raise RuntimeError("ANTHROPIC_API_KEY is not set: add it to .env (see .env.example)")
@@ -42,4 +53,6 @@ def effort() -> dict:
 
 def server_tools() -> list[dict]:
     """Tools Anthropic runs itself (added to every lens's tool list)."""
+    if PROVIDER != "anthropic":
+        return []  # only Anthropic runs tools server-side; search_wikipedia stays
     return [{"type": "web_search_20250305", "name": "web_search", "max_uses": 3}] if WEB_SEARCH else []

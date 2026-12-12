@@ -240,6 +240,31 @@ gh variable set GCP_PROJECT --body <the project ID>
 rm deploy/k8s/.local/github-deployer.json      # the key now lives in GitHub only
 ```
 
+## Gemini for testing (no Anthropic credits)
+
+A brief with real lenses spends Anthropic credits: four twelve-turn Haiku searches and one Opus call. For testing the
+deployed app without that, the agents can send the same calls to Gemini on Vertex AI instead, pay per token (Gemini
+2.5 Flash-Lite: about $0.10 per million tokens in, $0.40 out, so a brief is cents): `LLM_PROVIDER=openai` in the
+agent's environment, with Vertex AI's OpenAI-compatible endpoint as `OPENAI_BASE_URL`
+([services/agent/src/openai_compat.py](../../services/agent/src/openai_compat.py) translates `messages.create` both
+ways: tools, tool calls and results; images are dropped, so a lens reads only the text a tool returned). The real
+deployment keeps `LLM_PROVIDER=anthropic`.
+
+[scripts/llm.sh](scripts/llm.sh) switches the deployed agents with `kubectl set env` on the agent Deployment (the
+variables win over its ConfigMaps and survive a deploy; a brief in progress is lost when the pod is replaced):
+
+| | |
+| --- | --- |
+| `make gemini-setup` | once: the Vertex AI API, and `roles/aiplatform.user` for the agent pod's identity (the namespace's default ServiceAccount, through Workload Identity: no key anywhere) |
+| `make agent-gemini` | the agents call Gemini, every lens real; `GEMINI_MODEL=google/gemini-2.5-flash` for another model |
+| `make agent-anthropic` | back to the deploy's settings |
+| `make llm-status` | what the agents call now |
+
+The pod asks the metadata server for a token (`OPENAI_API_KEY=metadata`), renewed before it expires. On a laptop
+with compose the same works with `OPENAI_API_KEY=$(gcloud auth print-access-token)` (good for an hour) and the
+Vertex URL in `.env.example`. The switch needs a deploy that includes `openai_compat.py`: on an older agent image
+the variables do nothing and real lenses answer 503.
+
 ## Review the code
 
 | File | What it does |

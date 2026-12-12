@@ -5,6 +5,7 @@ GIT_COMMIT := $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
 export GIT_COMMIT
 
 .PHONY: run api down pull-data push-data data-status pipeline rebuild fixture rag-example logs test clean lock \
+	gemini-setup agent-gemini agent-anthropic llm-status \
 	test-ingest test-preprocess test-index-images test-polyhistor-clip test-index-text test-api test-agent tag tag-batch tag-eval describe describe-tidy eda viewer \
 	exhibit exhibit-viewer cloud-setup release-data deploy-api test-api-live check lint format hook test-system test-tag test-data-versioning test-frontend \
 	kind-up kind-deploy kind-load kind-down k8s-shell gke-setup gke-ci-setup gke-up gke-deploy gke-load gke-down
@@ -146,6 +147,24 @@ gke-load:
 ## bucket and the address stay, so gke-up and gke-deploy bring the app back on the same address.
 gke-down:
 	deploy/k8s/shell.sh scripts/delete-cluster-gke.sh
+
+## Gemini for testing the deployed agents without Anthropic credits (deploy/k8s/scripts/llm.sh; the agent side is
+## services/agent/src/openai_compat.py, LLM_PROVIDER=openai). After make gke-up and a deploy.
+##   make gemini-setup     once: Vertex AI on, and the agent pod's identity may call it
+##   make agent-gemini     the agents call Gemini on Vertex AI, pay per token (GEMINI_MODEL=google/gemini-2.5-flash-lite)
+##   make agent-anthropic  back to the deploy's settings
+##   make llm-status       what the agents call now
+gemini-setup:
+	deploy/k8s/shell.sh scripts/llm.sh gemini-setup
+
+agent-gemini:
+	GEMINI_MODEL=$(GEMINI_MODEL) deploy/k8s/shell.sh scripts/llm.sh gemini
+
+agent-anthropic:
+	deploy/k8s/shell.sh scripts/llm.sh anthropic
+
+llm-status:
+	deploy/k8s/shell.sh scripts/llm.sh status
 
 ## make test-api-live: the API's system tests against a running service (tests run in a container, so the compose
 ## API is http://api:8000, not localhost): API_URL=http://api:8000 make test-api-live, or API_URL=https://...run.app
