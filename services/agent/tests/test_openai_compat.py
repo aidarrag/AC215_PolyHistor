@@ -154,18 +154,25 @@ def test_reasoning_effort_is_sent_only_when_the_call_gives_one():
         assert seen["body"].get("reasoning_effort") == sent
 
 
-def test_the_curator_asks_for_low_thinking_on_another_provider_and_nothing_with_anthropic(monkeypatch):
+def test_the_curators_reply_limit_and_thinking_level_by_provider(monkeypatch):
     from src import llm
 
     monkeypatch.delenv("OPENAI_CURATOR_EFFORT", raising=False)
+    monkeypatch.delenv("OPENAI_CURATOR_MAX_TOKENS", raising=False)
     monkeypatch.setattr(llm, "PROVIDER", "anthropic")
-    assert llm.curator_options() == {}, "Anthropic's client takes no such field"
+    assert llm.curator_max_tokens() == 16000 and llm.curator_options() == {}, "Anthropic: as it was"
+    monkeypatch.setenv("OPENAI_CURATOR_MAX_TOKENS", "48000")
+    monkeypatch.setenv("OPENAI_CURATOR_EFFORT", "low")
+    assert llm.curator_max_tokens() == 16000 and llm.curator_options() == {}, "the OPENAI_ settings are not Anthropic's"
+
     monkeypatch.setattr(llm, "PROVIDER", "openai")
-    assert llm.curator_options() == {"reasoning_effort": "low"}, "the default: thinking must not use up the reply"
+    assert llm.curator_max_tokens() == 48000 and llm.curator_options() == {"reasoning_effort": "low"}
     monkeypatch.setenv("OPENAI_CURATOR_EFFORT", " High ")
     assert llm.curator_options() == {"reasoning_effort": "high"}
+    monkeypatch.setenv("OPENAI_CURATOR_MAX_TOKENS", "")
     monkeypatch.setenv("OPENAI_CURATOR_EFFORT", "")
-    assert llm.curator_options() == {}, "empty: the server's own default"
+    assert llm.curator_max_tokens() == 32000, "the default: room for the thinking and the answer"
+    assert llm.curator_options() == {}, "the default: no level is sent, the model decides"
 
 
 def test_gemini_gets_its_thought_signatures_back_and_a_skip_value_where_there_is_none():

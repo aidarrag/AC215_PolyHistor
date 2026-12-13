@@ -102,7 +102,9 @@ services:
       LLM_PROVIDER: ${LLM_PROVIDER:-anthropic}
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-none}
-      OPENAI_CURATOR_EFFORT: ${OPENAI_CURATOR_EFFORT-low}   # how much the curator's model thinks (src/llm.py); empty: the server's default
+      # The curator with LLM_PROVIDER=openai (src/llm.py): its reply's limit, and a thinking level (empty: the model's own)
+      OPENAI_CURATOR_MAX_TOKENS: ${OPENAI_CURATOR_MAX_TOKENS:-32000}
+      OPENAI_CURATOR_EFFORT: ${OPENAI_CURATOR_EFFORT:-}
       DATA_VERSION: ${DATA_VERSION:-data-v1}
       GIT_COMMIT: ${GIT_COMMIT:-unknown}
       LOG_FORMAT: ${LOG_FORMAT:-text}

@@ -194,13 +194,20 @@ def test_curator_fixes_its_answer_once_from_the_errors():
     assert "pick exactly 3" in claude.requests[1]["messages"][-1]["content"][0]["content"]
 
 
-def test_curator_sends_the_thinking_level_only_to_another_provider(monkeypatch):
+def test_curator_gets_a_larger_reply_limit_on_another_provider(monkeypatch):
+    monkeypatch.delenv("OPENAI_CURATOR_EFFORT", raising=False)
+    monkeypatch.delenv("OPENAI_CURATOR_MAX_TOKENS", raising=False)
     monkeypatch.setattr(curator.llm, "PROVIDER", "anthropic")
     claude = ScriptedClaude(curation())
     asyncio.run(curator.curate("The modern city", 3, LENSES, GRAPH, PAINTINGS, NEAR, client=claude, model="fake"))
-    assert "reasoning_effort" not in claude.requests[0], "Anthropic: the request is as it was"
+    assert claude.requests[0]["max_tokens"] == 16000 and "reasoning_effort" not in claude.requests[0]
+
     monkeypatch.setattr(curator.llm, "PROVIDER", "openai")
-    monkeypatch.delenv("OPENAI_CURATOR_EFFORT", raising=False)
+    gemini = ScriptedClaude(curation())
+    asyncio.run(curator.curate("The modern city", 3, LENSES, GRAPH, PAINTINGS, NEAR, client=gemini, model="fake"))
+    assert gemini.requests[0]["max_tokens"] == 32000, "its thinking and its answer share the reply"
+    assert "reasoning_effort" not in gemini.requests[0], "no thinking level unless OPENAI_CURATOR_EFFORT names one"
+    monkeypatch.setenv("OPENAI_CURATOR_EFFORT", "low")
     gemini = ScriptedClaude(curation())
     asyncio.run(curator.curate("The modern city", 3, LENSES, GRAPH, PAINTINGS, NEAR, client=gemini, model="fake"))
     assert gemini.requests[0]["reasoning_effort"] == "low"

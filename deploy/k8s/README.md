@@ -275,13 +275,16 @@ make k8s-shell
 kubectl logs deploy/agent --tail=400 | grep -E 'CURATOR|EXHIBIT'     # "... by the curator", or "... by the rule"
 ```
 
-That model thinks before it answers, and the thinking counts against the reply's 16,000 tokens. Left to itself it
-thought for 7,000 to 15,360 of them, and about half its replies were cut before the answer (two briefs on GKE, 13
-December 2026). So the curator's call asks for a low thinking level (`OPENAI_CURATOR_EFFORT`, `low` unless set, in
-[services/agent/src/llm.py](../../services/agent/src/llm.py)): on the same request, 6 of 6 replies were complete, in
-about 15 s instead of 70 to 130. A thinking budget in tokens is not an option: this model ignores it. A brief then
-costs about $0.12 to $0.19: the lenses on Flash-Lite (250,000 to 470,000 tokens in), the curator under 2 cents
-(3.8 Flash: about $0.75 per million tokens in, $3.75 out, until 31 December 2026).
+That model thinks before it answers, and the thinking counts against the reply's limit. At the curator's usual
+16,000 tokens it was still thinking when about half its replies were cut, with no answer (two briefs on GKE, 13
+December 2026). So with `LLM_PROVIDER=openai` the curator's reply may be 32,000 tokens (`OPENAI_CURATOR_MAX_TOKENS`,
+in [services/agent/src/llm.py](../../services/agent/src/llm.py)): on one brief's request, 5 of 5 replies were
+complete, after 8,500 to 26,600 tokens of thinking and 58 to 146 s. The largest used 29,200 of the 32,000: raise the
+setting if the log shows `answered without submit_exhibit`. What did not work: a thinking budget in tokens (this
+model ignores it), and a low thinking level (`OPENAI_CURATOR_EFFORT=low`: in real briefs the calls took 2.5 to 4
+minutes and two of four replies picked the wrong number of paintings). A brief costs about $0.15 to $0.30: the
+lenses on Flash-Lite (250,000 to 470,000 tokens in), the curator 5 to 12 cents (3.8 Flash: about $0.75 per million
+tokens in, $3.75 out, thinking billed as output, until 31 December 2026).
 
 ## Review the code
 

@@ -13,7 +13,8 @@ response.stop_reason, response.usage). The server we use is Gemini on Vertex AI 
 Any other OpenAI-compatible server (vLLM, Ollama) works the same way with its own URL and key. For testing without
 Anthropic credits; the real deployment keeps LLM_PROVIDER=anthropic. What is lost here: images (the model only reads
 the text a tool returned), prompt caching, strict tool schemas and the lenses' effort setting (AGENT_EFFORT). The
-curator's call does set how much the model thinks: reasoning_effort, from OPENAI_CURATOR_EFFORT (src/llm.py).
+curator's call has its own two settings here (src/llm.py): a larger reply limit, OPENAI_CURATOR_MAX_TOKENS, and an
+optional thinking level, OPENAI_CURATOR_EFFORT, sent as reasoning_effort.
 """
 
 import json
