@@ -35,7 +35,7 @@ if [ -f "$LOGIN" ]; then
 fi
 # Settings the scripts take: passed on when set in your shell (the GKE scripts read the rest from .env)
 for name in REAL NO_BUILD GCP_PROJECT GCP_REGION GCP_ZONE GCS_BUCKET DATA_VERSION TAGS_VERSION GKE_NODES GKE_MACHINE \
-  ANTHROPIC_API_KEY; do
+  ANTHROPIC_API_KEY GEMINI_MODEL GEMINI_CURATOR_MODEL; do
   if [ -n "${!name:-}" ]; then gcp+=(-e "$name"); fi
 done
 

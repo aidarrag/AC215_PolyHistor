@@ -5,8 +5,10 @@
 #   deploy/k8s/shell.sh scripts/llm.sh <command>          (the make targets below)
 #
 #   gemini-setup   once: turn on the Vertex AI API and let the agent pod's identity call it (make gemini-setup)
-#   gemini         the agents call Gemini on Vertex AI; every lens real (make agent-gemini; GEMINI_MODEL picks the
-#                  model, default google/gemini-3.5-flash-lite)
+#   gemini         the agents call Gemini on Vertex AI; every lens real (make agent-gemini). GEMINI_MODEL picks the
+#                  lenses' model (default google/gemini-3.5-flash-lite), GEMINI_CURATOR_MODEL the curator's (default
+#                  google/gemini-3.8-flash: on Flash-Lite the curator's answer usually leaves out the sections'
+#                  titles and the exhibit falls back to the rule)
 #   anthropic      back to Anthropic, as deployed: the settings from the deploy (make agent-anthropic)
 #   status         what the agents call now (make llm-status)
 #
@@ -21,6 +23,7 @@ k() { kubectl --context "${CONTEXT}" -n polyhistor "$@"; }
 g() { gcloud --project "${GCP_PROJECT}" "$@"; }
 
 GEMINI_MODEL="${GEMINI_MODEL:-google/gemini-3.5-flash-lite}"
+GEMINI_CURATOR_MODEL="${GEMINI_CURATOR_MODEL:-google/gemini-3.8-flash}"
 VERTEX_URL="https://aiplatform.googleapis.com/v1/projects/${GCP_PROJECT}/locations/global/endpoints/openapi"
 # The agent pod's identity, as the bucket binding names the API's (api-identity.yaml): the namespace's default
 # ServiceAccount, through Workload Identity.
@@ -36,9 +39,10 @@ gemini-setup)
     ;;
 gemini)
     k set env deployment/agent LLM_PROVIDER=openai OPENAI_BASE_URL="${VERTEX_URL}" OPENAI_API_KEY=metadata \
-        AGENT_MODEL="${GEMINI_MODEL}" AGENT_CURATOR_MODEL="${GEMINI_MODEL}" AGENT_FAKE=0 >/dev/null
+        AGENT_MODEL="${GEMINI_MODEL}" AGENT_CURATOR_MODEL="${GEMINI_CURATOR_MODEL}" AGENT_FAKE=0 >/dev/null
     k rollout status deployment/agent --timeout=180s
-    echo "The agents now call ${GEMINI_MODEL} on Vertex AI (every lens real; no Anthropic credits)."
+    echo "The lenses now call ${GEMINI_MODEL} and the curator ${GEMINI_CURATOR_MODEL}, on Vertex AI (every lens real; no"
+    echo "Anthropic credits)."
     echo "Check: curl -s http://<the app's address>/agent/health"
     ;;
 anthropic)

@@ -256,7 +256,7 @@ variables win over its ConfigMaps and survive a deploy; a brief in progress is l
 | | |
 | --- | --- |
 | `make gemini-setup` | once: the Vertex AI API, and `roles/aiplatform.user` for the agent pod's identity (the namespace's default ServiceAccount, through Workload Identity: no key anywhere) |
-| `make agent-gemini` | the agents call Gemini, every lens real; `GEMINI_MODEL=google/gemini-3.8-flash` for a stronger one |
+| `make agent-gemini` | the agents call Gemini, every lens real: the lenses on Gemini 3.5 Flash-Lite, the curator on Gemini 3.8 Flash. `GEMINI_MODEL=...` and `GEMINI_CURATOR_MODEL=...` choose others |
 | `make agent-anthropic` | back to the deploy's settings |
 | `make llm-status` | what the agents call now |
 
@@ -265,15 +265,14 @@ with compose the same works with `OPENAI_API_KEY=$(gcloud auth print-access-toke
 Vertex URL in `.env.example`. The switch needs a deploy that includes `openai_compat.py`: on an older agent image
 the variables do nothing and real lenses answer 503.
 
-**The curator needs the larger model.** `make agent-gemini` puts the lenses and the curator on one model. On
-Flash-Lite the lenses work, but the curator's answer usually leaves out each section's `title` (10 of 12 test
-replies), fails its checks twice, and the exhibit is the rule's: the agent's log says `0 sections` and `by the rule`.
-Put the curator alone on Gemini 3.8 Flash, after `make agent-gemini` (and again after the next one, which resets it):
+**The curator is on the larger model.** On Flash-Lite the lenses work, but the curator's answer usually leaves out
+each section's `title` (10 of 12 test replies), fails its checks twice, and the exhibit is the rule's: the agent's
+log says `0 sections` and `by the rule`. So `make agent-gemini` puts the curator alone on Gemini 3.8 Flash. To see
+who chose an exhibit, after a brief:
 
 ```bash
 make k8s-shell
-kubectl set env deployment/agent AGENT_CURATOR_MODEL=google/gemini-3.8-flash
-kubectl logs deploy/agent --tail=400 | grep -E 'CURATOR|EXHIBIT'     # after a brief: "... by the curator"
+kubectl logs deploy/agent --tail=400 | grep -E 'CURATOR|EXHIBIT'     # "... by the curator", or "... by the rule"
 ```
 
 That model thinks before it answers, and the thinking counts against the reply's 16,000 tokens. Left to itself it
