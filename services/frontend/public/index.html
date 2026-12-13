@@ -6,8 +6,9 @@
 <title>PolyHistor</title>
 <!--
   The curator's page: a brief in, an exhibit out, organised as ideas (the curator's sections), each seen from
-  several angles (the lenses' themes, coloured by lens), each shown by paintings. Owners: Alex (first version),
-  Moksha (this simplified version, Nov 2026).
+  several angles (the lenses' themes, coloured by lens), each shown by paintings. Top to bottom: the brief, the lens
+  tags, the map beside the panel (two thirds / one third), the exhibit's paintings in a strip. Owners: Alex (first
+  version and this layout, Dec 2026), Moksha (the simplified version, Nov 2026).
 
   Plain HTML and ES modules served by nginx, no build step (the course's "frontend-simple"). Every string from the
   API or the agents goes through textContent/esc(), never raw innerHTML: catalog and model text is data, not markup.
@@ -16,7 +17,8 @@
     js/model.js          ExhibitResponse -> ideas, angles, paintings, pairs (pure functions)
     js/map.js            the map of the exhibit (D3): ideas as regions, paintings inside, pairs as lines
     js/app.js            state, actions (generate, select, swap, remove, add) and rendering
-    search.html          the MS2 search page (one search, no agents)
+    js/welcome.js        the page before the first brief: a drifting field of nodes behind the centred brief box
+    search.html          the search page (one query, a ranked list)
 -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
@@ -24,35 +26,41 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
 </head>
 <body>
-<header class="top">
-  <div class="wordmark">PolyHistor</div>
-  <form class="brief" id="briefForm">
-    <input id="brief" type="text" placeholder="Describe the exhibit, e.g. The modern city, 1860–1930" autocomplete="off" required>
-    <button class="btn primary" id="go" type="submit">Generate</button>
-    <details class="options">
-      <summary>Options</summary>
-      <div class="opts">
-        <div><span class="label">Lenses</span><span id="lensPicks"></span></div>
-        <label>Paintings <input id="size" type="number" min="3" max="15" value="10"></label>
-        <label>Years <input id="from" type="number" placeholder="from"> – <input id="to" type="number" placeholder="to"></label>
-      </div>
-    </details>
-  </form>
-  <a class="explore" href="search.html">Search the collection</a>
-</header>
-<div class="status" id="status" role="status" aria-live="polite"></div>
-<main class="layout">
-  <section class="exhibit" id="exhibit" aria-label="Exhibit"></section>
-  <div class="divider" id="divider" role="separator" aria-orientation="vertical" aria-label="Drag to resize the map" title="Drag to resize"></div>
-  <aside class="side" aria-label="Map and painting">
-    <div class="map-head">
-      <div><h2 id="mapTitle">Map of the exhibit</h2><div class="map-note" id="mapNote"></div></div>
-      <div class="lens-filter" id="lensFilter" aria-label="What the map shows"></div>
+<div class="app welcome" id="app">
+  <canvas class="welcome-bg" id="welcomeBg" aria-hidden="true"></canvas>
+  <header class="top">
+    <div class="wordmark">PolyHistor</div>
+    <form class="brief" id="briefForm">
+      <input id="brief" type="text" placeholder="Describe the exhibit, e.g. The modern city, 1860–1930" autocomplete="off" required>
+      <button class="btn primary" id="go" type="submit">Generate</button>
+      <details class="options">
+        <summary>Options</summary>
+        <div class="opts">
+          <div><span class="label">Lenses</span><span id="lensPicks"></span></div>
+          <label>Paintings <input id="size" type="number" min="3" max="15" value="10"></label>
+          <label>Years <input id="from" type="number" placeholder="from"> – <input id="to" type="number" placeholder="to"></label>
+        </div>
+      </details>
+    </form>
+    <div class="examples" id="examples">
+      <span>Try</span>
+      <button type="button" class="example">The modern city, 1860–1930</button>
+      <button type="button" class="example">Suprematists and their literary companions – marketplace of ideas</button>
+      <button type="button" class="example">Water and light: rivers, harbours and the sea</button>
     </div>
+    <a class="explore" href="search.html">Search the collection</a>
+  </header>
+  <div class="status" id="status" role="status" aria-live="polite"></div>
+  <div class="tags">
+    <div class="lens-filter" id="lensFilter" aria-label="What the map shows"></div>
+    <div class="map-title"><span id="mapTitle">Map of the exhibit</span><span class="map-note" id="mapNote"></span></div>
+  </div>
+  <main class="stage">
     <div class="map-wrap" id="mapWrap"><svg id="map" role="img" aria-label="The exhibit's ideas and paintings"></svg><div class="tip" id="tip"></div></div>
-    <div class="panel" id="panel"></div>
-  </aside>
-</main>
+    <aside class="side" id="panel" aria-label="The exhibit, or the selected painting"></aside>
+  </main>
+  <footer class="strip" id="exhibit" aria-label="The exhibit's paintings"></footer>
+</div>
 <script type="module" src="js/app.js"></script>
 </body>
 </html>

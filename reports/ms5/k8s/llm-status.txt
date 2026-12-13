@@ -1,0 +1,9 @@
+deploy/k8s/shell.sh scripts/llm.sh status
+[1mwhat the agents call[0m
+LLM_PROVIDER=openai
+OPENAI_BASE_URL=https://aiplatform.googleapis.com/v1/projects/ac-215-project-511620/locations/global/endpoints/openapi
+AGENT_MODEL=google/gemini-3.5-flash-lite
+AGENT_CURATOR_MODEL=google/gemini-3.5-flash-lite
+AGENT_FAKE=0
+NAME                     READY   STATUS    RESTARTS   AGE
+agent-8495fd675d-dtwbx   1/1     Running   0          24m

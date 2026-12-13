@@ -1,0 +1,27 @@
+NAME                            READY   STATUS    RESTARTS   AGE   IP          NODE                                                  NOMINATED NODE   READINESS GATES
+pod/agent-8495fd675d-dtwbx      1/1     Running   0          24m   10.8.2.6    gke-polyhistor-cluste-polyhistor-pool-556a11d5-xx4j   <none>           <none>
+pod/api-7fd446bbbd-8lchb        2/2     Running   0          32m   10.8.1.5    gke-polyhistor-cluste-polyhistor-pool-556a11d5-n1d1   <none>           <none>
+pod/frontend-59d6cb65b5-6shl8   1/1     Running   0          32m   10.8.2.5    gke-polyhistor-cluste-polyhistor-pool-556a11d5-xx4j   <none>           <none>
+pod/frontend-59d6cb65b5-bcvlf   1/1     Running   0          32m   10.8.0.14   gke-polyhistor-cluste-polyhistor-pool-556a11d5-pj6v   <none>           <none>
+
+NAME               TYPE        CLUSTER-IP       EXTERNAL-IP   PORT(S)    AGE   SELECTOR
+service/agent      ClusterIP   34.118.236.180   <none>        8000/TCP   32m   app=agent
+service/api        ClusterIP   34.118.232.206   <none>        8000/TCP   32m   app=api
+service/frontend   ClusterIP   34.118.233.142   <none>        80/TCP     32m   app=frontend
+
+NAME                       READY   UP-TO-DATE   AVAILABLE   AGE   CONTAINERS   IMAGES                                                                                                                                         SELECTOR
+deployment.apps/agent      1/1     1            1           32m   agent        us-central1-docker.pkg.dev/ac-215-project-511620/polyhistor/agent@sha256:ef42d87934afa1a8eef5aa494da3f846311b76d5efff08cd1fced04df78c947c      app=agent
+deployment.apps/api        1/1     1            1           32m   api          us-central1-docker.pkg.dev/ac-215-project-511620/polyhistor/api@sha256:8a4e14b116dabadcbd156dcaa0da6d4d110c31b97151adf188b111e85f95a11f        app=api
+deployment.apps/frontend   2/2     2            2           32m   frontend     us-central1-docker.pkg.dev/ac-215-project-511620/polyhistor/frontend@sha256:d455cbd46e2f0960e950b7aa717fe6e809b02bd5e8d273e06a8a9856c84bc5f9   app=frontend
+
+NAME                                  DESIRED   CURRENT   READY   AGE   CONTAINERS   IMAGES                                                                                                                                         SELECTOR
+replicaset.apps/agent-775b5b9584      0         0         0       32m   agent        us-central1-docker.pkg.dev/ac-215-project-511620/polyhistor/agent@sha256:ef42d87934afa1a8eef5aa494da3f846311b76d5efff08cd1fced04df78c947c      app=agent,pod-template-hash=775b5b9584
+replicaset.apps/agent-8495fd675d      1         1         1       24m   agent        us-central1-docker.pkg.dev/ac-215-project-511620/polyhistor/agent@sha256:ef42d87934afa1a8eef5aa494da3f846311b76d5efff08cd1fced04df78c947c      app=agent,pod-template-hash=8495fd675d
+replicaset.apps/api-7fd446bbbd        1         1         1       32m   api          us-central1-docker.pkg.dev/ac-215-project-511620/polyhistor/api@sha256:8a4e14b116dabadcbd156dcaa0da6d4d110c31b97151adf188b111e85f95a11f        app=api,pod-template-hash=7fd446bbbd
+replicaset.apps/frontend-59d6cb65b5   2         2         2       32m   frontend     us-central1-docker.pkg.dev/ac-215-project-511620/polyhistor/frontend@sha256:d455cbd46e2f0960e950b7aa717fe6e809b02bd5e8d273e06a8a9856c84bc5f9   app=frontend,pod-template-hash=59d6cb65b5
+
+NAME                                           CLASS                            ADDRESS         PROGRAMMED   AGE
+gateway.gateway.networking.k8s.io/polyhistor   gke-l7-global-external-managed   136.81.125.16   True         32m
+
+NAME                                             HOSTNAMES   AGE
+httproute.gateway.networking.k8s.io/polyhistor               32m

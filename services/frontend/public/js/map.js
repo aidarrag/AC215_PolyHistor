@@ -31,6 +31,7 @@ const NEAR = 9;       // how close (px) the pointer must be to a line to pick it
 const MOVE = 450;     // ms: paintings gliding to their new places; entering and leaving fade in half that
 const DETAIL_LINES = 25;   // up to this many painting -> angle lines, all are drawn; past it, on hover
 const NAMED_ANGLES = 10;   // up to this many lit angles are named inside the ring; past it, the dots' tooltips name them
+const WHEEL_MAX = 5;       // how far the wheel can zoom in
 const clip = (s, n) => (s && s.length > n ? s.slice(0, n - 1) + "…" : s || "");
 /** A pair's line: straight, or curved by its bend when the same two paintings have several relations. */
 const pairPath = (d) => {
@@ -64,7 +65,9 @@ export class ExhibitMap {
       const h = this.nearest(...d3.pointer(ev, this.svg.node()));
       this.svg.style("cursor", h ? "pointer" : null);
       if (h) { this.showTip(ev, this.tipOf(h)); this.onLine = true; } else if (this.onLine) { this.hideTip(); this.onLine = false; }
-    }).on("mouseleave", () => this.hideTip());
+    }).on("mouseleave", () => this.hideTip())
+      .on("dblclick", (ev) => { if (!onPainting(ev) && this.extent) this.zoomTo(this.home || [0, 0, this.extent.W, this.extent.H], MOVE); });
+    svgEl.addEventListener("wheel", (ev) => this.wheel(ev), { passive: false });
     this.gRegions = this.svg.append("g");   // the ideas' arcs
     this.gLinks = this.svg.append("g"); this.gPairs = this.svg.append("g");
     this.gThemes = this.svg.append("g"); this.gNodes = this.svg.append("g");
@@ -72,11 +75,42 @@ export class ExhibitMap {
   }
 
   /** A new exhibit: forget where the old one's paintings were. */
-  reset() { this.positions.clear(); this.filterKey = null; this.edge = null; }
+  reset() { this.positions.clear(); this.filterKey = null; this.edge = null; this.box = null; }
+
+  /** Tuning, read from CSS custom properties on the map's box (css/app.css, :root), so the look is adjusted there:
+   *    --node-r     an exhibit painting's radius in a 900 x 600 box (scaled with the box; candidates are smaller)
+   *    --charge     how hard paintings push each other apart (more negative: more spread)
+   *    --pad        the clear space around a painting (px) in the collision
+   *    --ring       the ring's radius as a share of the box (0.42: the ring nearly fills it)
+   *    --zoom-max   how far the view zooms in on a few paintings (1: never) */
+  tuning() {
+    const cs = getComputedStyle(this.wrap);
+    const num = (name, fallback) => { const v = parseFloat(cs.getPropertyValue(name)); return Number.isFinite(v) ? v : fallback; };
+    return { nodeR: num("--node-r", 30), charge: num("--charge", -90), pad: num("--pad", 22), ring: num("--ring", 0.42), zoom: num("--zoom-max", 2.2) };
+  }
+
+  /** The view box that fits what is shown (the paintings and the lit angles), zoomed in up to --zoom-max, never
+   *  out past the whole box, keeping the box's aspect so nothing is stretched. */
+  fit(nodes, themes, W, H, T, focus, ring) {
+    // focus: the selected painting with its partners, when there is one; else everything shown. ring: the whole
+    // ring with its titles, when every angle is on, so a ring larger than the box (--ring near 0.5) is shown whole
+    let pts = focus?.length ? focus : [...nodes.map((d) => ({ x: d.x1, y: d.y1, r: d.r + 18 })), ...themes.filter((d) => d.on).map((d) => ({ x: d.x, y: d.y, r: 30 }))];
+    if (ring) pts = [...pts, { x: ring.cx - ring.RX, y: ring.cy, r: 44 }, { x: ring.cx + ring.RX, y: ring.cy, r: 44 }, { x: ring.cx, y: ring.cy - ring.RY, r: 44 }, { x: ring.cx, y: ring.cy + ring.RY, r: 44 }];
+    if (!pts.length) return [0, 0, W, H];
+    const pad = 20;
+    const x0 = Math.min(...pts.map((q) => q.x - q.r)) - pad, x1 = Math.max(...pts.map((q) => q.x + q.r)) + pad;
+    const y0 = Math.min(...pts.map((q) => q.y - q.r)) - pad, y1 = Math.max(...pts.map((q) => q.y + q.r)) + pad;
+    // zoom in up to --zoom-max; out only as far as the whole ring needs (never below 0.7)
+    const scale = Math.max(ring ? 0.7 : 1, Math.min(T.zoom, W / (x1 - x0), H / (y1 - y0)));
+    const w = W / scale, h = H / scale, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    // inside the box when zoomed in (a cluster at the edge is shown from the edge); centred when zoomed out
+    const bx = w >= W ? (W - w) / 2 : Math.max(0, Math.min(W - w, cx - w / 2)), by = h >= H ? (H - h) / 2 : Math.max(0, Math.min(H - h, cy - h / 2));
+    return [bx, by, w, h];
+  }
 
   render(M, view) {
     const W = this.wrap.clientWidth || 600, H = this.wrap.clientHeight || 360, cx = W / 2, cy = H / 2;
-    this.svg.attr("viewBox", `0 0 ${W} ${H}`); this.bg.attr("width", W).attr("height", H);
+    const T = this.tuning(), scaleR = Math.sqrt((W * H) / (900 * 600));   // sizes grow with the box
     this.svg.interrupt("layout");
     const inExhibit = new Set(view.exhibit);
     const lensOn = new Set(view.lenses || []);
@@ -88,7 +122,7 @@ export class ExhibitMap {
     this.filterKey = filterKey;
 
     // ---- the ring: every theme, grouped by idea, in the same place for every view of the exhibit ----
-    const RX = W * 0.36, RY = H * 0.37, GAP = 1;
+    const RX = W * T.ring, RY = H * T.ring, GAP = 1;
     const slots = Math.max(1, view.ideas.reduce((n, idea) => n + idea.themes.length, 0) + GAP * view.ideas.length);
     const angle = (k) => -Math.PI / 2 + (2 * Math.PI * (k + 0.5)) / slots;
     const themes = []; this.arcs = []; let k = 0;
@@ -121,7 +155,7 @@ export class ExhibitMap {
       if (!mine.length) return { x: cx, y: cy };
       return { x: cx + 0.5 * (d3.mean(mine, (d) => d.x) - cx), y: cy + 0.5 * (d3.mean(mine, (d) => d.y) - cy) };
     };
-    const many = ids.length > 30, big = many ? 18 : 23, small = many ? 9 : 12;
+    const many = ids.length > 30, big = Math.round(T.nodeR * (many ? 0.7 : 1) * scaleR), small = Math.round(big * 0.45);
     // With angles named inside the ring, paintings keep off the names: fixed, invisible circles along each name
     // take part in the collision (about 6 px a character at 11.5 px)
     const guards = [];
@@ -238,8 +272,8 @@ export class ExhibitMap {
     // ---- layout ----
     this.view = view; this.M = M;
     const sim = d3.forceSimulation([...nodes, ...guards])
-      .force("collide", d3.forceCollide((d) => (d.guard ? d.r : d.r + (d.cand ? (many ? 6 : 11) : 17))))
-      .force("charge", d3.forceManyBody().strength((d) => (d.guard ? 0 : -25)))
+      .force("collide", d3.forceCollide((d) => (d.guard ? d.r : d.r + (d.cand ? T.pad * (many ? 0.35 : 0.6) : T.pad))))
+      .force("charge", d3.forceManyBody().strength((d) => (d.guard ? 0 : T.charge)))
       .force("x", d3.forceX((d) => d.tx).strength(0.18)).force("y", d3.forceY((d) => d.ty).strength(0.18));
     const clamp = (d) => { d.x = Math.max(d.r, Math.min(W - d.r, d.x)); d.y = Math.max(d.r + 16, Math.min(H - d.r - 14, d.y)); };
     // Same filter as before (a painting was selected, swap suggestions appeared): the paintings already there stay
@@ -258,6 +292,19 @@ export class ExhibitMap {
       pair.attr("d", pairPath);
       line.attr("x1", (d) => d.node.x).attr("y1", (d) => d.node.y).attr("x2", (d) => d.theme.x).attr("y2", (d) => d.theme.y);
     };
+    // ---- zoom: the view settles slowly on what is lit. A selected painting: it and its partners (the paintings it
+    // pairs with), up to --zoom-max in; else everything shown (a few paintings on one angle fill the box, the whole
+    // exhibit is the ring). The wheel zooms by hand in between (see the constructor); the next selection or filter
+    // takes over again
+    let focus = null;
+    const sel = view.selected && byId.get(view.selected);
+    if (sel) {
+      const partners = M.pairs.filter((q) => q.a === sel.id || q.b === sel.id).map((q) => byId.get(q.a === sel.id ? q.b : q.a)).filter(Boolean);
+      focus = [sel, ...partners].map((d) => ({ x: d.x1, y: d.y1, r: d.r + 40 }));
+    }
+    this.extent = { W, H };
+    const wholeRing = !focus && !view.theme && themes.every((d) => d.on);   // the exhibit or every lens: the ring itself is the picture
+    this.zoomTo(this.fit(nodes, themes, W, H, T, focus, wholeRing ? this.ring : null), MOVE * 2);
     if (nodes.some((d) => Math.hypot(d.x1 - d.x0, d.y1 - d.y0) > 0.5)) {
       const ease = d3.easeCubicOut;
       this.svg.transition("layout").duration(MOVE).tween("positions", () => (t) => {
@@ -333,4 +380,31 @@ export class ExhibitMap {
     this.tip.classList.add("show");
   }
   hideTip() { this.tip.classList.remove("show"); }
+
+  /** Show this view box: at once, or gliding there over `ms`. The background rect follows it (clicks on empty space),
+   *  and --k keeps text its size on screen whatever the zoom (css: calc(... * var(--k))). */
+  zoomTo(box, ms = 0) {
+    const { W } = this.extent || { W: box[2] };
+    this.bg.attr("x", box[0]).attr("y", box[1]).attr("width", box[2]).attr("height", box[3]);
+    this.svg.style("--k", box[2] / W);
+    if (ms) { this.fitScale = W / box[2]; this.home = box; }   // what the page chose: the wheel zooms between it and WHEEL_MAX; a double click returns to it
+    this.svg.interrupt("zoom");
+    if (ms && this.box && this.box.some((v, i) => Math.abs(v - box[i]) > 0.5)) this.svg.transition("zoom").duration(ms).ease(d3.easeCubicInOut).attr("viewBox", box.join(" "));
+    else this.svg.attr("viewBox", box.join(" "));
+    this.box = box;
+  }
+
+  /** The wheel zooms around the pointer, between the whole box and WHEEL_MAX times in; a double click on empty space
+   *  goes back to the whole box. */
+  wheel(ev) {
+    if (!this.extent || !this.box) return;
+    ev.preventDefault();
+    const { W, H } = this.extent, [bx, by, bw, bh] = this.box;
+    const [px, py] = d3.pointer(ev, this.svg.node());   // in view-box units: the point under the pointer stays put
+    const factor = Math.exp(-ev.deltaY * 0.0015);
+    const scale = Math.max(Math.min(1, this.fitScale || 1), Math.min(WHEEL_MAX, (W / bw) * factor));
+    const w = W / scale, h = H / scale;
+    const x = Math.max(0, Math.min(W - w, px - ((px - bx) / bw) * w)), y = Math.max(0, Math.min(H - h, py - ((py - by) / bh) * h));
+    this.zoomTo([x, y, w, h]);
+  }
 }
