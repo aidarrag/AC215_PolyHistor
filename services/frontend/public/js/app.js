@@ -202,7 +202,7 @@ function renderExhibit() {
 /** The panel when nothing is selected: the brief, the curator's argument, the ideas with their angles, refine. */
 function renderOverview(pane) {
   if (!S.M) {
-    pane.appendChild(el("div", "empty", `<h1>Start with a brief</h1><p>Describe the exhibit you have in mind: a theme, a place, a period. Four specialist agents read it through different lenses (visual, artists, history, literary references), search the collection, and a curator agent organises what they find into a few ideas, each shown by its strongest paintings.</p><p>Try: <i>The modern city, 1860–1930</i> · <i>Faith and devotion: saints and miracles, 1300–1750</i> · <i>Water and light: rivers, harbours and the sea</i></p>`));
+    pane.appendChild(el("div", "empty", `<h1>Start with a brief</h1><p>Describe the exhibit you have in mind: a theme, a place, a period. Four specialist agents read it through different lenses (visual, artists, history, literary references), search the collection, and a curator agent organises what they find into a few ideas, each shown by its strongest paintings.</p><p>Try: <i>The modern city, 1860–1930</i> · <i>Suprematists and their literary companions – marketplace of ideas</i> · <i>Water and light: rivers, harbours and the sea</i></p>`));
     return;
   }
   renderBrief(pane);

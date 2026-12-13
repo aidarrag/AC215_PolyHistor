@@ -3,86 +3,90 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PolyHistor</title>
+<title>PolyHistor · Search</title>
+<!-- The search page: one query, a ranked list of paintings. Same tokens and type as the curator's page (css/app.css);
+     its own styles because that page's layout rules (no page scroll) don't apply here. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
   :root {
-    --bg: #f7f5f1; --surface: #ffffff; --text: #1d1b18; --muted: #6b665e; --line: #e2ddd4;
-    --accent: #7a3e1d; --accent-text: #ffffff; --chip: #efe9df; --error: #a3261f;
+    --paper: #f6f6f2; --surface: #ffffff; --surface-2: #fbfbf9; --ink: #1f2a26; --ink-2: #3d4a45; --muted: #6b7570;
+    --line: #e2e4df; --line-2: #cfd3cd; --accent: #2f5d50; --accent-ink: #ffffff; --bad: #a33a2a;
+    --serif: "Source Serif 4", Georgia, "Times New Roman", serif;
+    --sans: Inter, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   }
   @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #161513; --surface: #201e1b; --text: #ece8e1; --muted: #a39d93; --line: #35322d;
-      --accent: #d98a5f; --accent-text: #161513; --chip: #2c2925; --error: #f07a70;
+    :root:not([data-theme="light"]) {
+      --paper: #000000; --surface: #0e0e0e; --surface-2: #151515; --ink: #ededed; --ink-2: #c4c4c4; --muted: #8a8a8a;
+      --line: #262626; --line-2: #383838; --accent: #7fb3a2; --accent-ink: #0b1a15; --bad: #e08a7a; color-scheme: dark;
     }
   }
+  :root[data-theme="dark"] {
+    --paper: #000000; --surface: #0e0e0e; --surface-2: #151515; --ink: #ededed; --ink-2: #c4c4c4; --muted: #8a8a8a;
+    --line: #262626; --line-2: #383838; --accent: #7fb3a2; --accent-ink: #0b1a15; --bad: #e08a7a; color-scheme: dark;
+  }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text);
-         font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  main { max-width: 1100px; margin: 0 auto; padding: 24px 16px 48px; }
-  h1 { font: 600 28px/1.2 Georgia, "Times New Roman", serif; margin: 0 0 4px; }
-  .sub { color: var(--muted); margin: 0 0 20px; }
-  form { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
-  textarea { width: 100%; min-height: 90px; resize: vertical; padding: 10px 12px; border: 1px solid var(--line);
-             border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; }
-  .controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-top: 12px; }
-  label { display: flex; flex-direction: column; font-size: 13px; color: var(--muted); gap: 4px; }
-  select, input[type=number] { padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px;
-                               background: var(--bg); color: var(--text); font: inherit; width: 140px; }
-  input[type=number] { width: 100px; }
-  button { margin-left: auto; padding: 9px 22px; border: 0; border-radius: 8px; background: var(--accent);
-           color: var(--accent-text); font: 600 15px/1 inherit; cursor: pointer; }
-  button:disabled { opacity: .6; cursor: wait; }
-  #status { min-height: 24px; margin: 16px 2px; color: var(--muted); }
-  #status.error { color: var(--error); }
-  #results { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; }
-  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; overflow: hidden;
-          display: flex; flex-direction: column; }
-  .card .img { aspect-ratio: 4 / 3; background: var(--chip); display: flex; align-items: center;
-               justify-content: center; color: var(--muted); font-size: 13px; }
-  .card img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .card .body { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
-  .rank { font-size: 12px; color: var(--muted); }
-  .title { font: 600 16px/1.3 Georgia, "Times New Roman", serif; margin: 0; }
-  .meta { font-size: 14px; color: var(--muted); }
-  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
-  .chip { font-size: 12px; background: var(--chip); border-radius: 999px; padding: 2px 9px; }
-  .why { font-size: 13px; color: var(--muted); border-left: 2px solid var(--line); padding-left: 8px; margin: 2px 0; }
-  .card a { margin-top: auto; font-size: 13px; color: var(--accent); }
-  footer { margin-top: 32px; font-size: 12px; color: var(--muted); }
-  @media (max-width: 560px) { button { margin-left: 0; width: 100%; } }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 14px/1.45 var(--sans); -webkit-font-smoothing: antialiased; }
+  button, input, select { font: inherit; color: inherit; }
+  button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .top { display: flex; align-items: center; gap: 18px; padding: 14px 24px; border-bottom: 1px solid var(--line); background: var(--surface); }
+  .wordmark { font-family: var(--serif); font-size: 22px; font-weight: 600; }
+  .wordmark span { color: var(--muted); font-weight: 400; margin-left: 8px; }
+  .top a { margin-left: auto; font-size: 12.5px; color: var(--muted); text-decoration: none; }
+  .top a:hover { color: var(--ink); }
+  main { max-width: 1180px; margin: 0 auto; padding: 24px; }
+  form { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+  form input#query { flex: 1; min-width: 280px; border: 1px solid var(--line-2); border-radius: 8px; padding: 9px 12px; background: var(--surface); font-size: 15px; }
+  .btn { border: 1px solid var(--line-2); background: var(--surface); border-radius: 8px; padding: 8px 16px; cursor: pointer; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 500; }
+  .btn:disabled { opacity: .55; cursor: default; }
+  .opts { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; font-size: 12.5px; color: var(--muted); }
+  .opts label { display: inline-flex; align-items: center; gap: 6px; }
+  .opts select, .opts input[type=number] { border: 1px solid var(--line-2); border-radius: 6px; padding: 3px 6px; background: var(--surface); font-size: 12.5px; }
+  .opts input[type=number] { width: 70px; }
+  #status { min-height: 20px; margin: 16px 0 10px; color: var(--muted); font-size: 13px; }
+  #status.error { color: var(--bad); }
+  #results { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; align-items: start; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; text-decoration: none; color: inherit; transition: border-color .12s; }
+  .card:hover { border-color: var(--line-2); }
+  .card .img { position: relative; aspect-ratio: 4 / 3; background: var(--surface-2); display: grid; place-items: center; color: var(--muted); font-size: 12px; }
+  .card img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
+  .card .body { padding: 9px 11px 11px; display: grid; gap: 2px; }
+  .card .n { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .card .t { font-family: var(--serif); font-weight: 600; font-size: 15px; line-height: 1.25; }
+  .card .a { color: var(--ink-2); font-size: 13px; }
+  footer { margin-top: 28px; font-size: 12px; color: var(--muted); }
+  @media (max-width: 560px) { .top { padding: 10px 16px; } main { padding: 16px; } }
 </style>
 </head>
 <body>
+<header class="top">
+  <div class="wordmark">PolyHistor<span>Search</span></div>
+  <a href="./">Exhibits →</a>
+</header>
 <main>
-  <h1>PolyHistor</h1>
-  <p style="margin:-6px 0 14px"><a href="./">← Create an exhibit with the lens agents</a> · this page is the MS2 search: one query, one ranked list, no agents.</p>
-  <p class="sub">Write a curatorial brief and find matching paintings from the Art Institute of Chicago.</p>
-
   <form id="form">
-    <textarea id="query" required
-      placeholder="e.g. Rainy city streets in 19th-century Paris, people under umbrellas"></textarea>
-    <div class="controls">
-      <label>Search by
+    <input id="query" type="text" required autocomplete="off" placeholder="Search the collection, e.g. rainy city streets, people under umbrellas">
+    <button class="btn primary" id="go" type="submit">Search</button>
+    <div class="opts">
+      <label>Match
         <select id="mode">
-          <option value="combined">Text + image</option>
-          <option value="text">Text (descriptions)</option>
-          <option value="image">Image (what it looks like)</option>
+          <option value="combined">Text and image</option>
+          <option value="text">Text</option>
+          <option value="image">Image</option>
         </select>
       </label>
-      <label>Results <input id="top_k" type="number" min="1" max="50" value="10"></label>
-      <label>From year <input id="date_from" type="number" placeholder="any"></label>
-      <label>To year <input id="date_to" type="number" placeholder="any"></label>
-      <button id="go" type="submit">Search</button>
+      <label>Results <input id="top_k" type="number" min="1" max="50" value="12"></label>
+      <label>Years <input id="date_from" type="number" placeholder="from"> – <input id="date_to" type="number" placeholder="to"></label>
     </div>
   </form>
-
-  <div id="status" role="status"></div>
+  <div id="status" role="status" aria-live="polite"></div>
   <div id="results"></div>
   <footer id="footer"></footer>
 </main>
 
 <script>
-// Every request goes to /api/..., which nginx forwards to the API container (see nginx.conf).
+// Every request goes to /api/..., which nginx forwards to the API.
 const API = "/api";
 const $ = (id) => document.getElementById(id);
 
@@ -98,40 +102,23 @@ function setStatus(message, isError = false) {
   $("status").className = isError ? "error" : "";
 }
 
-const FOUND_BY = { text: "matched description", image: "matched image", keyword: "keyword", subject: "subject" };
-
+/** One result: the picture, its rank, title, artist and date; the card links to the catalog record. */
 function card(result, rank) {
   const a = result.artwork;
-  const c = el("article", { class: "card" });
-
+  const c = el(a.source_url ? "a" : "article", a.source_url ? { class: "card", href: a.source_url, target: "_blank", rel: "noopener" } : { class: "card" });
   const frame = el("div", { class: "img" });
-  // Our own copy of the image, served by the API (image_local_path is "images/<id>.jpg"). Not AIC's image_url:
-  // their server refuses images embedded in other sites (403 for any page's Referer).
-  if (a.image_local_path) {
+  if (a.image_local_path) {   // our own copy of the image, served by the API
     const img = el("img", { src: `${API}/${a.image_local_path}`, alt: a.title, loading: "lazy" });
-    img.onerror = () => frame.replaceChildren("Image unavailable");
+    img.onerror = () => frame.replaceChildren("No image");
     frame.append(img);
   } else {
     frame.textContent = "No image";
   }
   c.append(frame);
-
   const body = el("div", { class: "body" });
-  body.append(el("div", { class: "rank" }, `#${rank} · score ${result.score.toFixed(3)}`));
-  body.append(el("h2", { class: "title" }, a.title));
-  body.append(el("div", { class: "meta" }, [a.artist, a.date_display].filter(Boolean).join(", ") || "Unknown artist"));
-
-  const chips = el("div", { class: "chips" });
-  for (const tool of result.found_by) chips.append(el("span", { class: "chip" }, FOUND_BY[tool] || tool));
-  body.append(chips);
-
-  if (result.matched_text) {
-    // The matched chunk starts with the painting's header line (title, artist, ...); show the part after it
-    const lines = result.matched_text.split("\n");
-    const snippet = (lines.length > 1 ? lines.slice(1).join(" ") : lines[0]).trim();
-    if (snippet) body.append(el("p", { class: "why" }, snippet.length > 220 ? snippet.slice(0, 220) + "…" : snippet));
-  }
-  body.append(el("a", { href: a.source_url, target: "_blank", rel: "noopener" }, "View on artic.edu"));
+  body.append(el("div", { class: "n" }, `${rank}`));
+  body.append(el("div", { class: "t" }, a.title));
+  body.append(el("div", { class: "a" }, [a.artist || "Unknown artist", a.date_display].filter(Boolean).join(", ")));
   c.append(body);
   return c;
 }
@@ -148,46 +135,31 @@ $("form").addEventListener("submit", async (event) => {
   const body = {
     query,
     mode: $("mode").value,
-    top_k: Math.min(50, Math.max(1, Number($("top_k").value) || 10)),
+    top_k: Math.min(50, Math.max(1, Number($("top_k").value) || 12)),
     filters: { date_from: numberOrNull("date_from"), date_to: numberOrNull("date_to") },
   };
-
   $("go").disabled = true;
   $("results").replaceChildren();
   setStatus("Searching…");
-  const started = performance.now();
   try {
     const resp = await fetch(`${API}/search`, {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
     });
-    if (!resp.ok) {
-      const detail = await resp.text();
-      throw new Error(`API error ${resp.status}: ${detail.slice(0, 300)}`);
-    }
+    if (!resp.ok) throw new Error(`The search answered ${resp.status}.`);
     const results = await resp.json();
-    const seconds = ((performance.now() - started) / 1000).toFixed(1);
-    setStatus(results.length
-      ? `${results.length} painting${results.length === 1 ? "" : "s"} in ${seconds} s`
-      : "No paintings matched. Try a broader brief or remove the year filters.");
+    setStatus(results.length ? `${results.length} painting${results.length === 1 ? "" : "s"}` : "No paintings matched. Try a broader query or wider years.");
     $("results").replaceChildren(...results.map((r, i) => card(r, i + 1)));
   } catch (err) {
-    setStatus(err.message.startsWith("API error") ? err.message : `API not reachable (${err.message}). Is it running?`, true);
+    setStatus(err.message.startsWith("The search") ? err.message : "The collection isn't reachable right now.", true);
   } finally {
     $("go").disabled = false;
   }
 });
 
-// Ctrl/Cmd+Enter in the brief submits
-$("query").addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) $("form").requestSubmit();
-});
-
-// Footer: which data and models answered, from GET /health
-fetch(`${API}/health`).then((r) => r.ok ? r.json() : Promise.reject(r.status)).then((h) => {
-  const v = h.versions || {};
-  $("footer").textContent = `Data ${v.dataset_version} · ${h.catalog_size} paintings · CLIP ${v.clip_model} · ` +
-    `text ${v.text_embedding_model} · commit ${v.git_commit}`;
-}).catch(() => { $("footer").textContent = "API not reachable yet: it starts once both indexes are built."; });
+// Footer: how many paintings there are to search
+fetch(`${API}/health`).then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+  .then((h) => { $("footer").textContent = `${Number(h.catalog_size).toLocaleString()} paintings`; })
+  .catch(() => { $("footer").textContent = ""; });
 </script>
 </body>
 </html>
