@@ -151,14 +151,15 @@ gke-down:
 ## Gemini for testing the deployed agents without Anthropic credits (deploy/k8s/scripts/llm.sh; the agent side is
 ## services/agent/src/openai_compat.py, LLM_PROVIDER=openai). After make gke-up and a deploy.
 ##   make gemini-setup     once: Vertex AI on, and the agent pod's identity may call it
-##   make agent-gemini     the agents call Gemini on Vertex AI, pay per token (GEMINI_MODEL=google/gemini-3.5-flash-lite)
+##   make agent-gemini     the agents call Gemini on Vertex AI, pay per token: the lenses GEMINI_MODEL (default
+##                         google/gemini-3.5-flash-lite), the curator GEMINI_CURATOR_MODEL (default google/gemini-3.8-flash)
 ##   make agent-anthropic  back to the deploy's settings
 ##   make llm-status       what the agents call now
 gemini-setup:
 	deploy/k8s/shell.sh scripts/llm.sh gemini-setup
 
 agent-gemini:
-	GEMINI_MODEL=$(GEMINI_MODEL) deploy/k8s/shell.sh scripts/llm.sh gemini
+	GEMINI_MODEL=$(GEMINI_MODEL) GEMINI_CURATOR_MODEL=$(GEMINI_CURATOR_MODEL) deploy/k8s/shell.sh scripts/llm.sh gemini
 
 agent-anthropic:
 	deploy/k8s/shell.sh scripts/llm.sh anthropic

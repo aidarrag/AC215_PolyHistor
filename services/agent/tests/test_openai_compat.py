@@ -145,6 +145,36 @@ def test_plain_text_replies_and_the_stop_reasons():
         assert seen["body"]["messages"] == [{"role": "system", "content": "s"}, {"role": "user", "content": "hi"}]
 
 
+def test_reasoning_effort_is_sent_only_when_the_call_gives_one():
+    for given, sent in (({"reasoning_effort": "low"}, "low"), ({}, None), ({"reasoning_effort": ""}, None)):
+        client, seen = serve({"choices": [{"finish_reason": "stop", "message": {"content": "Done."}}], "usage": {}})
+        asyncio.run(
+            client.messages.create(model="m", max_tokens=5, messages=[{"role": "user", "content": "hi"}], **given)
+        )
+        assert seen["body"].get("reasoning_effort") == sent
+
+
+def test_the_curators_reply_limit_and_thinking_level_by_provider(monkeypatch):
+    from src import llm
+
+    monkeypatch.delenv("OPENAI_CURATOR_EFFORT", raising=False)
+    monkeypatch.delenv("OPENAI_CURATOR_MAX_TOKENS", raising=False)
+    monkeypatch.setattr(llm, "PROVIDER", "anthropic")
+    assert llm.curator_max_tokens() == 16000 and llm.curator_options() == {}, "Anthropic: as it was"
+    monkeypatch.setenv("OPENAI_CURATOR_MAX_TOKENS", "48000")
+    monkeypatch.setenv("OPENAI_CURATOR_EFFORT", "low")
+    assert llm.curator_max_tokens() == 16000 and llm.curator_options() == {}, "the OPENAI_ settings are not Anthropic's"
+
+    monkeypatch.setattr(llm, "PROVIDER", "openai")
+    assert llm.curator_max_tokens() == 48000 and llm.curator_options() == {"reasoning_effort": "low"}
+    monkeypatch.setenv("OPENAI_CURATOR_EFFORT", " High ")
+    assert llm.curator_options() == {"reasoning_effort": "high"}
+    monkeypatch.setenv("OPENAI_CURATOR_MAX_TOKENS", "")
+    monkeypatch.setenv("OPENAI_CURATOR_EFFORT", "")
+    assert llm.curator_max_tokens() == 32000, "the default: room for the thinking and the answer"
+    assert llm.curator_options() == {}, "the default: no level is sent, the model decides"
+
+
 def test_gemini_gets_its_thought_signatures_back_and_a_skip_value_where_there_is_none():
     signed = SimpleNamespace(
         type="tool_use", id="c1", name="f", input={}, extra={"extra_content": {"google": {"thought_signature": "sig"}}}

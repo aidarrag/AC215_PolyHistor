@@ -12,6 +12,10 @@ LLM_PROVIDER      anthropic (default) or openai: the same calls go to an OpenAI-
                   (src/openai_compat.py: Gemini on Vertex AI), for testing without credits. Then OPENAI_BASE_URL and
                   OPENAI_API_KEY say where, AGENT_MODEL names the model there (default google/gemini-3.5-flash-lite),
                   and the key above is not needed.
+OPENAI_CURATOR_MAX_TOKENS  with LLM_PROVIDER=openai only: the limit of the curator's reply, which its thinking and
+                  its answer share. Default 32000: see curator_max_tokens below.
+OPENAI_CURATOR_EFFORT  with LLM_PROVIDER=openai only: how much the curator's model thinks before it answers (low,
+                  medium or high). Empty by default: nothing is sent and the model decides.
 """
 
 import os
@@ -49,6 +53,28 @@ def client():
 def effort() -> dict:
     """The request fields that set the effort (none when AGENT_EFFORT is empty: the model's default)."""
     return {"output_config": {"effort": EFFORT}} if EFFORT else {}
+
+
+def curator_max_tokens() -> int:
+    """The limit of the curator's reply: its thinking and its answer share it. 16,000 with Anthropic. With
+    LLM_PROVIDER=openai, OPENAI_CURATOR_MAX_TOKENS, 32,000 unless set: Gemini 3.8 Flash thinks for 7,000 to 27,000
+    tokens before an answer of about 3,000. At 16,000 about half its replies were cut while still thinking
+    (finish_reason length, no submit_exhibit) and the exhibit fell back to the rule; at 32,000, 5 of 5 were complete,
+    in 58 to 146 s (one brief's request, 13 December 2026). The largest used 29,200: raise it if replies are cut."""
+    if PROVIDER == "anthropic":
+        return 16000
+    return int(os.environ.get("OPENAI_CURATOR_MAX_TOKENS") or 32000)
+
+
+def curator_options() -> dict:
+    """What else the curator's call adds to messages.create. Nothing with Anthropic. With LLM_PROVIDER=openai, a
+    thinking level when OPENAI_CURATOR_EFFORT names one (low, medium, high); by default nothing, and the model
+    decides. Low is not the default: in real briefs its calls took 2.5 to 4 minutes, and two of four replies picked
+    11 and 8 paintings for an exhibit of 10. A thinking budget in tokens is not an option: this model ignores it."""
+    if PROVIDER == "anthropic":
+        return {}
+    level = os.environ.get("OPENAI_CURATOR_EFFORT", "").strip().lower()
+    return {"reasoning_effort": level} if level else {}
 
 
 def server_tools() -> list[dict]:

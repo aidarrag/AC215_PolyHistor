@@ -22,13 +22,20 @@ if [ -t 0 ] && [ -t 1 ]; then tty=(-it); fi
 # GKE only: your Google login, the file `gcloud auth application-default login` writes on the laptop (in CI, a
 # service account's key named by GOOGLE_APPLICATION_CREDENTIALS). Without it the laptop cluster still works.
 gcp=()
-LOGIN="${GOOGLE_APPLICATION_CREDENTIALS:-${CLOUDSDK_CONFIG:-$HOME/.config/gcloud}/application_default_credentials.json}"
+YOURS="${CLOUDSDK_CONFIG:-$HOME/.config/gcloud}/application_default_credentials.json"
+LOGIN="${GOOGLE_APPLICATION_CREDENTIALS:-$YOURS}"
+# A terminal that loaded .env (VS Code and Cursor do, with python.terminal.useEnvFile) has compose's value in that
+# variable: /secrets/gcp-key.json, a path inside compose's containers. Not a file on this machine, so not a login.
+if [ ! -f "$LOGIN" ] && [ -f "$YOURS" ]; then
+  echo "GOOGLE_APPLICATION_CREDENTIALS=$LOGIN is not a file on this machine: using your gcloud login" >&2
+  LOGIN="$YOURS"
+fi
 if [ -f "$LOGIN" ]; then
   gcp=(-v "$LOGIN":/gcp/login.json:ro -e GOOGLE_APPLICATION_CREDENTIALS=/gcp/login.json)
 fi
 # Settings the scripts take: passed on when set in your shell (the GKE scripts read the rest from .env)
 for name in REAL NO_BUILD GCP_PROJECT GCP_REGION GCP_ZONE GCS_BUCKET DATA_VERSION TAGS_VERSION GKE_NODES GKE_MACHINE \
-  ANTHROPIC_API_KEY; do
+  ANTHROPIC_API_KEY GEMINI_MODEL GEMINI_CURATOR_MODEL; do
   if [ -n "${!name:-}" ]; then gcp+=(-e "$name"); fi
 done
 

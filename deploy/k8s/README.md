@@ -256,7 +256,7 @@ variables win over its ConfigMaps and survive a deploy; a brief in progress is l
 | | |
 | --- | --- |
 | `make gemini-setup` | once: the Vertex AI API, and `roles/aiplatform.user` for the agent pod's identity (the namespace's default ServiceAccount, through Workload Identity: no key anywhere) |
-| `make agent-gemini` | the agents call Gemini, every lens real; `GEMINI_MODEL=google/gemini-3.8-flash` for a stronger one |
+| `make agent-gemini` | the agents call Gemini, every lens real: the lenses on Gemini 3.5 Flash-Lite, the curator on Gemini 3.8 Flash. `GEMINI_MODEL=...` and `GEMINI_CURATOR_MODEL=...` choose others |
 | `make agent-anthropic` | back to the deploy's settings |
 | `make llm-status` | what the agents call now |
 
@@ -264,6 +264,27 @@ The pod asks the metadata server for a token (`OPENAI_API_KEY=metadata`), renewe
 with compose the same works with `OPENAI_API_KEY=$(gcloud auth print-access-token)` (good for an hour) and the
 Vertex URL in `.env.example`. The switch needs a deploy that includes `openai_compat.py`: on an older agent image
 the variables do nothing and real lenses answer 503.
+
+**The curator is on the larger model.** On Flash-Lite the lenses work, but the curator's answer usually leaves out
+each section's `title` (10 of 12 test replies), fails its checks twice, and the exhibit is the rule's: the agent's
+log says `0 sections` and `by the rule`. So `make agent-gemini` puts the curator alone on Gemini 3.8 Flash. To see
+who chose an exhibit, after a brief:
+
+```bash
+make k8s-shell
+kubectl logs deploy/agent --tail=400 | grep -E 'CURATOR|EXHIBIT'     # "... by the curator", or "... by the rule"
+```
+
+That model thinks before it answers, and the thinking counts against the reply's limit. At the curator's usual
+16,000 tokens it was still thinking when about half its replies were cut, with no answer (two briefs on GKE, 13
+December 2026). So with `LLM_PROVIDER=openai` the curator's reply may be 32,000 tokens (`OPENAI_CURATOR_MAX_TOKENS`,
+in [services/agent/src/llm.py](../../services/agent/src/llm.py)): on one brief's request, 5 of 5 replies were
+complete, after 8,500 to 26,600 tokens of thinking and 58 to 146 s. The largest used 29,200 of the 32,000: raise the
+setting if the log shows `answered without submit_exhibit`. What did not work: a thinking budget in tokens (this
+model ignores it), and a low thinking level (`OPENAI_CURATOR_EFFORT=low`: in real briefs the calls took 2.5 to 4
+minutes and two of four replies picked the wrong number of paintings). A brief costs about $0.15 to $0.30: the
+lenses on Flash-Lite (250,000 to 470,000 tokens in), the curator 5 to 12 cents (3.8 Flash: about $0.75 per million
+tokens in, $3.75 out, thinking billed as output, until 31 December 2026).
 
 ## Review the code
 
