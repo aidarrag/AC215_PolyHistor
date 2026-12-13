@@ -1,0 +1,55 @@
+Name:                   api
+Namespace:              polyhistor
+CreationTimestamp:      Sun, 13 Dec 2026 13:45:31 +0000
+Labels:                 app=api
+                        app.kubernetes.io/part-of=polyhistor
+Annotations:            deployment.kubernetes.io/revision: 1
+Selector:               app=api
+Replicas:               1 desired | 1 updated | 1 total | 1 available | 0 unavailable
+StrategyType:           RollingUpdate
+MinReadySeconds:        0
+RollingUpdateStrategy:  0 max unavailable, 1 max surge
+Pod Template:
+  Labels:           app=api
+  Annotations:      gke-gcsfuse/cpu-request: 50m
+                    gke-gcsfuse/memory-request: 128Mi
+                    gke-gcsfuse/volumes: true
+  Service Account:  api
+  Containers:
+   api:
+    Image:      us-central1-docker.pkg.dev/ac-215-project-511620/polyhistor/api@sha256:8a4e14b116dabadcbd156dcaa0da6d4d110c31b97151adf188b111e85f95a11f
+    Port:       8000/TCP (http)
+    Host Port:  0/TCP (http)
+    Limits:
+      cpu:     2
+      memory:  3Gi
+    Requests:
+      cpu:      1
+      memory:   2Gi
+    Liveness:   http-get http://:http/health delay=0s timeout=10s period=15s successThreshold=1 failureThreshold=6
+    Readiness:  http-get http://:http/health delay=0s timeout=5s period=5s successThreshold=1 failureThreshold=3
+    Startup:    http-get http://:http/health delay=0s timeout=1s period=3s successThreshold=1 failureThreshold=60
+    Environment Variables from:
+      api-config                  ConfigMap  Optional: false
+      deploy-settings-b58f8tbb9k  ConfigMap  Optional: true
+    Environment:                  <none>
+    Mounts:
+      /data from data (ro)
+  Volumes:
+   data:
+    Type:          PersistentVolumeClaim (a reference to a PersistentVolumeClaim in the same namespace)
+    ClaimName:     polyhistor-data
+    ReadOnly:      true
+  Node-Selectors:  <none>
+  Tolerations:     <none>
+Conditions:
+  Type           Status  Reason
+  ----           ------  ------
+  Available      True    MinimumReplicasAvailable
+  Progressing    True    NewReplicaSetAvailable
+OldReplicaSets:  <none>
+NewReplicaSet:   api-7fd446bbbd (1/1 replicas created)
+Events:
+  Type    Reason             Age   From                   Message
+  ----    ------             ----  ----                   -------
+  Normal  ScalingReplicaSet  32m   deployment-controller  Scaled up replica set api-7fd446bbbd from 0 to 1
