@@ -1,6 +1,7 @@
-// The curator's page: state, actions and rendering. A brief in; an exhibit out, organised as ideas (the curator's
-// sections), each with its angles (the lenses' themes, coloured by lens) and its paintings; a map of the same
-// structure; and a panel for one painting: why it's here, what each lens saw, its pairs, and swap / remove / add.
+// The curator's page: state, actions and rendering. A brief in; an exhibit out. Top to bottom: the brief, the lens
+// tags (what the map shows), the map beside a panel (the exhibit's ideas and argument, or one painting: what each
+// lens saw, its pairs, swap / remove / add), and a strip of the exhibit's paintings along the bottom. No page scroll:
+// the panel and the strip scroll on their own.
 // Owners: Alex (first version), Moksha (this simplified version). What the agents send: ExhibitResponse
 // (packages/polyhistor_schema); how the page reads it: js/model.js.
 
@@ -59,7 +60,7 @@ function load(resp) {
 }
 
 // ---------- actions ----------
-function select(id) { S.selected = id; S.swapping = false; S.browsing = false; render(); }
+function select(id) { S.selected = S.selected === id ? null : id; S.swapping = false; S.browsing = false; render(); }   // again: unselect
 /** Open an angle: its paintings on the map, its page in the panel. The open angle again closes it. */
 function openTheme(themeId) { S.theme = S.theme === themeId ? null : themeId; S.selected = null; S.swapping = false; S.browsing = false; render(); }
 function back() { S.selected = null; S.swapping = false; S.browsing = false; render(); }   // to the theme or lenses it came from
@@ -167,16 +168,67 @@ function backLink(pane) {
   const b = el("button", "link back", `← Back to ${esc(to)}`); b.addEventListener("click", back); pane.appendChild(b);
 }
 
+/** The strip along the bottom: the exhibit's paintings as cards, grouped by idea, scrolling sideways. */
 function renderExhibit() {
   const box = $("#exhibit"); box.replaceChildren();
+  if (!S.M) return;
+  S.ideas.forEach((idea) => {
+    const ids = S.exhibit.filter((id) => (S.ideaOf.get(id) || S.ideas[0].id) === idea.id);
+    if (!ids.length) return;
+    const group = el("section", "group");
+    if (S.ideas.length > 1 || idea.idea) group.appendChild(el("h2", null, esc(idea.title)));
+    const cards = el("div", "cards");
+    ids.forEach((id) => {
+      const p = P(id);
+      const card = el("button", "card" + (S.selected === id ? " selected" : ""), `<img alt="" loading="lazy"><div class="body">
+        <div class="t">${esc(p.title)}</div><div class="a">${esc(p.artist || "Unknown artist")}${p.date ? `, ${esc(p.date)}` : ""}</div></div>`);
+      card.dataset.id = id;
+      const img = card.querySelector("img"); img.src = DataService.imageUrl(id); img.onerror = () => { img.style.visibility = "hidden"; };
+      card.addEventListener("click", () => select(id));
+      cards.appendChild(card);
+    });
+    group.appendChild(cards);
+    box.appendChild(group);
+  });
+  // the selected painting's card comes into view
+  box.querySelector(".card.selected")?.scrollIntoView({ inline: "nearest", block: "nearest" });
+}
+
+/** The panel when nothing is selected: the brief, the curator's argument, the ideas with their angles, refine. */
+function renderOverview(pane) {
   if (!S.M) {
-    box.appendChild(el("div", "empty", `<h1>Start with a brief</h1><p>Describe the exhibit you have in mind: a theme, a place, a period. Four specialist agents read it through different lenses (visual, artists, history, literary references), search the collection, and a curator agent organises what they find into a few ideas, each shown by its strongest paintings.</p><p>Try: <i>The modern city, 1860–1930</i> · <i>Faith and devotion: saints and miracles, 1300–1750</i> · <i>Water and light: rivers, harbours and the sea</i></p>`));
+    pane.appendChild(el("div", "empty", `<h1>Start with a brief</h1><p>Describe the exhibit you have in mind: a theme, a place, a period. Four specialist agents read it through different lenses (visual, artists, history, literary references), search the collection, and a curator agent organises what they find into a few ideas, each shown by its strongest paintings.</p><p>Try: <i>The modern city, 1860–1930</i> · <i>Faith and devotion: saints and miracles, 1300–1750</i> · <i>Water and light: rivers, harbours and the sea</i></p>`));
     return;
   }
-  box.appendChild(el("h1", null, esc(S.M.brief)));
+  renderBrief(pane);
+  renderIdeas(pane);
+}
+
+/** The top of the panel, always: the brief and the curator's argument. */
+function renderBrief(pane) {
+  pane.appendChild(el("h1", null, esc(S.M.brief)));
   if (S.M.argument) {
     const a = el("p", "argument", esc(S.M.argument)); a.title = "Click to read it all";
-    a.addEventListener("click", () => a.classList.toggle("open")); box.appendChild(a);
+    a.addEventListener("click", () => a.classList.toggle("open")); pane.appendChild(a);
+  }
+}
+
+/** The ideas with their angle chips, the angles not used, and the refine box. */
+function renderIdeas(pane) {
+  S.ideas.forEach((idea) => {
+    const ids = S.exhibit.filter((id) => (S.ideaOf.get(id) || S.ideas[0].id) === idea.id);
+    if (!ids.length && S.ideas.length > 1) return;
+    const sec = el("section", "idea");
+    if (S.ideas.length > 1 || idea.idea) sec.appendChild(el("h2", null, `${esc(idea.title)} <span class="n">${ids.length}</span>`));
+    if (idea.idea) sec.appendChild(el("p", "text", esc(idea.idea)));
+    const angles = el("div", "angles"); idea.themes.forEach((t) => angles.appendChild(angleChip(t))); sec.appendChild(angles);
+    pane.appendChild(sec);
+  });
+  const unused = unusedThemes(S.M);
+  if (unused.length) {
+    const also = el("div", "also", "Also found by the lenses, not used in this exhibit:");
+    const angles = el("div", "angles"); unused.forEach((t) => angles.appendChild(angleChip(t))); also.appendChild(angles);
+    pane.appendChild(also);
   }
   // Refine: only the curator runs again (~40 s) on the same research, with the user's instruction
   const refineBox = el("form", "refine", `<input name="feedback" placeholder="Tell the curator what to change, e.g. drop the war idea, more Dutch painters" autocomplete="off" required>
@@ -184,37 +236,7 @@ function renderExhibit() {
     <div class="k">${S.keep.size ? `${S.keep.size} painting${S.keep.size > 1 ? "s" : ""} you chose will stay in. ` : ""}Paintings you swap in, add or mark Keep stay in.</div>`);
   refineBox.querySelector("[data-export]").addEventListener("click", exportJson);
   refineBox.addEventListener("submit", (e) => { e.preventDefault(); refineExhibit(refineBox.feedback.value.trim()); });
-  box.appendChild(refineBox);
-
-  S.ideas.forEach((idea) => {
-    const ids = S.exhibit.filter((id) => (S.ideaOf.get(id) || S.ideas[0].id) === idea.id);
-    if (!ids.length && S.ideas.length > 1) return;
-    const sec = el("section", "idea");
-    // The curator's core/supporting rating isn't shown: it set how many paintings each idea got, and the ideas are
-    // listed core first, so the page already says it
-    if (S.ideas.length > 1 || idea.idea) sec.appendChild(el("h2", null, esc(idea.title)));
-    if (idea.idea) sec.appendChild(el("p", "text", esc(idea.idea)));
-    const angles = el("div", "angles"); idea.themes.forEach((t) => angles.appendChild(angleChip(t))); sec.appendChild(angles);
-    const cards = el("div", "cards");
-    ids.forEach((id) => {
-      const p = P(id);
-      const card = el("div", "card" + (S.selected === id ? " selected" : ""), `<img alt="" loading="lazy"><div class="body">
-        <div class="t">${esc(p.title)}</div><div class="a">${esc(p.artist || "Unknown artist")}</div>
-        ${p.date ? `<div class="d">${esc(p.date)}</div>` : ""}</div>`);   // the role is in the painting panel, not on the card
-      const img = card.querySelector("img"); img.src = DataService.imageUrl(id); img.onerror = () => { img.style.visibility = "hidden"; };
-      card.addEventListener("click", () => select(id));
-      cards.appendChild(card);
-    });
-    sec.appendChild(cards);
-    box.appendChild(sec);
-  });
-
-  const unused = unusedThemes(S.M);
-  if (unused.length) {
-    const also = el("div", "also", "Also found by the lenses, not used in this exhibit:");
-    const angles = el("div", "angles"); unused.forEach((t) => angles.appendChild(angleChip(t))); also.appendChild(angles);
-    box.appendChild(also);
-  }
+  pane.appendChild(refineBox);
 }
 
 /** The buttons above the map: what it shows. Current exhibit (the default) · All lenses · then one toggle per lens:
@@ -247,16 +269,19 @@ function renderLensFilter() {
 
 function renderPanel() {
   const pane = $("#panel"); pane.replaceChildren();
-  if (!S.M) return;
+  if (!S.M) return renderOverview(pane);
   if (!S.selected && S.theme) return renderTheme(pane);
   if (!S.selected && S.only.size === 1) return renderLens(pane, [...S.only][0]);
   if (!S.selected && S.only.size > 1) return renderLenses(pane);
-  if (!S.selected) {
-    pane.appendChild(el("p", "hint", S.scope === "all"
-      ? "Every painting the lenses found is on the map; the large ones are in the exhibit. Click one to see why it was found and to add it. Choose a lens above the map for what that lens found alone."
-      : "Click a painting to see why it's here, its pairs and paintings like it, and to swap or remove it. Click an angle (the coloured chips) for every painting on it. The buttons above the map choose what it shows: a lens brings in everything that lens found; a second lens adds what it found and what the two share."));
-    return;
-  }
+  if (!S.selected) return renderOverview(pane);
+  renderBrief(pane);
+  const block = el("section", "painting"); pane.appendChild(block);
+  renderPainting(block);
+  renderIdeas(pane);
+}
+
+/** One painting: its header, the actions, what each lens saw, its pairs, paintings like it, the catalog record. */
+function renderPainting(pane) {
   backLink(pane);
   const id = S.selected, p = P(id), pick = S.M.pickOf.get(id), idea = ideaById(S.ideaOf.get(id)), rec = S.records.get(id);
   const head = el("div", "head", `<img alt=""><div><h3>${esc(p.title)}</h3><div class="by">${esc(byline(p))}</div>
@@ -297,14 +322,6 @@ function renderPanel() {
     if (!alts.length) box.appendChild(el("p", "hint", "Every painting the lenses found is already in the exhibit."));
     pane.appendChild(box);
   }
-
-  pane.appendChild(el("h4", null, "Why it's here"));
-  const best = Object.values(p.themes).sort((a, b) => b.strength - a.strength)[0];
-  // Older curations named sections by id ("ties it to s2") and cited our criteria ("Fit 0.9 with catalog
-  // evidence..."): show titles instead of ids, and drop the sentences about criteria (curator.md now asks for neither)
-  const reason = (pick?.reason || best?.explanation || "").replace(/\bs(\d+)\b/g, (m) => (ideaById(m) ? `"${ideaById(m).title}"` : m))
-    .split(/(?<=[.!?])\s+/).filter((x) => !/\b(fit \d|evidence|lenses? agree|criteria|score)\b/i.test(x)).join(" ");
-  pane.appendChild(el("p", "why", esc(reason)));
 
   // Found by: each lens that found this painting, with its strongest theme for it. Also connects to: its other themes.
   const links = S.M.links.filter((l) => l.artwork_id === id).sort((a, b) => b.strength - a.strength);
@@ -481,25 +498,6 @@ $("#briefForm").addEventListener("submit", async (e) => {
   } catch (err) { setStatus(`Couldn't start the exhibit: ${err.message}`, "error"); }
 });
 window.addEventListener("resize", () => S.M && render());
-
-// The divider between the exhibit and the map: drag it to give one side more room (kept in the browser). The map is
-// laid out again as it goes, once a frame, and settles when the drag ends
-const SIDE_KEY = "polyhistor-side";
-const setSide = (px) => {   // a bad value would make the grid invalid and stack the page, so only a number is set
-  if (Number.isFinite(px)) document.documentElement.style.setProperty("--side", Math.round(Math.max(340, Math.min(window.innerWidth * 0.7, px))) + "px");
-};
-try { setSide(parseFloat(localStorage.getItem(SIDE_KEY))); } catch { /* storage unavailable */ }
-$("#divider").addEventListener("pointerdown", (e) => {
-  e.preventDefault(); const bar = e.currentTarget; bar.setPointerCapture(e.pointerId); bar.classList.add("dragging"); document.body.classList.add("resizing");
-  let pending = null;
-  const move = (ev) => { setSide(window.innerWidth - ev.clientX - 3); if (!pending) pending = requestAnimationFrame(() => { pending = null; S.M && render(); }); };
-  const up = () => {
-    bar.removeEventListener("pointermove", move); bar.classList.remove("dragging"); document.body.classList.remove("resizing");
-    try { localStorage.setItem(SIDE_KEY, parseInt(getComputedStyle(document.documentElement).getPropertyValue("--side"))); } catch { /* storage unavailable */ }
-    S.M && render();
-  };
-  bar.addEventListener("pointermove", move); bar.addEventListener("pointerup", up, { once: true }); bar.addEventListener("pointercancel", up, { once: true });
-});
 
 async function boot() {
   render();

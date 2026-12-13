@@ -11,6 +11,10 @@
   --lens-visual: #2b7c86; --lens-artist: #7a4b8c; --lens-historical: #b0761e; --lens-literary: #3a4fa8;
   --lens-5: #b5432f; --lens-6: #5c7d2e; --lens-7: #8a5a3c; --lens-8: #4f6f8f;
   --shadow: 0 1px 2px rgba(31,42,38,.06), 0 6px 20px rgba(31,42,38,.05);
+  /* the page's shape (the layout sandbox artifact writes this block): the map's share of the stage, the strip's
+     height, a card's width, and the map's own knobs (js/map.js tuning(): node size, push, spacing, ring, zoom) */
+  --map-share: 3.17fr; --side-share: 1fr; --strip-h: 186px; --card-w: 116px;
+  --node-r: 39; --charge: -340; --pad: 22; --ring: 0.47; --zoom-max: 4;
   --serif: "Source Serif 4", Georgia, "Times New Roman", serif;
   --sans: Inter, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -74,24 +78,49 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visib
 .spin { width: 12px; height: 12px; border: 2px solid var(--line-2); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-/* ---- layout: the exhibit (left) · the map and the painting panel (right) ---- */
-.layout { display: grid; grid-template-columns: minmax(0, 1fr) 6px var(--side, 46%); height: calc(100vh - 64px); }   /* --side: the map column, dragged by the divider */
-.divider { cursor: col-resize; background: var(--line); transition: background .15s; touch-action: none; }
-.divider:hover, .divider.dragging { background: var(--ink-2); }
-body.resizing { cursor: col-resize; user-select: none; }
-.exhibit { overflow: auto; padding: 22px 28px 60px; }
-.side { background: var(--surface); display: grid; grid-template-rows: auto minmax(340px, 58%) 1fr; min-height: 0; }
+/* ---- layout: one screen, no page scroll. Rows: the brief, the lens tags, the stage (map | panel), the strip ---- */
+body { overflow: hidden; }
+.app { height: 100%; display: grid; grid-template-rows: auto auto auto minmax(0, 1fr) auto; }
+.tags { display: flex; align-items: center; justify-content: space-between; gap: 10px 18px; padding: 8px 24px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.map-title { font-size: 12.5px; color: var(--muted); display: flex; gap: 10px; flex-wrap: wrap; align-items: baseline; min-width: 0; }
+.map-title #mapTitle { color: var(--ink-2); font-weight: 500; }
+.stage { display: grid; grid-template-columns: minmax(0, var(--map-share)) minmax(300px, var(--side-share)); min-height: 0; }
+.map-wrap { position: relative; min-height: 0; min-width: 0; }
+.side { background: var(--surface); border-left: 1px solid var(--line); overflow: auto; padding: 14px 18px 28px; min-height: 0; }
+.strip { height: var(--strip-h); border-top: 1px solid var(--line); background: var(--surface); display: flex; gap: 22px; overflow-x: auto; overflow-y: hidden; padding: 8px 24px 10px; scroll-snap-type: x proximity; scroll-padding: 0 24px; }
+.strip:empty { display: none; }
+/* a scrollbar that is always there to drag, not the overlay kind that hides between scrolls */
+.strip { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--muted) 65%, transparent) var(--surface-2); scrollbar-gutter: stable; }
+.strip::-webkit-scrollbar { height: 10px; }
+.strip::-webkit-scrollbar-track { background: var(--surface-2); margin: 0 24px; border-radius: 5px; }
+.strip::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--muted) 65%, transparent); border-radius: 5px; border: 2px solid var(--surface-2); }
+.strip::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+.strip .group { display: grid; grid-template-rows: auto auto; align-content: start; gap: 4px; flex: none; }
+.strip .group h2 { font-family: var(--serif); font-size: 13px; font-weight: 600; margin: 0; color: var(--ink-2); white-space: nowrap; }
+.strip .cards { display: flex; gap: 10px; }
+.strip .card { width: var(--card-w); flex: none; scroll-snap-align: start; padding: 0; font: inherit; text-align: left; color: inherit; }
+@media (max-width: 760px) {
+  /* a phone: the stage stacks, the page scrolls */
+  body { overflow: auto; }
+  .app { height: auto; }
+  .stage { grid-template-columns: minmax(0, 1fr); }
+  .map-wrap { height: 90vw; }
+  .side { border-left: 0; border-top: 1px solid var(--line); }
+  .top { padding: 10px 16px; gap: 10px; }
+  .explore { display: none; }
+}
 
 /* ---- the exhibit: argument, ideas with their angles, cards ---- */
-.exhibit h1 { font-family: var(--serif); font-weight: 600; font-size: 26px; margin: 0 0 6px; }
+.side h1 { font-family: var(--serif); font-weight: 600; font-size: 22px; margin: 0 0 6px; line-height: 1.2; }
 .argument { color: var(--ink-2); max-width: 70ch; margin: 0 0 8px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; }
 .argument.open { display: block; }
 .toolbar { display: flex; gap: 8px; margin: 10px 0 4px; }
-.refine { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0 4px; max-width: 75ch; }
+.refine { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 22px 0 4px; max-width: 75ch; }
 .refine input { flex: 1; min-width: 260px; border: 1px solid var(--line-2); border-radius: 8px; padding: 7px 10px; background: var(--surface); }
 .refine .k { width: 100%; font-size: 12px; color: var(--muted); }
-.idea { margin-top: 26px; }
-.idea h2 { font-family: var(--serif); font-size: 19px; margin: 0; font-weight: 600; }
+.idea { margin-top: 18px; }
+.idea h2 { font-family: var(--serif); font-size: 17px; margin: 0; font-weight: 600; }
+.idea h2 .n { font-family: var(--sans); font-size: 12px; color: var(--muted); font-weight: 500; margin-left: 6px; }
 .idea .text { color: var(--ink-2); margin: 4px 0 8px; max-width: 75ch; }
 .angles { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
 .angle { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px 2px 7px; font-size: 12.5px; background: var(--surface); }
@@ -105,32 +134,29 @@ button.angle:hover, button.angle.on { border-color: var(--ink-2); background: va
 .thumb span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 3px; }
 .thumb.in { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .back { font-size: 12.5px; color: var(--muted); margin-bottom: 10px; display: block; }
-.panel h3 .dot { width: 10px; height: 10px; vertical-align: middle; }
+.side h3 .dot { width: 10px; height: 10px; vertical-align: middle; }
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px; }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; cursor: pointer; transition: border-color .12s, box-shadow .12s; }
 .card:hover { border-color: var(--line-2); box-shadow: var(--shadow); }
 .card.selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
 .card img { width: 100%; aspect-ratio: 4 / 3; object-fit: contain; display: block; background: var(--surface-2); }   /* the whole painting, never cropped */
-.card .body { padding: 9px 11px 11px; }
-.card .t { font-family: var(--serif); font-weight: 600; font-size: 15px; line-height: 1.25; }   /* title */
-.card .a { color: var(--ink-2); font-size: 13px; margin-top: 3px; }                                /* artist */
-.card .d { color: var(--muted); font-size: 12.5px; }                                               /* date */
-.also { margin-top: 34px; color: var(--muted); font-size: 12.5px; }
+.card .body { padding: 6px 9px 8px; }
+.card .t { font-family: var(--serif); font-weight: 600; font-size: 13px; line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }   /* title */
+.card .a { color: var(--muted); font-size: 11.5px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }   /* artist, date */
+.also { margin-top: 22px; color: var(--muted); font-size: 12.5px; }
 .also .angles { opacity: .7; margin-top: 6px; }
-.empty { color: var(--muted); max-width: 60ch; margin-top: 40px; }
+.empty { color: var(--muted); max-width: 60ch; margin-top: 12px; }
+.empty h1 { font-size: 20px; }
 
 /* ---- the map ---- */
-.map-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 16px 6px; flex-wrap: wrap; }
-.map-head h2 { font-size: 13px; font-weight: 600; margin: 0; }
 .lens-filter { display: flex; gap: 4px; flex-wrap: wrap; }
 .lens-filter button { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 2px 9px; font-size: 12px; display: inline-flex; align-items: center; gap: 5px; color: var(--ink-2); }
 .lens-filter button.on { border-color: var(--ink-2); color: var(--ink); background: var(--surface-2); }
 .lens-filter .sep { width: 1px; align-self: stretch; background: var(--line); margin: 0 4px; }   /* the two views | the lenses */
-.map-wrap { position: relative; min-height: 0; border-bottom: 1px solid var(--line); }
 #map { width: 100%; height: 100%; display: block; }
 #map .arc-band { fill: none; stroke: var(--surface-2); stroke-width: 22; stroke-linecap: round; pointer-events: none; }   /* an idea's stretch of the ring */
 #map .tlink.quiet:not(.lit) { opacity: 0; }   /* ideas layout: a painting's lines to its themes show when it is lit */
-#map .region-label { font-family: var(--serif); font-size: 13px; fill: var(--ink-2); text-anchor: middle; font-weight: 600; }
+#map .region-label { font-family: var(--serif); font-size: calc(13px * var(--k, 1)); fill: var(--ink-2); text-anchor: middle; font-weight: 600; }
 #map .pair { fill: none; stroke-width: 2.5; stroke-linecap: round; pointer-events: none; }
 #map .tlink { stroke-width: 1.2; stroke-opacity: .45; }
 #map .theme.dim { opacity: .2; }
@@ -139,9 +165,9 @@ button.angle:hover, button.angle.on { border-color: var(--ink-2); background: va
 #map .reg { transition: opacity .3s; }
 #map .theme { transition: opacity .3s; }
 #map .tlink.lit { stroke-width: 2.5; stroke-opacity: .9; }
-#map .theme text { font-size: 11.5px; fill: var(--ink-2); paint-order: stroke; stroke: var(--surface); stroke-width: 3px; }
+#map .theme text { font-size: calc(11.5px * var(--k, 1)); fill: var(--ink-2); paint-order: stroke; stroke: var(--surface); stroke-width: 3px; }
 #map .node.candidate:not(.dim):not(.end) { opacity: .75; }   /* a bench painting: softer, but it fades like the rest */
-.map-note { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+.map-note { font-size: 11.5px; color: var(--muted); }
 #map .node circle.ring { fill: var(--surface); stroke-width: 2.5; }
 #map .node.sel circle.ring { stroke: var(--accent) !important; stroke-width: 5; }
 #map .node.end circle.ring { stroke: var(--accent) !important; stroke-width: 4; }   /* the two ends of a clicked line */
@@ -149,21 +175,22 @@ button.angle:hover, button.angle.on { border-color: var(--ink-2); background: va
 #map .pair.lit { stroke-width: 4; }
 #map .node, #map .pair { transition: opacity .15s; }
 #map .dim { opacity: .12; }
-#map .node text { font-size: 10.5px; fill: var(--ink-2); text-anchor: middle; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; }
+#map .node text { font-size: calc(11px * var(--k, 1)); fill: var(--ink-2); text-anchor: middle; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; }
 .tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--line-2); border-radius: 8px; padding: 7px 10px; font-size: 12.5px; max-width: 280px; box-shadow: var(--shadow); opacity: 0; transition: opacity .1s; z-index: 2; }
 .tip.show { opacity: 1; }
 .tip .k { color: var(--muted); font-size: 11.5px; }
 
-/* ---- the painting panel ---- */
-.panel { overflow: auto; padding: 14px 18px 40px; }
-.panel .hint { color: var(--muted); }
-.panel .head { display: grid; grid-template-columns: 96px 1fr; gap: 14px; }
-.panel .head img { width: 96px; height: 96px; object-fit: contain; border-radius: 8px; background: var(--surface-2); }
-.panel h3 { font-family: var(--serif); font-size: 18px; margin: 0; }
-.panel .by { color: var(--muted); font-style: italic; }
-.panel .meta { color: var(--muted); font-size: 12.5px; margin-top: 4px; }
-.panel h4 { font-size: 12px; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); margin: 18px 0 6px; font-weight: 600; }
-.panel .acts { display: flex; gap: 8px; margin-top: 12px; }
+/* ---- the panel: the brief, then the selected painting (when there is one), then the ideas ---- */
+.side .painting { margin: 14px -18px 6px; padding: 14px 18px 16px; background: var(--surface-2); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.side .painting + .idea { margin-top: 14px; }
+.side .hint { color: var(--muted); }
+.side .head { display: grid; grid-template-columns: 112px 1fr; gap: 14px; }
+.side .head img { width: 112px; height: 112px; object-fit: contain; border-radius: 8px; background: var(--surface-2); }
+.side h3 { font-family: var(--serif); font-size: 18px; margin: 0; }
+.side .by { color: var(--muted); font-style: italic; }
+.side .meta { color: var(--muted); font-size: 12.5px; margin-top: 4px; }
+.side h4 { font-size: 12px; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); margin: 18px 0 6px; font-weight: 600; }
+.side .acts { display: flex; gap: 8px; margin-top: 12px; }
 .row { display: grid; grid-template-columns: auto 1fr; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); }
 .row:first-of-type { border-top: 0; }
 .row .k { font-size: 12.5px; color: var(--muted); }
