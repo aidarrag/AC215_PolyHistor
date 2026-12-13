@@ -1,0 +1,43 @@
+Name:                   frontend
+Namespace:              polyhistor
+CreationTimestamp:      Sun, 13 Dec 2026 13:45:31 +0000
+Labels:                 app=frontend
+                        app.kubernetes.io/part-of=polyhistor
+Annotations:            deployment.kubernetes.io/revision: 1
+Selector:               app=frontend
+Replicas:               2 desired | 2 updated | 2 total | 2 available | 0 unavailable
+StrategyType:           RollingUpdate
+MinReadySeconds:        0
+RollingUpdateStrategy:  25% max unavailable, 25% max surge
+Pod Template:
+  Labels:  app=frontend
+  Containers:
+   frontend:
+    Image:      us-central1-docker.pkg.dev/ac-215-project-511620/polyhistor/frontend@sha256:d455cbd46e2f0960e950b7aa717fe6e809b02bd5e8d273e06a8a9856c84bc5f9
+    Port:       80/TCP (http)
+    Host Port:  0/TCP (http)
+    Limits:
+      memory:  128Mi
+    Requests:
+      cpu:      50m
+      memory:   32Mi
+    Readiness:  http-get http://:http/ delay=0s timeout=1s period=5s successThreshold=1 failureThreshold=3
+    Environment:
+      API_UPSTREAM:    http://api.polyhistor.svc.cluster.local:8000
+      AGENT_UPSTREAM:  http://agent.polyhistor.svc.cluster.local:8000
+      RESOLVER:        kube-dns.kube-system.svc.cluster.local
+    Mounts:            <none>
+  Volumes:             <none>
+  Node-Selectors:      <none>
+  Tolerations:         <none>
+Conditions:
+  Type           Status  Reason
+  ----           ------  ------
+  Available      True    MinimumReplicasAvailable
+  Progressing    True    NewReplicaSetAvailable
+OldReplicaSets:  <none>
+NewReplicaSet:   frontend-59d6cb65b5 (2/2 replicas created)
+Events:
+  Type    Reason             Age   From                   Message
+  ----    ------             ----  ----                   -------
+  Normal  ScalingReplicaSet  32m   deployment-controller  Scaled up replica set frontend-59d6cb65b5 from 0 to 2

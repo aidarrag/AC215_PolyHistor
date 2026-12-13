@@ -42,7 +42,7 @@ When the curator didn't choose (no API key, fake lenses, or its checks failed: `
 | `public/js/model.js` | `ExhibitResponse` → what the page draws: lenses and colours, themes, links, pairs, sections and picks (`buildModel`), and the ideas view (`ideasOf`, `unusedThemes`, `bestIdea`). Pure functions |
 | `public/js/map.js` | The map (D3): one fixed ring of every theme, grouped by idea; what's inside follows the filter (the exhibit, every painting found, the chosen lenses' paintings, one angle's), changed in place with transitions |
 | `public/js/app.js` | State, actions (generate, select, swap, remove, add, export) and rendering |
-| `public/search.html` | The MS2 search page (one `POST /api/search`), linked as "Search the collection" |
+| `public/search.html` | The search page: one `POST /api/search`, a ranked list of paintings; linked as "Search the collection" |
 | `nginx.conf.template` | Serves `public/` on port 80 (published as :3000); forwards `/api/*` and `/agent/*` to `API_UPSTREAM` / `AGENT_UPSTREAM` (the `api` and `agent` containers by default; a deployed API with `API_UPSTREAM=https://…run.app`), rendered at container start (10 min timeout on `/agent/`: an exhibit takes a few minutes) |
 
 ## Run it

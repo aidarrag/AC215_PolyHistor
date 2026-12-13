@@ -123,6 +123,10 @@ services:
       API_UPSTREAM: ${API_UPSTREAM:-http://api:8000}
       AGENT_UPSTREAM: ${AGENT_UPSTREAM:-http://agent:8000}
     ports: ["3000:80"]
+    # The page's files from the laptop, so an edit to public/ shows on the next reload without a rebuild (the image
+    # carries the same files for a deploy). Comment this out to test the image as built.
+    volumes:
+      - ./services/frontend/public:/usr/share/nginx/html:ro
     # Not streamed into `make run`'s output (nginx logs every request); still in `docker compose logs frontend`
     attach: false
     depends_on:
