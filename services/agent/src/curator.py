@@ -27,7 +27,7 @@ from src import llm
 from src.lens import _inline_refs, pair_type_definitions
 from src.selection import scores
 
-MODEL = os.environ.get("AGENT_CURATOR_MODEL", "claude-opus-5-5")
+MODEL = os.environ.get("AGENT_CURATOR_MODEL") or ("claude-opus-5-5" if llm.PROVIDER == "anthropic" else llm.MODEL)
 # A safety bound, not a budget: the curator reads the whole pool (4 lenses x 10-20 paintings, ~850 tokens each). Only a
 # runaway run reaches it; then the rule's ranking decides who is shown, and a warning says so
 MAX_CANDIDATES = 150
