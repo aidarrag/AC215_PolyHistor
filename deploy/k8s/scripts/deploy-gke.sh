@@ -107,15 +107,28 @@ for old in $(k get configmap -o name | grep '^configmap/deploy-settings-' || tru
     [[ " ${current} " == *" ${old#configmap/} "* ]] || k delete "${old}" >/dev/null
 done
 
-# The load balancer: programmed first, then a few minutes more until its health checks pass and it answers
+# The load balancer: programmed first, then a few minutes more until its health checks pass and it answers. A new
+# one answers unevenly at first (Google's front ends get its configuration one after another: the API's answer, then
+# an error page, then the answer again), so the wait is for five answers in a row, up to 15 minutes.
 k wait gateway/polyhistor --for=condition=Programmed --timeout=900s
 ip="$(gcloud compute addresses describe "${ADDRESS}" --global --format='value(address)')"
 echo "Waiting for http://${ip} to answer..."
-for _ in $(seq 90); do
-    [[ "$(curl -s -o /dev/null -m 10 -w '%{http_code}' "http://${ip}/api/health")" == 200 ]] && break
-    sleep 10
+health="" good=0
+for _ in $(seq 180); do
+    if health="$(curl -sf -m 10 "http://${ip}/api/health")" && jq -e . >/dev/null 2>&1 <<<"${health}"; then
+        good=$((good + 1))
+        if [[ "${good}" -ge 5 ]]; then break; fi
+    else
+        good=0
+    fi
+    sleep 5
 done
-curl -sS -m 20 "http://${ip}/api/health" | jq -c .
+if [[ "${good}" -lt 5 ]]; then
+    echo "http://${ip}/api/health did not answer five times in a row. The app is applied; look at what is not ready:" >&2
+    echo "  kubectl get pods        kubectl describe gateway polyhistor        (make k8s-shell)" >&2
+    exit 1
+fi
+jq -c . <<<"${health}"
 
 cat <<MSG
 
