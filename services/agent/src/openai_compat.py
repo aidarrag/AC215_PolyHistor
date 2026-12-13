@@ -12,7 +12,8 @@ response.stop_reason, response.usage). The server we use is Gemini on Vertex AI 
 
 Any other OpenAI-compatible server (vLLM, Ollama) works the same way with its own URL and key. For testing without
 Anthropic credits; the real deployment keeps LLM_PROVIDER=anthropic. What is lost here: images (the model only reads
-the text a tool returned), prompt caching, strict tool schemas and the effort setting.
+the text a tool returned), prompt caching, strict tool schemas and the lenses' effort setting (AGENT_EFFORT). The
+curator's call does set how much the model thinks: reasoning_effort, from OPENAI_CURATOR_EFFORT (src/llm.py).
 """
 
 import json
@@ -200,13 +201,24 @@ class _Messages:
         return self._token[0]
 
     async def create(
-        self, *, model: str, max_tokens: int, messages: list, system=None, tools=(), tool_choice=None, **kw
+        self,
+        *,
+        model: str,
+        max_tokens: int,
+        messages: list,
+        system=None,
+        tools=(),
+        tool_choice=None,
+        reasoning_effort: str | None = None,
+        **kw,
     ):
         body: dict = {
             "model": model,
             "max_tokens": max_tokens,
             "messages": to_openai_messages(system, messages, google=".googleapis.com" in self.base_url),
         }
+        if reasoning_effort:  # how much the model thinks before answering: the curator's call (llm.curator_options)
+            body["reasoning_effort"] = reasoning_effort
         functions = [f for f in (tool_definition(t) for t in tools) if f]
         if functions:
             body["tools"] = functions

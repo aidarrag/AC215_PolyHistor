@@ -194,6 +194,18 @@ def test_curator_fixes_its_answer_once_from_the_errors():
     assert "pick exactly 3" in claude.requests[1]["messages"][-1]["content"][0]["content"]
 
 
+def test_curator_sends_the_thinking_level_only_to_another_provider(monkeypatch):
+    monkeypatch.setattr(curator.llm, "PROVIDER", "anthropic")
+    claude = ScriptedClaude(curation())
+    asyncio.run(curator.curate("The modern city", 3, LENSES, GRAPH, PAINTINGS, NEAR, client=claude, model="fake"))
+    assert "reasoning_effort" not in claude.requests[0], "Anthropic: the request is as it was"
+    monkeypatch.setattr(curator.llm, "PROVIDER", "openai")
+    monkeypatch.delenv("OPENAI_CURATOR_EFFORT", raising=False)
+    gemini = ScriptedClaude(curation())
+    asyncio.run(curator.curate("The modern city", 3, LENSES, GRAPH, PAINTINGS, NEAR, client=gemini, model="fake"))
+    assert gemini.requests[0]["reasoning_effort"] == "low"
+
+
 def test_curator_is_reminded_when_it_answers_without_the_tool():
     claude = ScriptedClaude(None, curation())
     c = asyncio.run(curator.curate("The modern city", 3, LENSES, GRAPH, PAINTINGS, NEAR, client=claude, model="fake"))

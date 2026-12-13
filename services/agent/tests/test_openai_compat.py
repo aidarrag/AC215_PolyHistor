@@ -145,6 +145,29 @@ def test_plain_text_replies_and_the_stop_reasons():
         assert seen["body"]["messages"] == [{"role": "system", "content": "s"}, {"role": "user", "content": "hi"}]
 
 
+def test_reasoning_effort_is_sent_only_when_the_call_gives_one():
+    for given, sent in (({"reasoning_effort": "low"}, "low"), ({}, None), ({"reasoning_effort": ""}, None)):
+        client, seen = serve({"choices": [{"finish_reason": "stop", "message": {"content": "Done."}}], "usage": {}})
+        asyncio.run(
+            client.messages.create(model="m", max_tokens=5, messages=[{"role": "user", "content": "hi"}], **given)
+        )
+        assert seen["body"].get("reasoning_effort") == sent
+
+
+def test_the_curator_asks_for_low_thinking_on_another_provider_and_nothing_with_anthropic(monkeypatch):
+    from src import llm
+
+    monkeypatch.delenv("OPENAI_CURATOR_EFFORT", raising=False)
+    monkeypatch.setattr(llm, "PROVIDER", "anthropic")
+    assert llm.curator_options() == {}, "Anthropic's client takes no such field"
+    monkeypatch.setattr(llm, "PROVIDER", "openai")
+    assert llm.curator_options() == {"reasoning_effort": "low"}, "the default: thinking must not use up the reply"
+    monkeypatch.setenv("OPENAI_CURATOR_EFFORT", " High ")
+    assert llm.curator_options() == {"reasoning_effort": "high"}
+    monkeypatch.setenv("OPENAI_CURATOR_EFFORT", "")
+    assert llm.curator_options() == {}, "empty: the server's own default"
+
+
 def test_gemini_gets_its_thought_signatures_back_and_a_skip_value_where_there_is_none():
     signed = SimpleNamespace(
         type="tool_use", id="c1", name="f", input={}, extra={"extra_content": {"google": {"thought_signature": "sig"}}}

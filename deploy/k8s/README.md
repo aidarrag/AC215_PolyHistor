@@ -265,6 +265,25 @@ with compose the same works with `OPENAI_API_KEY=$(gcloud auth print-access-toke
 Vertex URL in `.env.example`. The switch needs a deploy that includes `openai_compat.py`: on an older agent image
 the variables do nothing and real lenses answer 503.
 
+**The curator needs the larger model.** `make agent-gemini` puts the lenses and the curator on one model. On
+Flash-Lite the lenses work, but the curator's answer usually leaves out each section's `title` (10 of 12 test
+replies), fails its checks twice, and the exhibit is the rule's: the agent's log says `0 sections` and `by the rule`.
+Put the curator alone on Gemini 3.8 Flash, after `make agent-gemini` (and again after the next one, which resets it):
+
+```bash
+make k8s-shell
+kubectl set env deployment/agent AGENT_CURATOR_MODEL=google/gemini-3.8-flash
+kubectl logs deploy/agent --tail=400 | grep -E 'CURATOR|EXHIBIT'     # after a brief: "... by the curator"
+```
+
+That model thinks before it answers, and the thinking counts against the reply's 16,000 tokens. Left to itself it
+thought for 7,000 to 15,360 of them, and about half its replies were cut before the answer (two briefs on GKE, 13
+December 2026). So the curator's call asks for a low thinking level (`OPENAI_CURATOR_EFFORT`, `low` unless set, in
+[services/agent/src/llm.py](../../services/agent/src/llm.py)): on the same request, 6 of 6 replies were complete, in
+about 15 s instead of 70 to 130. A thinking budget in tokens is not an option: this model ignores it. A brief then
+costs about $0.12 to $0.19: the lenses on Flash-Lite (250,000 to 470,000 tokens in), the curator under 2 cents
+(3.8 Flash: about $0.75 per million tokens in, $3.75 out, until 31 December 2026).
+
 ## Review the code
 
 | File | What it does |

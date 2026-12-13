@@ -12,6 +12,8 @@ LLM_PROVIDER      anthropic (default) or openai: the same calls go to an OpenAI-
                   (src/openai_compat.py: Gemini on Vertex AI), for testing without credits. Then OPENAI_BASE_URL and
                   OPENAI_API_KEY say where, AGENT_MODEL names the model there (default google/gemini-3.5-flash-lite),
                   and the key above is not needed.
+OPENAI_CURATOR_EFFORT  with LLM_PROVIDER=openai only: how much the curator's model thinks before it answers (low,
+                  medium or high; empty leaves it to the server). Default low: see curator_options below.
 """
 
 import os
@@ -49,6 +51,19 @@ def client():
 def effort() -> dict:
     """The request fields that set the effort (none when AGENT_EFFORT is empty: the model's default)."""
     return {"output_config": {"effort": EFFORT}} if EFFORT else {}
+
+
+def curator_options() -> dict:
+    """What the curator's call adds to messages.create. Nothing with Anthropic. With LLM_PROVIDER=openai, how much
+    the model thinks first (OPENAI_CURATOR_EFFORT, low unless set; empty sends nothing). A reply's thinking and its
+    answer share max_tokens, and Gemini 3.8 Flash left to itself thought for 7,000 to 15,360 of the curator's 16,000
+    tokens: about half its replies were cut before submit_exhibit (finish_reason length, no tool call), and the
+    exhibit fell back to the rule. At low, 6 of 6 were complete, in about 15 s instead of 70 to 130 (measured on
+    one brief's request, 13 December 2026). A thinking budget in tokens is not an option: this model ignores it."""
+    if PROVIDER == "anthropic":
+        return {}
+    level = os.environ.get("OPENAI_CURATOR_EFFORT", "low").strip().lower()
+    return {"reasoning_effort": level} if level else {}
 
 
 def server_tools() -> list[dict]:

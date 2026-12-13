@@ -265,9 +265,10 @@ async def curate(
     messages = [{"role": "user", "content": render(d, cards)}]
     for attempt in (1, 2):
         # tool_choice stays "auto": Opus models refuse a forced tool call; the prompt asks for submit_exhibit, and an
-        # answer without it counts as a failed attempt
+        # answer without it counts as a failed attempt. curator_options: nothing with Anthropic; with another
+        # provider, a low thinking level, so the thinking does not use up the reply before the answer
         response = await client.messages.create(
-            model=model, max_tokens=16000, system=system, tools=[SUBMIT], messages=messages
+            model=model, max_tokens=16000, system=system, tools=[SUBMIT], messages=messages, **llm.curator_options()
         )
         use = next((b for b in response.content if b.type == "tool_use"), None)
         if use is None:
