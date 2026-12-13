@@ -8,6 +8,7 @@
 import { DataService } from "./data-service.js";
 import { EVIDENCE_LABEL, bestIdea, buildModel, ideasOf, support, unusedThemes } from "./model.js";
 import { ExhibitMap } from "./map.js";
+import { WelcomeBackground } from "./welcome.js";
 
 const LAST_KEY = "polyhistor-last-exhibit";   // the last response, so a reload doesn't re-run the agents
 const JOB_KEY = "polyhistor-job";              // a run in progress, so a reload picks it up again
@@ -27,6 +28,7 @@ const S = {
   keep: new Set(),   // paintings the user chose (swapped in, added, or marked Keep): a refinement keeps them
 };
 const map = new ExhibitMap($("#map"), $("#mapWrap"), $("#tip"), { select: (id) => select(id), openTheme: (t) => openTheme(t), background: () => back() }, DataService.imageUrl);
+const welcome = new WelcomeBackground($("#welcomeBg"));
 const P = (id) => S.M.paintings.get(id);
 const inExhibit = (id) => S.exhibit.includes(id);
 const ideaById = (id) => S.ideas.find((i) => i.id === id);
@@ -108,6 +110,9 @@ function alternatives(outId) {
 
 // ---------- rendering ----------
 function render() {
+  // Before the first exhibit: the welcome (black, the brief box centred, the nodes drifting); after it, the gallery
+  $("#app").classList.toggle("welcome", !S.M);
+  if (S.M) welcome.stop(); else welcome.start();
   renderExhibit(); renderLensFilter(); renderPanel();
   if (!S.M) return;
   // One ring for the exhibit: every theme, grouped by idea. What's inside follows the buttons above the map: the
@@ -500,6 +505,7 @@ $("#briefForm").addEventListener("submit", async (e) => {
 window.addEventListener("resize", () => S.M && render());
 
 async function boot() {
+  document.querySelectorAll("#examples .example").forEach((b) => b.addEventListener("click", () => { $("#brief").value = b.textContent; $("#brief").focus(); }));
   render();
   try { const h = await DataService.agentHealth(); S.lenses = h.lenses || []; }
   catch { S.lenses = ["artist", "historical", "literary", "visual"]; setStatus("The agents aren't reachable yet: they start once the API has loaded its indexes.", "error"); }

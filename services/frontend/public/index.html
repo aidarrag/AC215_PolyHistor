@@ -17,6 +17,7 @@
     js/model.js          ExhibitResponse -> ideas, angles, paintings, pairs (pure functions)
     js/map.js            the map of the exhibit (D3): ideas as regions, paintings inside, pairs as lines
     js/app.js            state, actions (generate, select, swap, remove, add) and rendering
+    js/welcome.js        the page before the first brief: a drifting field of nodes behind the centred brief box
     search.html          the MS2 search page (one search, no agents)
 -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -25,7 +26,8 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
 </head>
 <body>
-<div class="app">
+<div class="app welcome" id="app">
+  <canvas class="welcome-bg" id="welcomeBg" aria-hidden="true"></canvas>
   <header class="top">
     <div class="wordmark">PolyHistor</div>
     <form class="brief" id="briefForm">
@@ -40,6 +42,12 @@
         </div>
       </details>
     </form>
+    <div class="examples" id="examples">
+      <span>Try</span>
+      <button type="button" class="example">The modern city, 1860–1930</button>
+      <button type="button" class="example">Faith and devotion: saints and miracles, 1300–1750</button>
+      <button type="button" class="example">Water and light: rivers, harbours and the sea</button>
+    </div>
     <a class="explore" href="search.html">Search the collection</a>
   </header>
   <div class="status" id="status" role="status" aria-live="polite"></div>

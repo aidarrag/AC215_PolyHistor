@@ -99,6 +99,30 @@ body { overflow: hidden; }
 .strip .group h2 { font-family: var(--serif); font-size: 13px; font-weight: 600; margin: 0; color: var(--ink-2); white-space: nowrap; }
 .strip .cards { display: flex; gap: 10px; }
 .strip .card { width: var(--card-w); flex: none; scroll-snap-align: start; padding: 0; font: inherit; text-align: left; color: inherit; }
+/* ---- the welcome: before the first exhibit. Black whatever the theme, the brief box centred, the nodes behind ---- */
+.welcome-bg { display: none; }
+.examples { display: none; }
+.app.welcome { display: block; position: relative; background: #000; color: #ececec; }
+.app.welcome .welcome-bg { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
+.app.welcome .tags, .app.welcome .stage, .app.welcome .strip { display: none; }
+.app.welcome .top { position: absolute; inset: 0; z-index: 1; background: transparent; border: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 24px max(16px, env(safe-area-inset-left, 0px)) 80px; }
+.app.welcome .wordmark { font-size: 44px; letter-spacing: -0.01em; color: #f2f2f2; }
+.app.welcome .brief { flex: none; width: min(760px, 100%); max-width: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; justify-items: center; }
+.app.welcome .brief input#brief { width: 100%; min-width: 0; font-size: 17px; padding: 13px 16px; background: #121212; color: #f2f2f2; border-color: #3a3a3a; border-radius: 10px; box-shadow: 0 0 0 1px rgba(255,255,255,.03), 0 12px 40px rgba(0,0,0,.6); }
+.app.welcome .brief input#brief::placeholder { color: #7a7a7a; }
+.app.welcome .btn.primary { background: #7fb3a2; border-color: #7fb3a2; color: #0b1a15; padding: 12px 20px; border-radius: 10px; font-size: 15px; }
+.app.welcome .options { grid-column: 1 / -1; color: #8a8a8a; }
+.app.welcome .options summary:hover { background: #161616; }
+.app.welcome .options input[type=number] { background: #121212; color: #ececec; border-color: #3a3a3a; }
+.app.welcome .examples { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center; color: #8a8a8a; font-size: 13px; max-width: 760px; }
+.app.welcome .example { border: 1px solid #2e2e2e; background: rgba(18,18,18,.8); color: #c9c9c9; border-radius: 999px; padding: 5px 12px; font-size: 13px; }
+.app.welcome .example:hover { border-color: #7fb3a2; color: #f2f2f2; }
+.app.welcome .explore { color: #8a8a8a; }
+.app.welcome .status { position: absolute; left: 50%; top: calc(50% + 120px); transform: translateX(-50%); z-index: 1; width: min(760px, 92vw); border: 0; color: #c9c9c9; background: transparent; }
+.app.welcome .status .now { color: #f2f2f2; }
+.app.welcome .status .step.current { color: #dcdcdc; }
+.app.welcome .status.error { color: #e08a7a; }
+
 @media (max-width: 760px) {
   /* a phone: the stage stacks, the page scrolls */
   body { overflow: auto; }
@@ -108,6 +132,8 @@ body { overflow: hidden; }
   .side { border-left: 0; border-top: 1px solid var(--line); }
   .top { padding: 10px 16px; gap: 10px; }
   .explore { display: none; }
+  .app.welcome { height: 100vh; }
+  .app.welcome .wordmark { font-size: 34px; }
 }
 
 /* ---- the exhibit: argument, ideas with their angles, cards ---- */
