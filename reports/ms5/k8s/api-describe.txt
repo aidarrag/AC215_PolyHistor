@@ -1,6 +1,6 @@
 Name:                   api
 Namespace:              polyhistor
-CreationTimestamp:      Sun, 13 Dec 2026 13:45:31 +0000
+CreationTimestamp:      Mon, 14 Dec 2026 19:21:11 +0000
 Labels:                 app=api
                         app.kubernetes.io/part-of=polyhistor
 Annotations:            deployment.kubernetes.io/revision: 1
@@ -17,7 +17,7 @@ Pod Template:
   Service Account:  api
   Containers:
    api:
-    Image:      us-central1-docker.pkg.dev/ac-215-project-511620/polyhistor/api@sha256:8a4e14b116dabadcbd156dcaa0da6d4d110c31b97151adf188b111e85f95a11f
+    Image:      us-central1-docker.pkg.dev/ac-215-project-511620/polyhistor/api@sha256:206fc269c0a774aeb89c5bef3a34c618e8610baff415313437f801f6ad59f7b3
     Port:       8000/TCP (http)
     Host Port:  0/TCP (http)
     Limits:
@@ -31,7 +31,7 @@ Pod Template:
     Startup:    http-get http://:http/health delay=0s timeout=1s period=3s successThreshold=1 failureThreshold=60
     Environment Variables from:
       api-config                  ConfigMap  Optional: false
-      deploy-settings-b58f8tbb9k  ConfigMap  Optional: true
+      deploy-settings-fhb29tmcgb  ConfigMap  Optional: true
     Environment:                  <none>
     Mounts:
       /data from data (ro)
@@ -48,8 +48,8 @@ Conditions:
   Available      True    MinimumReplicasAvailable
   Progressing    True    NewReplicaSetAvailable
 OldReplicaSets:  <none>
-NewReplicaSet:   api-7fd446bbbd (1/1 replicas created)
+NewReplicaSet:   api-7f76f848b6 (1/1 replicas created)
 Events:
   Type    Reason             Age   From                   Message
   ----    ------             ----  ----                   -------
-  Normal  ScalingReplicaSet  32m   deployment-controller  Scaled up replica set api-7fd446bbbd from 0 to 1
+  Normal  ScalingReplicaSet  46m   deployment-controller  Scaled up replica set api-7f76f848b6 from 0 to 1

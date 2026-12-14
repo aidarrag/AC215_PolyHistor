@@ -1,6 +1,6 @@
 Name:                   frontend
 Namespace:              polyhistor
-CreationTimestamp:      Sun, 13 Dec 2026 13:45:31 +0000
+CreationTimestamp:      Mon, 14 Dec 2026 19:21:11 +0000
 Labels:                 app=frontend
                         app.kubernetes.io/part-of=polyhistor
 Annotations:            deployment.kubernetes.io/revision: 1
@@ -13,7 +13,7 @@ Pod Template:
   Labels:  app=frontend
   Containers:
    frontend:
-    Image:      us-central1-docker.pkg.dev/ac-215-project-511620/polyhistor/frontend@sha256:d455cbd46e2f0960e950b7aa717fe6e809b02bd5e8d273e06a8a9856c84bc5f9
+    Image:      us-central1-docker.pkg.dev/ac-215-project-511620/polyhistor/frontend@sha256:76d6f88224d3e378802015491390ed3cd35d0a4cc2d396d6d02c3186ba44f74c
     Port:       80/TCP (http)
     Host Port:  0/TCP (http)
     Limits:
@@ -36,8 +36,8 @@ Conditions:
   Available      True    MinimumReplicasAvailable
   Progressing    True    NewReplicaSetAvailable
 OldReplicaSets:  <none>
-NewReplicaSet:   frontend-59d6cb65b5 (2/2 replicas created)
+NewReplicaSet:   frontend-7fbc6d8694 (2/2 replicas created)
 Events:
   Type    Reason             Age   From                   Message
   ----    ------             ----  ----                   -------
-  Normal  ScalingReplicaSet  32m   deployment-controller  Scaled up replica set frontend-59d6cb65b5 from 0 to 2
+  Normal  ScalingReplicaSet  46m   deployment-controller  Scaled up replica set frontend-7fbc6d8694 from 0 to 2
