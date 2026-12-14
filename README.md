@@ -133,7 +133,7 @@ make gke-deploy     # build and push the images, start the app, print its public
 make gke-down       # delete the cluster; the address, the images and the bucket stay
 ```
 
-**Continuous deployment** (Moksha): a commit on `main` with `/deploy-app` in its message (or **Actions > Deploy app > Run workflow**) runs CI and then `make gke-deploy` on GitHub's runner, as the `github-deployer` service account: the course's cheese-app-v4 pattern ([.github/workflows/deploy-app.yml](.github/workflows/deploy-app.yml), [how it works](deploy/k8s/README.md#continuous-deployment-cd)).
+**Continuous deployment** (Moksha): a commit on `main` with `/deploy-app` in its message (or **Actions > Deploy app > Run workflow**) runs CI and then `make gke-deploy` on GitHub's runner, as the `github-deployer` service account: the course's cheese-app-v4 pattern ([.github/workflows/deploy-app.yml](.github/workflows/deploy-app.yml), [how it works](deploy/k8s/README.md#continuous-deployment-cd)). Every merge runs CI; deploying waits for the phrase because the cluster is up only around demos, so an automatic deploy would fail whenever it's down ([why](deploy/k8s/README.md#continuous-deployment-cd)).
 
 What each of us does next for CD:
 - **Alex** (project owner, repository admin): once, `make gke-ci-setup` (the deploy account and its key), then the `gh secret set` / `gh variable set` lines it prints. Optional: under Settings > Environments > `production`, require a reviewer before each deploy.
