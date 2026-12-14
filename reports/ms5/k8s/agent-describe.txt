@@ -1,6 +1,6 @@
 Name:               agent
 Namespace:          polyhistor
-CreationTimestamp:  Sun, 13 Dec 2026 13:45:31 +0000
+CreationTimestamp:  Mon, 14 Dec 2026 19:21:10 +0000
 Labels:             app=agent
                     app.kubernetes.io/part-of=polyhistor
 Annotations:        deployment.kubernetes.io/revision: 2
@@ -12,7 +12,7 @@ Pod Template:
   Labels:  app=agent
   Containers:
    agent:
-    Image:      us-central1-docker.pkg.dev/ac-215-project-511620/polyhistor/agent@sha256:ef42d87934afa1a8eef5aa494da3f846311b76d5efff08cd1fced04df78c947c
+    Image:      us-central1-docker.pkg.dev/ac-215-project-511620/polyhistor/agent@sha256:d24d9863c231e1491037de2235d7dc3ee0908a2aafeff38b37f36a3110820a0e
     Port:       8000/TCP (http)
     Host Port:  0/TCP (http)
     Limits:
@@ -25,29 +25,30 @@ Pod Template:
     Startup:    http-get http://:http/health delay=0s timeout=1s period=2s successThreshold=1 failureThreshold=30
     Environment Variables from:
       agent-config                ConfigMap  Optional: false
-      deploy-settings-b58f8tbb9k  ConfigMap  Optional: true
+      deploy-settings-fhb29tmcgb  ConfigMap  Optional: true
     Environment:
-      ANTHROPIC_API_KEY:    <set to the key 'ANTHROPIC_API_KEY' in secret 'anthropic'>  Optional: true
-      LLM_PROVIDER:         openai
-      OPENAI_BASE_URL:      https://aiplatform.googleapis.com/v1/projects/ac-215-project-511620/locations/global/endpoints/openapi
-      OPENAI_API_KEY:       metadata
-      AGENT_MODEL:          google/gemini-3.5-flash-lite
-      AGENT_CURATOR_MODEL:  google/gemini-3.5-flash-lite
-      AGENT_FAKE:           0
-    Mounts:                 <none>
-  Volumes:                  <none>
-  Node-Selectors:           <none>
-  Tolerations:              <none>
+      ANTHROPIC_API_KEY:       <set to the key 'ANTHROPIC_API_KEY' in secret 'anthropic'>  Optional: true
+      LLM_PROVIDER:            openai
+      OPENAI_BASE_URL:         https://aiplatform.googleapis.com/v1/projects/ac-215-project-511620/locations/global/endpoints/openapi
+      OPENAI_API_KEY:          metadata
+      AGENT_MODEL:             google/gemini-3.5-flash-lite
+      AGENT_CURATOR_MODEL:     google/gemini-3.8-flash
+      AGENT_CURATOR_ATTEMPTS:  4
+      AGENT_FAKE:              0
+    Mounts:                    <none>
+  Volumes:                     <none>
+  Node-Selectors:              <none>
+  Tolerations:                 <none>
 Conditions:
   Type           Status  Reason
   ----           ------  ------
   Available      True    MinimumReplicasAvailable
   Progressing    True    NewReplicaSetAvailable
-OldReplicaSets:  agent-775b5b9584 (0/0 replicas created)
-NewReplicaSet:   agent-8495fd675d (1/1 replicas created)
+OldReplicaSets:  agent-db9bcbc8b (0/0 replicas created)
+NewReplicaSet:   agent-6d56d98784 (1/1 replicas created)
 Events:
   Type    Reason             Age   From                   Message
   ----    ------             ----  ----                   -------
-  Normal  ScalingReplicaSet  32m   deployment-controller  Scaled up replica set agent-775b5b9584 from 0 to 1
-  Normal  ScalingReplicaSet  24m   deployment-controller  Scaled down replica set agent-775b5b9584 from 1 to 0
-  Normal  ScalingReplicaSet  24m   deployment-controller  Scaled up replica set agent-8495fd675d from 0 to 1
+  Normal  ScalingReplicaSet  46m   deployment-controller  Scaled up replica set agent-db9bcbc8b from 0 to 1
+  Normal  ScalingReplicaSet  7m9s  deployment-controller  Scaled down replica set agent-db9bcbc8b from 1 to 0
+  Normal  ScalingReplicaSet  7m8s  deployment-controller  Scaled up replica set agent-6d56d98784 from 0 to 1

@@ -101,7 +101,9 @@ def test_an_anthropic_conversation_becomes_openai_messages_tools_and_a_forced_ch
     assert seen["url"] == "http://fake/v1/chat/completions" and seen["auth"] == "Bearer secret"
     assert body["model"] == "google/gemini-3.5-flash-lite" and body["max_tokens"] == 100
     assert [m["role"] for m in body["messages"]] == ["system", "user", "assistant", "tool", "user"]
-    assert body["messages"][0]["content"] == "You are a lens."
+    assert body["messages"][0]["content"] == "You are a lens." + oc.REQUIRED_NOTE, (
+        "tools offered: the required-fields note"
+    )
     assistant = body["messages"][2]
     assert assistant["content"] == "Looking." and assistant["tool_calls"][0]["function"] == {
         "name": "search_paintings",

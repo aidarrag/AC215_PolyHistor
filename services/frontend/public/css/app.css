@@ -14,7 +14,7 @@
   /* the page's shape (the layout sandbox artifact writes this block): the map's share of the stage, the strip's
      height, a card's width, and the map's own knobs (js/map.js tuning(): node size, push, spacing, ring, zoom) */
   --map-share: 3.17fr; --side-share: 1fr; --strip-h: 186px; --card-w: 116px;
-  --node-r: 39; --charge: -340; --pad: 22; --ring: 0.47; --zoom-max: 4;
+  --node-r: 39; --charge: -340; --pad: 22; --ring: 0.47; --zoom-max: 4; --ring-label: 18px;
   --serif: "Source Serif 4", Georgia, "Times New Roman", serif;
   --sans: Inter, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -182,7 +182,7 @@ button.angle:hover, button.angle.on { border-color: var(--ink-2); background: va
 #map { width: 100%; height: 100%; display: block; }
 #map .arc-band { fill: none; stroke: var(--surface-2); stroke-width: 22; stroke-linecap: round; pointer-events: none; }   /* an idea's stretch of the ring */
 #map .tlink.quiet:not(.lit) { opacity: 0; }   /* ideas layout: a painting's lines to its themes show when it is lit */
-#map .region-label { font-family: var(--serif); font-size: calc(13px * var(--k, 1)); fill: var(--ink-2); text-anchor: middle; font-weight: 600; }
+#map .region-label { font-family: var(--serif); font-size: calc(var(--ring-label, 13px) * var(--k, 1)); fill: var(--ink-2); text-anchor: middle; font-weight: 600; }   /* the ideas' titles along the ring */
 #map .pair { fill: none; stroke-width: 2.5; stroke-linecap: round; pointer-events: none; }
 #map .tlink { stroke-width: 1.2; stroke-opacity: .45; }
 #map .theme.dim { opacity: .2; }
