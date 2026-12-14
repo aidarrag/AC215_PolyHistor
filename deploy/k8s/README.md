@@ -218,6 +218,21 @@ With GitHub Flow, the commit that lands on `main` is the PR's merge commit: put 
 in the **Merge pull request** box), or press **Run workflow** after merging. GitHub reads only the newest commit of a
 push.
 
+**Why a merge doesn't deploy on its own.** Every merge to `main` runs the whole CI, so `main` is always deployable; the
+deploy itself is one phrase away, on purpose:
+
+- The cluster exists only around demos and tests (`make gke-up` / `make gke-down`): it bills by the hour, and the course
+  credits are finite. A deploy on every merge would go red whenever it's down, and a red `main` would teach us to
+  ignore red.
+- Most merges don't change what runs (docs, evidence, tests). Rebuilding and rolling out the pods for them would cost
+  ten to twenty minutes of runner time and an agent restart, which drops any exhibit being generated.
+- It's the course's own pattern: cheese-app-v4's `deploy-app.yml` deploys on `/deploy-app` in the commit message, and
+  retrains on `/run-ml-pipeline`, the same way.
+
+To make every merge deploy instead, delete the `contains(github.event.head_commit.message, '/deploy-app')` condition in
+the `ci` job of [deploy-app.yml](../../.github/workflows/deploy-app.yml); the deploy job then fails, and says so,
+whenever no cluster is up.
+
 | | |
 | --- | --- |
 | What it deploys | the three images built from that commit, tagged with it, pinned by digest; data from `.env.example` (`DATA_VERSION`, `TAGS_VERSION`, the bucket) |
