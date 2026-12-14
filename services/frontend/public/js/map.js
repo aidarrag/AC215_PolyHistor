@@ -82,11 +82,12 @@ export class ExhibitMap {
    *    --charge     how hard paintings push each other apart (more negative: more spread)
    *    --pad        the clear space around a painting (px) in the collision
    *    --ring       the ring's radius as a share of the box (0.42: the ring nearly fills it)
-   *    --zoom-max   how far the view zooms in on a few paintings (1: never) */
+   *    --zoom-max   how far the view zooms in on a few paintings (1: never)
+   *    --ring-label the ideas' titles along the ring, px (css draws them; the guide they sit on moves out with them) */
   tuning() {
     const cs = getComputedStyle(this.wrap);
     const num = (name, fallback) => { const v = parseFloat(cs.getPropertyValue(name)); return Number.isFinite(v) ? v : fallback; };
-    return { nodeR: num("--node-r", 30), charge: num("--charge", -90), pad: num("--pad", 22), ring: num("--ring", 0.42), zoom: num("--zoom-max", 2.2) };
+    return { nodeR: num("--node-r", 30), charge: num("--charge", -90), pad: num("--pad", 22), ring: num("--ring", 0.42), zoom: num("--zoom-max", 2.2), label: num("--ring-label", 13) };
   }
 
   /** The view box that fits what is shown (the paintings and the lit angles), zoomed in up to --zoom-max, never
@@ -203,7 +204,7 @@ export class ExhibitMap {
     region.select("path.arc-band").transition("ring").duration(MOVE).attr("d", (d) => arcPts(d.a0, d.a1, 0, false));
     // titles read left to right: on the lower half the guide runs the other way
     region.select("path.arc-guide").attr("id", (d) => "arc-" + d.idea.id).attr("fill", "none")
-      .attr("d", (d) => { const mid = (d.a0 + d.a1) / 2, low = Math.sin(mid) > 0.2; return arcPts(d.a0, d.a1, low ? 26 : 16, low); });
+      .attr("d", (d) => { const mid = (d.a0 + d.a1) / 2, low = Math.sin(mid) > 0.2; return arcPts(d.a0, d.a1, low ? 14 + T.label : 4 + T.label, low); });   // a bigger title sits further out
     // the title is cut to what its arc can hold: measured, since an ellipse's arcs are shorter at the ends than an
     // average radius says (a long title at the right end came out missing its first and last letters)
     region.select("textPath").attr("href", (d) => "#arc-" + d.idea.id).attr("startOffset", "50%").attr("text-anchor", "middle")

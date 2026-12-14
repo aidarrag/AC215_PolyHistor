@@ -83,14 +83,22 @@ def choice_of(choice) -> str | dict:
 SKIP_SIGNATURE = {"google": {"thought_signature": "skip_thought_signature_validator"}}
 
 
-def to_openai_messages(system, messages: list, google: bool = False) -> list[dict]:
+# Added to the instructions when tools are offered: a small model leaves required fields out of a tool call (Gemini
+# Flash-Lite dropped sections' titles and empty bench lists), and the API does not enforce the schema for it
+REQUIRED_NOTE = (
+    "\n\nWhen you call a tool, include every field its schema marks as required, in every object, even when a list "
+    "is empty ([]). A call with a field missing is rejected."
+)
+
+
+def to_openai_messages(system, messages: list, google: bool = False, note: str = "") -> list[dict]:
     """Anthropic messages (and the system prompt) as OpenAI chat messages. A user message holding tool_result blocks
     becomes one 'tool' message per result, followed by a user message for any text beside them. A tool_use block
     carries back whatever extra fields the server sent with its call (Gemini's thought signature); with google=True
     a call that has none gets the skip value, so the request is not refused."""
     out = []
-    if system:
-        out.append({"role": "system", "content": _text(system)})
+    if system or note:
+        out.append({"role": "system", "content": _text(system) + note})
     for message in messages:
         role, content = message["role"], message["content"]
         if role == "assistant":
@@ -216,7 +224,12 @@ class _Messages:
         body: dict = {
             "model": model,
             "max_tokens": max_tokens,
-            "messages": to_openai_messages(system, messages, google=".googleapis.com" in self.base_url),
+            "messages": to_openai_messages(
+                system,
+                messages,
+                google=".googleapis.com" in self.base_url,
+                note=REQUIRED_NOTE if any(tool_definition(t) for t in tools) else "",
+            ),
         }
         if reasoning_effort:  # how much the model thinks before answering: the curator's call (llm.curator_options)
             body["reasoning_effort"] = reasoning_effort

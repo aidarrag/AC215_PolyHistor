@@ -13,6 +13,7 @@ Variety (of artists, dates, looks) is asked for in the prompt, not checked: a br
 should be allowed to fill the exhibit with it. One retry with the errors; if it still fails, the caller falls back to the rule (src/selection.py choose).
 
 AGENT_CURATOR_MODEL   default Opus: one call per exhibit, and the judgement is what the exhibit stands on
+AGENT_CURATOR_ATTEMPTS how many submissions before the rule takes over (default 2; 4 on Gemini, see llm.sh)
 """
 
 import json
@@ -28,6 +29,9 @@ from src.lens import _inline_refs, pair_type_definitions
 from src.selection import scores
 
 MODEL = os.environ.get("AGENT_CURATOR_MODEL") or ("claude-opus-5-5" if llm.PROVIDER == "anthropic" else llm.MODEL)
+# How many times the curator may submit before the rule takes over: each try after the first gets the broken rules
+# back as an error. 2 for Opus (one fix is enough); more for a small model that drops required fields (Gemini Flash)
+ATTEMPTS = max(1, int(os.environ.get("AGENT_CURATOR_ATTEMPTS") or 2))
 # A safety bound, not a budget: the curator reads the whole pool (4 lenses x 10-20 paintings, ~850 tokens each). Only a
 # runaway run reaches it; then the rule's ranking decides who is shown, and a warning says so
 MAX_CANDIDATES = 150
@@ -263,7 +267,7 @@ async def curate(
     d = dossier(brief, size, lenses, graph, paintings, neighbours, refine)
     system = PROMPT.read_text().replace("{{exhibit_size}}", str(size))
     messages = [{"role": "user", "content": render(d, cards)}]
-    for attempt in (1, 2):
+    for attempt in range(1, ATTEMPTS + 1):
         # tool_choice stays "auto": Opus models refuse a forced tool call; the prompt asks for submit_exhibit, and an
         # answer without it counts as a failed attempt. The reply's limit and anything else the provider needs come
         # from llm: 16,000 with Anthropic; more for Gemini, whose thinking would use up the reply before the answer
@@ -294,7 +298,7 @@ async def curate(
                 "agent",
                 "CURATOR",
                 f"{len(curation.sections)} sections · {size} picks · {len(curation.pairs)} new "
-                f"pairs" + (" (after one fix)" if attempt == 2 else ""),
+                f"pairs" + (f" (after {attempt - 1} fix{'es' if attempt > 2 else ''})" if attempt > 1 else ""),
             )
             return curation
         log(
@@ -317,7 +321,7 @@ async def curate(
                 ],
             },
         ]
-    raise RuntimeError(f"curator broke the rules twice: {'; '.join(errors)[:300]}")
+    raise RuntimeError(f"curator broke the rules {ATTEMPTS} times: {'; '.join(errors)[:300]}")
 
 
 def unique_pairs(pairs: list[Pair]) -> list[Pair]:

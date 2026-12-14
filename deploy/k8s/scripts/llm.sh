@@ -24,29 +24,36 @@ g() { gcloud --project "${GCP_PROJECT}" "$@"; }
 
 GEMINI_MODEL="${GEMINI_MODEL:-google/gemini-3.5-flash-lite}"
 GEMINI_CURATOR_MODEL="${GEMINI_CURATOR_MODEL:-google/gemini-3.8-flash}"
+CURATOR_ATTEMPTS="${CURATOR_ATTEMPTS:-4}"   # submissions before the rule takes over: a retry fixes what it was told about
 VERTEX_URL="https://aiplatform.googleapis.com/v1/projects/${GCP_PROJECT}/locations/global/endpoints/openapi"
 # The agent pod's identity, as the bucket binding names the API's (api-identity.yaml): the namespace's default
-# ServiceAccount, through Workload Identity.
-AGENT_PRINCIPAL="principal://iam.googleapis.com/projects/$(g projects describe "${GCP_PROJECT}" --format='value(projectNumber)')/locations/global/workloadIdentityPools/${GCP_PROJECT}.svc.id.goog/subject/ns/polyhistor/sa/default"
+# ServiceAccount, through Workload Identity. Looked up only by gemini-setup: the project-number lookup goes to Cloud
+# Resource Manager, whose shared per-minute quota for gcloud logins can run out (a 429), and nothing else needs it.
+agent_principal() {
+    local number
+    number="$(g projects describe "${GCP_PROJECT}" --format='value(projectNumber)')"
+    echo "principal://iam.googleapis.com/projects/${number}/locations/global/workloadIdentityPools/${GCP_PROJECT}.svc.id.goog/subject/ns/polyhistor/sa/default"
+}
 
 case "${1:-}" in
 gemini-setup)
     say "Vertex AI for the agents (project ${GCP_PROJECT})"
     g services enable aiplatform.googleapis.com
-    g projects add-iam-policy-binding "${GCP_PROJECT}" --member="${AGENT_PRINCIPAL}" --role=roles/aiplatform.user \
+    g projects add-iam-policy-binding "${GCP_PROJECT}" --member="$(agent_principal)" --role=roles/aiplatform.user \
         --condition=None >/dev/null
     echo "The agent pod's identity may call Vertex AI (roles/aiplatform.user). Next: make agent-gemini"
     ;;
 gemini)
     k set env deployment/agent LLM_PROVIDER=openai OPENAI_BASE_URL="${VERTEX_URL}" OPENAI_API_KEY=metadata \
-        AGENT_MODEL="${GEMINI_MODEL}" AGENT_CURATOR_MODEL="${GEMINI_CURATOR_MODEL}" AGENT_FAKE=0 >/dev/null
+        AGENT_MODEL="${GEMINI_MODEL}" AGENT_CURATOR_MODEL="${GEMINI_CURATOR_MODEL}" AGENT_CURATOR_ATTEMPTS="${CURATOR_ATTEMPTS}" \
+        AGENT_FAKE=0 >/dev/null
     k rollout status deployment/agent --timeout=180s
     echo "The lenses now call ${GEMINI_MODEL} and the curator ${GEMINI_CURATOR_MODEL}, on Vertex AI (every lens real; no"
     echo "Anthropic credits)."
     echo "Check: curl -s http://<the app's address>/agent/health"
     ;;
 anthropic)
-    k set env deployment/agent LLM_PROVIDER- OPENAI_BASE_URL- OPENAI_API_KEY- AGENT_MODEL- AGENT_CURATOR_MODEL- \
+    k set env deployment/agent LLM_PROVIDER- OPENAI_BASE_URL- OPENAI_API_KEY- AGENT_MODEL- AGENT_CURATOR_MODEL- AGENT_CURATOR_ATTEMPTS- \
         AGENT_FAKE- >/dev/null
     k rollout status deployment/agent --timeout=180s
     echo "The agents are back on the deploy's settings (Anthropic; fake lenses unless the deploy said REAL=1)."
@@ -54,7 +61,7 @@ anthropic)
 status)
     say "what the agents call"
     k get deployment agent -o jsonpath='{range .spec.template.spec.containers[0].env[*]}{.name}={.value}{"\n"}{end}' |
-        grep -E '^(LLM_PROVIDER|OPENAI_BASE_URL|AGENT_MODEL|AGENT_CURATOR_MODEL|AGENT_FAKE)=' ||
+        grep -E '^(LLM_PROVIDER|OPENAI_BASE_URL|AGENT_MODEL|AGENT_CURATOR_MODEL|AGENT_CURATOR_ATTEMPTS|AGENT_FAKE)=' ||
         echo "the deploy's settings (Anthropic)"
     k get pods -l app=agent
     ;;
