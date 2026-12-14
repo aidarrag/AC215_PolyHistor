@@ -153,18 +153,18 @@ Every pull request, and every merge to `main`, runs the gate on GitHub Actions (
 
 You don't need to run the tests yourself before a pull request: CI runs them on every push to the PR and shows the result there. To get the answer before you push, run `make test-<service>` for one service, or `make check` for everything (slow: it builds every image).
 
-**Coverage today, and the floor CI enforces** (MS4 asks for at least 50%). When you raise a service's coverage, raise its floor in the Makefile (`$(call COV,<service>,<floor>)`) to just under the new figure:
+**Coverage today, and the floor CI enforces** (MS5 asks for at least 70%; every service's floor is 70 or above). When you raise a service's coverage, raise its floor in the Makefile (`$(call COV,<service>,<floor>)`) to just under the new figure:
 
 | Service | Coverage | Floor | Owner | To do |
 | --- | --- | --- | --- | --- |
-| agent | 89% | 50 | Moksha | more tests of the endpoints and the CLI; a system test of a real lens |
-| api (+ shared packages) | 89% | 50 | Moksha (search package: Kyle) | |
+| agent | 89% | 70 | Moksha | more tests of the endpoints and the CLI; a system test of a real lens |
+| api (+ shared packages) | 89% | 70 | Moksha (search package: Kyle) | |
 | index-images | 99% | 95 | Andrew | |
 | polyhistor_clip (in the index-images container) | 93% | 90 | Andrew | |
-| preprocess | 53% | 50 | Alex | |
+| preprocess | 93% | 90 | Alex | |
 | index-text | 80% | 75 | Benedict | the rest needs the bge model: system tests of token counting, embedding and a full rebuild |
 | ingest | 97% | 90 | Alex | |
-| tag | 56% | 52 | Alex | |
+| tag | 76% | 73 | Alex | |
 | data_versioning (bash; tests, no coverage figure) | — | — | Alex | |
 | frontend (`node --test` on `js/model.js`, ESLint; the e2e flow is in the system job) | — | — | Alex | |
 | describe (in the preprocess container) | 99% | 95 | Kyle | the real model runs only in one `system` test, by hand on a Mac |

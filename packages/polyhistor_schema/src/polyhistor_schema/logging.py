@@ -55,7 +55,8 @@ def log(step: str, event: str = "", message: str = "", level: str = "info", **fi
         print(json.dumps(line, default=str), flush=True)
         return
 
-    event = event or fields.pop("status", "").upper() or ("WARNING" if level == "warning" else "")
+    # status may be a word ("done") or a number (an HTTP status): either names the line's event
+    event = event or str(fields.pop("status", "")).upper() or ("WARNING" if level == "warning" else "")
     if not message:  # a call without a message: show its fields compactly
         message = " · ".join(f"{k}={v}" for k, v in fields.items())
     prefix = (
