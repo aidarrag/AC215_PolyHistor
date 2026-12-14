@@ -40,8 +40,8 @@ flowchart LR
 | Refine | wireframe 2 | remove, add from the pool, swap with the section's bench, keep; **Refine** sends a sentence and re-runs only the curator; the **Session** tab holds the edits and *Export JSON* |
 
 Two things from the wireframes are not built and are scoped out of MS4: saved exhibits and user accounts (the
-preference pairs of wireframe 2 need somewhere to live), and a public gallery of exhibits. Both are Milestone 5 at
-the earliest and need a database the app does not have yet.
+preference pairs of wireframe 2 need somewhere to live), and a public gallery of exhibits. Both are future work
+and need a database the app does not have yet.
 
 ![The deployed page after a run](../reports/ms4/cloudrun/01-deployed-page.jpg)
 
@@ -106,8 +106,10 @@ its brief and the data version).
 
 ## 3. Technical architecture
 
-From development to deployment. The same images run in both places; what changes is where the data comes from and
-where the API is.
+From development to deployment. The same three images (frontend, agent, api) run on a laptop under docker compose
+and on a Kubernetes cluster on Google Cloud (Milestone 5). What changes is where the data comes from, how the pieces
+find each other, and which model the agents call. Milestone 4's Cloud Run deployment is kept as a second path
+([deploy/README.md](../deploy/README.md)); the cluster is the one we demo.
 
 ```mermaid
 flowchart LR
@@ -129,63 +131,69 @@ flowchart LR
   end
   subgraph GH["GitHub"]
     REPO["repo: code, prompts, .dvc pointers<br/>branch protection: CI summary"]
-    CI["Actions: lint · tests with coverage ·<br/>image builds · system tests on the fixture"]
-    REPO --> CI
+    CI["ci.yml: lint · tests with coverage (floor 70) ·<br/>image builds · system tests on the fixture"]
+    CD["deploy-app.yml: /deploy-app on main →<br/>CI, then make gke-deploy as github-deployer"]
+    REPO --> CI --> CD
   end
-  subgraph GCP["Google Cloud · us-central1"]
+  subgraph GCP["Google Cloud · project ac-215-project-511620 · us-central1"]
     direction TB
-    AR["Artifact Registry<br/>polyhistor/api, agent, frontend : &lt;commit&gt;"]
+    AR["Artifact Registry<br/>polyhistor/api, agent, frontend<br/>tagged by commit, pinned by digest"]
     BK["GCS bucket<br/>dvc_store/ (DVC) · releases/&lt;version&gt;/ (plain)"]
-    SM["Secret Manager<br/>anthropic-api-key"]
-    subgraph RUN["Cloud Run"]
-      CRF["polyhistor-frontend<br/>nginx :80, public"]
-      CRA["polyhistor-agent<br/>:8000, ingress internal,<br/>1 instance, CPU always on"]
-      CRP["polyhistor-api<br/>:8000, 4 GiB, scale to zero,<br/>/bucket mounted (GCS FUSE)"]
+    VX["Vertex AI<br/>Gemini (testing)"]
+    subgraph GKE["GKE cluster polyhistor-cluster (Pulumi: VPC, subnet, Cloud NAT; 3 × e2-standard-2)"]
+      direction TB
+      GW["Gateway · global external load balancer<br/>fixed address polyhistor-gateway-ip"]
+      FE["frontend Deployment<br/>2 pods · nginx :80"]
+      AG["agent Deployment<br/>1 pod (jobs in memory) · :8000"]
+      AP["api Deployment<br/>1–3 pods (HPA, CPU 70%) · :8000"]
+      GW --> FE
+      FE -->|/agent/*| AG
+      FE -->|/api/*| AP
+      AG -->|API_URL=http://api:8000| AP
     end
-    LOG["Cloud Logging + Metrics<br/>LOG_FORMAT=json"]
-    CRF -->|VPC egress| CRA
-    CRF --> CRP
-    CRA -->|API_URL| CRP
-    BK -->|releases/data-v2 at /bucket| CRP
-    SM -->|ANTHROPIC_API_KEY| CRA
-    AR --> RUN
-    RUN --> LOG
+    LOG["Cloud Logging + Monitoring<br/>LOG_FORMAT=json · load balancer metrics"]
+    BK -->|"releases/data-v2 at /data<br/>GCS FUSE, read-only, Workload Identity"| AP
+    AG -->|LLM_PROVIDER=openai, Workload Identity| VX
+    AR --> GKE
+    GKE --> LOG
   end
-  EXT["Anthropic API · Wikipedia · AIC API · WikiArt"]
+  EXT["Anthropic API (production) · Wikipedia · AIC API · WikiArt"]
   DATA <-->|make push-data / pull-data| BK
   DEV -->|git push / PR| REPO
-  DEV -->|make deploy-app: buildx amd64, push| AR
+  DEV -->|make gke-up · gke-deploy| GKE
+  CD -->|push images · kubectl apply| AR
   AGC --> EXT
-  CRA --> EXT
+  AG --> EXT
   PIPE -->|ingest| EXT
-  PUB["anyone<br/>https://polyhistor-frontend-….run.app"] --> CRF
+  PUB["anyone<br/>http://136.81.125.16"] --> GW
 ```
 
-**Containers and ports.** Every service listens on its own port inside the container and compose publishes it on
-the host; Cloud Run publishes the container port on an https URL.
+**Containers and where they run.** Every service listens on its own port inside the container; compose publishes it
+on the laptop, and on the cluster a Kubernetes Service gives it a name the others call (`http://api:8000`).
 
-| Service | Image (`services/<name>/Dockerfile`) | In the container | Compose | Cloud Run |
+| Service | Image (`services/<name>/Dockerfile`) | In the container | Compose | GKE (`deploy/k8s/base`, `deploy/k8s/gke`) |
 | --- | --- | --- | --- | --- |
-| frontend | nginx 1.27 + `public/` + `nginx.conf.template` | :80 | :3000 | public URL; `API_UPSTREAM`, `AGENT_UPSTREAM`, `RESOLVER` from env |
-| agent | python 3.11, FastAPI, the Anthropic SDK; no models | :8000 | :8002 | ingress internal, `--max-instances 1`, `--no-cpu-throttling`, key via `--set-secrets` |
-| api | python 3.11, FastAPI, CLIP + bge + FAISS baked in | :8000 | :8000 | 4 GiB / 2 CPU, bucket mounted, `CHROMA_MODE=embedded` |
-| chromadb | `chromadb/chroma:0.5.23` | :8000 | :8001 | not deployed: the API searches the saved vectors in memory |
-| ingest, preprocess, index-images, index-text, tag, describe, data-versioning | python 3.11 each; `describe` runs Gemma locally | — | run to completion | not deployed: batch jobs on a laptop (Vertex AI Pipelines is a Milestone 5 question) |
+| frontend | nginx 1.27 + `public/` + `nginx.conf.template` | :80 | :3000 | Deployment, 2 pods, behind the Gateway; nginx resolves `api` and `agent` through the cluster's DNS |
+| agent | python 3.11, FastAPI, the Anthropic SDK; no models | :8000 | :8002 | Deployment, 1 pod, `Recreate` (an exhibit job lives in the process); the Anthropic key from a Secret when deployed with `REAL=1`; Gemini on Vertex AI with `make agent-gemini` |
+| api | python 3.11, FastAPI, CLIP + bge + FAISS baked in | :8000 | :8000 | Deployment, 1 to 3 pods (`hpa.yaml`, CPU 70%), 1 CPU / 2 GiB requested; the data release mounted read-only from the bucket (GCS FUSE CSI); its own ServiceAccount, trusted by the bucket |
+| chromadb | `chromadb/chroma:0.5.23` | :8000 | :8001 | not deployed: the API searches the saved vectors in memory (`CHROMA_MODE=embedded`) |
+| ingest, preprocess, index-images, index-text, tag, describe, data-versioning | python 3.11 each; `describe` runs Gemma locally | — | run to completion | not deployed: batch jobs on a laptop, released to the bucket with `make release-data` |
 
 **Cloud building blocks** (the lecture's table): container registry = Artifact Registry; object storage = the GCS
-bucket; serverless compute = Cloud Run; secrets = Secret Manager; logs and metrics = Cloud Logging; the LLM platform
-is Anthropic's API rather than Vertex AI (Gemini via Vertex AI is the comparison planned for the model evaluation);
-Kubernetes (GKE) is Milestone 5.
+bucket; orchestration = GKE, created and deleted with Pulumi (`make gke-up`, `make gke-down`; the state lives in
+`gs://ac-215-project-511620-pulumi-state`); load balancing = the Gateway API on a reserved address, so the URL survives
+a rebuilt cluster; scaling = a HorizontalPodAutoscaler on the API (`deploy/k8s/hpa.yaml`, measured in
+`reports/ms5/k8s/gke-scaling.log`); CI/CD = GitHub Actions; logs and metrics = Cloud Logging and Monitoring; the LLM
+platform is Anthropic's API in production, with Gemini on Vertex AI as the cheap testing path (lenses on Gemini 3.5
+Flash-Lite, the curator on Gemini 3.8 Flash; `services/agent/src/openai_compat.py`).
 
-**Identity and secrets.** No key is in git or in an image. Locally, `.env` holds `ANTHROPIC_API_KEY` and the DVC
-key sits outside the repo (`../secrets/`). In the cloud each service has its own runtime service account with the
-least it needs: the API's reads the bucket, the agents' reads one secret, the page's has no role. The agents are
-reachable only from the page, through the project's VPC. `make deploy-agent` deploys with fake lenses unless
-`REAL=1`, so a public URL never spends credits by default. Details: [deploy/README.md](../deploy/README.md).
-
-**Repository layout** (the lecture's "think in microservices"): one folder per container under `services/`, the
-shared contract and search code under `packages/`, the data under `data/` (git-ignored, DVC-versioned), the deploy
-scripts under `deploy/`, evidence under `reports/<milestone>/`, and secrets outside the repo.
+**Identity and secrets.** No key is in git or in an image. Locally, `.env` holds `ANTHROPIC_API_KEY` and the DVC key
+sits outside the repo (`../secrets/`). On the cluster nothing needs a key file: the API's pods read the bucket and
+the agent's pod calls Vertex AI as themselves (Workload Identity); the nodes' account (`gke-nodes`) may only pull
+images and write logs; the Anthropic key becomes a Kubernetes Secret only when a deploy asks for real lenses
+(`REAL=1`). CD signs in as `github-deployer`, whose key is a repository secret and whose roles are limited to pushing
+images, applying the workloads, reading the address and reading the data release: it cannot create or delete the
+cluster or change anyone's access. Details: [deploy/k8s/README.md](../deploy/k8s/README.md).
 
 ## 4. Data flow: one request, end to end
 
@@ -349,4 +357,4 @@ container, every container has a folder.
 | Refine an exhibit | Refine → Running | `orchestrator.refine`, curator | agent | `services/agent` |
 | Text and image search | search.html; the tools | `polyhistor_search`, the indexes | api, index-* | `packages/polyhistor_search`, `services/index_*` |
 | A growing, versioned catalog | — (offline) | ingest, preprocess, tag, describe, DVC | pipeline, data-versioning | `services/*`, `data/` |
-| Saved exhibits, accounts, a public gallery | not built | — | — | Milestone 5 (needs a database) |
+| Saved exhibits, accounts, a public gallery | not built | — | — | future work (needs a database) |
