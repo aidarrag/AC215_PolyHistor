@@ -327,10 +327,10 @@ hook:
 ##   Kinds: unit (one function) and integration (several parts, with stand-ins for what is outside: a temporary catalog,
 ##   a fake Claude) run here. System tests need a running service and are marked `system`: make test-api-live.
 ##   Coverage: each run measures the service's own code (src/), prints the lines no test runs, writes
-##   coverage/<service>.xml and coverage/<service>-html/, and fails below the service's floor (COV_FLOOR, 50%).
+##   coverage/<service>.xml and coverage/<service>-html/, and fails below the service's floor (COV_FLOOR, 70%: MS5).
 PYTEST = uv run --frozen --no-sync --with "pytest>=8,<9" --with "pytest-cov>=6,<7" python -m pytest -v --no-header \
 	-p no:cacheprovider
-COV_FLOOR = 50
+COV_FLOOR = 70
 # $(call COV,<service>[,<floor>]): the options above, for one service
 COV = -m "not system" --cov=src --cov-report=term-missing --cov-report=xml:/coverage/$(1).xml \
 	--cov-report=html:/coverage/$(1)-html --cov-fail-under=$(or $(2),$(COV_FLOOR))
@@ -348,7 +348,7 @@ test-preprocess:
 	@docker compose build --quiet preprocess
 	@echo; echo "=== preprocess ==="
 	@$(TEST_RUN) -v ./services/preprocess/tests:/repo/services/preprocess/tests preprocess $(PYTEST) tests \
-	  $(call COV,preprocess)
+	  $(call COV,preprocess,90)
 
 test-index-images:
 	@docker compose build --quiet index-images
@@ -435,7 +435,7 @@ cloud-evidence:
 test-tag:
 	@docker compose build --quiet tag
 	@echo; echo "=== tag ==="
-	@$(TEST_RUN) --entrypoint "" -v ./services/tag/tests:/repo/services/tag/tests tag $(PYTEST) tests $(call COV,tag,52)
+	@$(TEST_RUN) --entrypoint "" -v ./services/tag/tests:/repo/services/tag/tests tag $(PYTEST) tests $(call COV,tag,73)
 
 ## make test-data-versioning: dvc_tool.sh on a throwaway git repo with a fake dvc (bash: no coverage figure).
 test-data-versioning:
