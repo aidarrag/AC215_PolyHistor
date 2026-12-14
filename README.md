@@ -140,6 +140,14 @@ What each of us does next for CD:
 - **Kyle**: `make gke-up` before a demo (CD deploys to the cluster that exists; it does not create one), `make gke-down` after.
 - **Everyone**: to ship a merged change, put `/deploy-app` in the merge commit's message, or press **Run workflow**. Watch it under Actions > Deploy app; the run's summary has the address.
 
+## Known issues and limitations
+
+- **Text overlaps on some screen sizes.** In a small or narrow window a few labels on the page overlap. The page is laid out for one laptop or desktop screen.
+- **No layout for phones.** There is no mobile version of the page.
+- **An exhibit can take several minutes on GKE.** In our tests on the cluster with the Gemini models (13 December 2026), a brief took from about 1.5 to 7 minutes, most of it the curator's call. Right after a deploy the API also needs a few minutes to load its models before it answers.
+- **The cheaper models fail more often.** To save Anthropic credits, the agents on GKE can run on Gemini instead of Claude (`make agent-gemini`). The curator is then more likely to fail: its answer is cut short or breaks its own rules. The exhibit still appears, chosen by a ranking rule, but without the curator's sections and argument. What we measured, and the settings that help: [deploy/k8s/README.md](deploy/k8s/README.md#gemini-for-testing-no-anthropic-credits).
+- **The cluster's own limits** (one agent pod, so an exhibit in progress is lost when that pod restarts; HTTP only; a cluster that is deleted between uses, so the public address answers only while it is up): [deploy/k8s/README.md](deploy/k8s/README.md#known-limits).
+
 ## MS4: CI and tests (what each of us does next)
 
 Every pull request, and every merge to `main`, runs the gate on GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)): ruff, hadolint and actionlint, every service's tests in its own container with coverage, a build of the images without tests, and the system tests on the whole app. A pull request is tested as it would be merged: the current `main` with your branch merged in. How it all works, and how to add tests: [docs/development.md](docs/development.md#checks-tests-and-ci).
