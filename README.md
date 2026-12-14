@@ -150,11 +150,6 @@ make gke-down       # delete the cluster; the address, the images and the bucket
 
 **Continuous deployment** (Moksha): a commit on `main` with `/deploy-app` in its message (or **Actions > Deploy app > Run workflow**) runs CI and then `make gke-deploy` on GitHub's runner, as the `github-deployer` service account: the course's cheese-app-v4 pattern ([.github/workflows/deploy-app.yml](.github/workflows/deploy-app.yml), [how it works](deploy/k8s/README.md#continuous-deployment-cd)). Every merge runs CI; deploying waits for the phrase because the cluster is up only around demos, so an automatic deploy would fail whenever it's down ([why](deploy/k8s/README.md#continuous-deployment-cd)).
 
-What each of us does next for CD:
-- **Alex** (project owner, repository admin): once, `make gke-ci-setup` (the deploy account and its key), then the `gh secret set` / `gh variable set` lines it prints. Optional: under Settings > Environments > `production`, require a reviewer before each deploy.
-- **Kyle**: `make gke-up` before a demo (CD deploys to the cluster that exists; it does not create one), `make gke-down` after.
-- **Everyone**: to ship a merged change, put `/deploy-app` in the merge commit's message, or press **Run workflow**. Watch it under Actions > Deploy app; the run's summary has the address.
-
 ## Known issues and limitations
 
 - **Text overlaps on some screen sizes.** In a small or narrow window a few labels on the page overlap. The page is laid out for one laptop or desktop screen.
@@ -164,16 +159,11 @@ What each of us does next for CD:
 - **No retraining workflow.** PolyHistor trains no model of its own: search uses pretrained models (CLIP and bge) and the agents use Claude or Gemini, on a fixed, versioned collection (`data-v2`). There is no new data to train or run on for now, so nothing retrains automatically. What is automatic: every pull request rebuilds the pipeline on the 50-painting fixture and runs the search-quality tests, and a deploy runs only after that CI passes.
 - **The cluster's own limits** (one agent pod, so an exhibit in progress is lost when that pod restarts; HTTP only; a cluster that is deleted between uses, so the public address answers only while it is up): [deploy/k8s/README.md](deploy/k8s/README.md#known-limits).
 
-## MS4: CI and tests (what each of us does next)
+## CI, tests and coverage
 
 Every pull request, and every merge to `main`, runs the gate on GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)): ruff, hadolint and actionlint, every service's tests in its own container with coverage, a build of the images without tests, and the system tests on the whole app. A pull request is tested as it would be merged: the current `main` with your branch merged in. How it all works, and how to add tests: [docs/development.md](docs/development.md#checks-tests-and-ci).
 
 **How we work (GitHub Flow).** Branch from an up-to-date `main`, make your first commit, push, and open a **draft PR** right away (`gh pr create --draft`): from then on every push to your branch runs CI on the PR (a push without a PR runs nothing). When CI is green, mark it ready and merge. If the PR says *out-of-date*, click **Update branch**; if it says *has conflicts*, run `git pull origin main`, fix the marked lines, commit and push. The full walkthrough, with what each PR state means: [the workflow](docs/development.md#the-workflow-branch-draft-pr-merge-github-flow).
-
-**Everyone, once:**
-1. Merge `main` into your branch, or rebase onto it. The CI PR reformatted every Python file with ruff, so expect conflicts on older branches. Resolve them, then run `make format`.
-2. Run `make hook` (needs uv). Git never installs a hook from a clone, so each of us does it once. It then runs ruff and the small file checks on each commit, so format problems are caught before they reach CI.
-3. Mark any test that needs the network, real data, a model or a key with `@pytest.mark.system`, so `make test` and CI leave it out.
 
 You don't need to run the tests yourself before a pull request: CI runs them on every push to the PR and shows the result there. To get the answer before you push, run `make test-<service>` for one service, or `make check` for everything (slow: it builds every image).
 
@@ -193,15 +183,30 @@ You don't need to run the tests yourself before a pull request: CI runs them on 
 | frontend (`node --test` on `js/model.js`, ESLint; the e2e flow is in the system job) | — | — | Alex | |
 | describe (in the preprocess container) | 99% | 95 | Kyle | the real model runs only in one `system` test, by hand on a Mac |
 
-**Without tests yet** (CI only builds their images). Each needs a `tests/` folder, a `test-<service>` target in the Makefile and a line in the `test` matrix of `ci.yml`; copy `test-agent`:
+**What no test runs** (from the coverage reports of CI on `main`, 14 December 2026). Every service has tests; these are the modules and functions they do not reach:
 
-| Service | Owner |
-| --- | --- |
-| — (every service has tests now) | |
+| Service | Modules mostly untested | Functions no test runs |
+| --- | --- | --- |
+| agent | `cli.py` (0%: the command-line runner behind `make exhibit`); `main.py` (77%) | `cli.main`, `main.start_refine` (the refine endpoint), `tools.similar_paintings`, `tools.Tools.connect`, `fake.fixture_lenses`, `lens.LensFailed.__init__`; `main.exhibits` is under half run |
+| api (+ shared packages) | `polyhistor_search/rag_example.py` (0%: the MS2 retrieval example, a script) | `rag_example.main`; in `polyhistor_schema`: `paths.force_rebuild`, `paths.raw_dir`, `paths.manifest_path`, `paths.fixtures_path`, `models.PaintingLink.support` |
+| tag | `evaluate.py` (46%: the tag evaluation, run by hand with a key) | in `evaluate.py`: `main`, `load_cases`, `load_variants`, `run_once`, `run_variant`, `read_jsonl`, `report`, `short`, `write_summary`, `write_detail` |
+| index-text | — | `token_counter`, `embed_and_store` (both need the bge model); `main` is under half run |
+| polyhistor_clip | — | `load_model` (needs the CLIP weights) |
+| preprocess | — | `build_fixture.client` |
+| describe, index-images, ingest | — | none: every function is run by at least one test |
 
-**System tests** run in CI's `system` job (`make test-system`: the whole app on the fixture with fake lenses, a brief through the page to an exhibit). Add a flow of yours to [tests/system/test_app.py](tests/system/test_app.py). **Coming next:** more agent tests (Moksha).
+No coverage figure at all: the page's `app.js`, `map.js`, `welcome.js` and `data-service.js`, which no test runs (only `model.js` has unit tests; ESLint checks all five, and the system tests call the page's server as the page does but do not run its JavaScript); `data_versioning` (a bash tool: tests, no figure); and the deploy scripts and the Pulumi program under `deploy/`, which have no automated tests and were run by hand, with their logs under `reports/`. Tests marked `system` (they need the network, a model or a key) are left out of these figures.
 
-**For Alex** (repository admin): in Settings → Branches, add a rule for `main`: require a pull request before merging (0 approvals, so we can merge our own PRs), require the **CI summary** status check, require branches to be up to date before merging, and **do not allow bypassing the above settings** ("Include administrators"), so admins can't push to `main` directly either. Create the `milestone4` branch when we submit.
+**System tests** run in CI's `system` job (`make test-system`: the whole app on the fixture with fake lenses, a brief through the page to an exhibit). Add a flow of yours to [tests/system/test_app.py](tests/system/test_app.py).
+
+## MS5 evidence
+
+- **On Kubernetes:** the page, the agents and the API on a three-node GKE cluster built with Pulumi, on a fixed public address, **http://136.81.125.16** (it answers only while the cluster is up: we delete the cluster between uses). The guide is [deploy/k8s/README.md](deploy/k8s/README.md); the architecture is in [docs/design.md](docs/design.md#3-technical-architecture)
+- **Scaling:** the API goes from one pod to three, by hand and by the autoscaler; the commands and what we measured are in [deploy/k8s/README.md](deploy/k8s/README.md#what-we-saw-on-gke), the logs in [reports/ms5/k8s/](reports/ms5/k8s/)
+- **CI:** every pull request and every merge runs the lint, each service's tests with coverage, and the system tests ([.github/workflows/ci.yml](.github/workflows/ci.yml)). Every service's coverage floor is 70% or above: [the table, and what no test runs](#ci-tests-and-coverage)
+- **CD:** a merge to `main` with `/deploy-app` in its message runs CI and then deploys to the cluster ([.github/workflows/deploy-app.yml](.github/workflows/deploy-app.yml); how it works, and why a merge doesn't deploy on its own: [deploy/k8s/README.md](deploy/k8s/README.md#continuous-deployment-cd))
+- **Which file shows which requirement:** [reports/ms5/README.md](reports/ms5/README.md)
+- **What doesn't work yet:** [Known issues and limitations](#known-issues-and-limitations)
 
 ## MS3 evidence
 
