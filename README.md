@@ -26,6 +26,21 @@ Open **http://localhost:3000**, type a brief, and generate an exhibit. The lens 
 
 Every other command is in [docs/development.md](docs/development.md#all-commands).
 
+## Usage
+
+Open the page (**http://localhost:3000** after `make run` or `make fixture`, or the cluster's address), type a brief and press **Generate**. Some briefs to try:
+
+- The modern city, 1860–1930
+- Water and light: rivers, harbours and the sea
+- Suprematists and their literary companions – marketplace of ideas
+- 19th-century German development and culture
+
+The page is meant to explain itself. A few things worth knowing:
+
+- **Click a painting**, on the map or in the strip along the bottom, to learn more about it and see its connections: what each lens found in it and the paintings it pairs with.
+- **Swap** and **Remove**, in the painting's panel, replace a painting or take it out of the exhibit. **Keep** holds a painting in place through later changes.
+- **To rework the same exhibit**, type what to change in the box at the bottom of the panel (for example "drop the war idea, more Dutch painters") and press **Refine**. Only the curator runs again, on the research the lenses already did.
+
 ## Build Pipeline
 
 ```
