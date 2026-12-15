@@ -201,6 +201,8 @@ No coverage figure at all: the page's `app.js`, `map.js`, `welcome.js` and `data
 
 ## MS5 evidence
 
+- **Demo video:** [PolyHistor demo video](https://drive.google.com/file/d/1d2IrjXzSqqtKykzifYQzb6vl8OlEoX0Z/view) (on Google Drive; it opens without signing in)
+- **Blog post:** [PolyHistor on the AC215 projects site](https://harvard-iacs.github.io/AC215-Projects/projects/ac215-fall-2026/polyhistor/) (the page appears there once the course staff merge our submission, [pull request 38](https://github.com/Harvard-IACS/AC215-Projects/pull/38), which holds the post's text and images)
 - **On Kubernetes:** the page, the agents and the API on a three-node GKE cluster built with Pulumi, on a fixed public address, **http://136.81.125.16** (it answers only while the cluster is up: we delete the cluster between uses). The guide is [deploy/k8s/README.md](deploy/k8s/README.md); the architecture is in [docs/design.md](docs/design.md#3-technical-architecture)
 - **Scaling:** the API goes from one pod to three, by hand and by the autoscaler; the commands and what we measured are in [deploy/k8s/README.md](deploy/k8s/README.md#what-we-saw-on-gke), the logs in [reports/ms5/k8s/](reports/ms5/k8s/)
 - **CI:** every pull request and every merge runs the lint, each service's tests with coverage, and the system tests ([.github/workflows/ci.yml](.github/workflows/ci.yml)). Every service's coverage floor is 70% or above: [the table, and what no test runs](#ci-tests-and-coverage)
