@@ -1,0 +1,121 @@
+The "Deploy to GKE" job of the Deploy app run on 82c6870, 2026-12-15 (times are UTC)
+the whole log: https://github.com/aidarrag/AC215_PolyHistor/actions/runs/49428752036/job/152154025026
+104 of the log's 629 lines. Left out: the runner's own steps (set up job, checkout, post checkout, complete job: 124 lines)
+and, in the build step, the image builds' layer-by-layer progress (lines starting with #), a progress bar and empty lines (401);
+of the build lines only each image's "exporting manifest list" line is kept: its digest is the one the pods run.
+Every { and } reads as *** here: GitHub masks a secret line by line, and the key is a JSON file, so most likely its
+first and last lines are a lone brace. The key itself appears nowhere.
+
+=== step: Free disk space
+00:35:47 ##[group]Run sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
+00:35:47 sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
+00:35:47 shell: /usr/bin/bash -e ***0***
+00:35:47 env:
+00:35:47   GCP_PROJECT: ac-215-project-511620
+00:35:47   REAL:
+00:35:47 ##[endgroup]
+00:37:24 Filesystem      Size  Used Avail Use% Mounted on
+00:37:24 /dev/root        72G   39G   33G  55% /
+
+=== step: Settings and the deployment key
+00:37:24 ##[group]Run if [[ -z "$***GCP_PROJECT***" ]]; then echo "::error::Set the repository variable GCP_PROJECT"; exit 1; fi
+00:37:24 if [[ -z "$***GCP_PROJECT***" ]]; then echo "::error::Set the repository variable GCP_PROJECT"; exit 1; fi
+00:37:24 if [[ -z "$***KEY***" ]]; then echo "::error::Add the repository secret GOOGLE_APPLICATION_CREDENTIALS"; exit 1; fi
+00:37:24 # The laptop's defaults (bucket, data version, tags); GCP_PROJECT and REAL above win over them
+00:37:24 cp .env.example .env
+00:37:24 # The key, readable by this user only, outside the repo; deploy/k8s/shell.sh mounts the file this names
+00:37:24 mkdir -p "$***RUNNER_TEMP***/secrets"
+00:37:24 (umask 077 && printf '%s' "$***KEY***" >"$***RUNNER_TEMP***/secrets/deployment.json")
+00:37:24 echo "GOOGLE_APPLICATION_CREDENTIALS=$***RUNNER_TEMP***/secrets/deployment.json" >>"$***GITHUB_ENV***"
+00:37:24 shell: /usr/bin/bash -e ***0***
+00:37:24 env:
+00:37:24   GCP_PROJECT: ac-215-project-511620
+00:37:24   REAL:
+00:37:24   KEY: ***
+00:37:24 ##[endgroup]
+
+=== step: Build, push and roll out
+00:37:24 ##[group]Run make gke-deploy
+00:37:24 make gke-deploy
+00:37:24 shell: /usr/bin/bash -e ***0***
+00:37:24 env:
+00:37:24   GCP_PROJECT: ac-215-project-511620
+00:37:24   REAL:
+00:37:24   GOOGLE_APPLICATION_CREDENTIALS: /home/runner/work/_temp/secrets/deployment.json
+00:37:24   ANTHROPIC_API_KEY:
+00:37:24 ##[endgroup]
+00:37:24 REAL= NO_BUILD= deploy/k8s/shell.sh scripts/deploy-gke.sh
+00:39:40 === api: build for linux/amd64, push us-central1-docker.pkg.dev/ac-215-project-511620/polyhistor/api:data-v2-82c6870
+00:42:38 #16 exporting manifest list sha256:fd4ee1197351b5ed9e05f8bfa9c6e23e3d9abc0854d9fbc37e7904e59241f781 done
+00:43:30 WARNING: current commit information was not captured by the build: git was not found in the system: exec: "git": executable file not found in $PATH
+00:43:41 us-central1-docker.pkg.dev/ac-215-project-511620/polyhistor/api:data-v2-82c6870
+00:43:43 === agent: build for linux/amd64, push us-central1-docker.pkg.dev/ac-215-project-511620/polyhistor/agent:82c6870
+00:43:58 #14 exporting manifest list sha256:842022048dc2f2c8866ce8e7525183e0978f11d8cadc75df418bdbad07422a34 done
+00:43:59 WARNING: current commit information was not captured by the build: git was not found in the system: exec: "git": executable file not found in $PATH
+00:44:01 us-central1-docker.pkg.dev/ac-215-project-511620/polyhistor/agent:82c6870
+00:44:02 === frontend: build for linux/amd64, push us-central1-docker.pkg.dev/ac-215-project-511620/polyhistor/frontend:82c6870
+00:44:07 #9 exporting manifest list sha256:b851ce1b87ebdcb26fa9c34a8c34d51c429e4cae32f46caca1244941fb6e2a33 done
+00:44:07 WARNING: current commit information was not captured by the build: git was not found in the system: exec: "git": executable file not found in $PATH
+00:44:08 us-central1-docker.pkg.dev/ac-215-project-511620/polyhistor/frontend:82c6870
+00:44:10 namespace/polyhistor created
+00:44:11 namespace/polyhistor configured
+00:44:11 serviceaccount/api created
+00:44:11 configmap/agent-config created
+00:44:11 configmap/api-config created
+00:44:11 configmap/deploy-settings-gm4mbmdk68 created
+00:44:11 service/agent created
+00:44:12 service/api created
+00:44:12 service/frontend created
+00:44:12 persistentvolume/polyhistor-data created
+00:44:12 persistentvolumeclaim/polyhistor-data created
+00:44:13 deployment.apps/agent created
+00:44:13 deployment.apps/api created
+00:44:13 deployment.apps/frontend created
+00:44:13 gateway.gateway.networking.k8s.io/polyhistor created
+00:44:14 httproute.gateway.networking.k8s.io/polyhistor created
+00:44:14 gcpbackendpolicy.networking.gke.io/frontend created
+00:44:14 healthcheckpolicy.networking.gke.io/frontend created
+00:44:14 Waiting for deployment "frontend" rollout to finish: 0 of 2 updated replicas are available...
+00:44:18 Waiting for deployment "frontend" rollout to finish: 1 of 2 updated replicas are available...
+00:44:19 deployment "frontend" successfully rolled out
+00:44:19 Waiting for deployment "agent" rollout to finish: 0 of 1 updated replicas are available...
+00:44:27 deployment "agent" successfully rolled out
+00:44:27 Waiting for deployment "api" rollout to finish: 0 of 1 updated replicas are available...
+00:46:50 deployment "api" successfully rolled out
+00:46:51 gateway.gateway.networking.k8s.io/polyhistor condition met
+00:46:52 Waiting for http://136.81.125.16 to answer...
+00:49:05 ***"status":"ok","catalog_size":12534,"catalog":"/data/releases/data-v2/processed/data-v2/artworks.parquet","versions":***"dataset_version":"data-v2","clip_model":"ViT-B-32/laion2b_s34b_b79k","text_embedding_model":"BAAI/bge-base-en-v1.5","git_commit":"82c6870"***
+00:49:05 Deployed to gke_ac-215-project-511620_us-central1-a_polyhistor-cluster: http://136.81.125.16   (fake lenses)
+00:49:05   Look:    kubectl get pods -o wide        kubectl top pods        (make k8s-shell)
+00:49:05   Scale:   kubectl scale deployment api --replicas=3
+00:49:05   Load:    scripts/load.sh 300 8 http://136.81.125.16           (searches only: no Claude call, no cost)
+00:49:05   Delete:  make gke-down                                      the cluster costs money while it exists
+
+=== step: The app's address and what is running
+00:49:05 ##[group]Run # The single quotes are on purpose: CONTEXT and ADDRESS are set inside the tools container (gcp-login.sh)
+00:49:05 # The single quotes are on purpose: CONTEXT and ADDRESS are set inside the tools container (gcp-login.sh)
+00:49:05 # shellcheck disable=SC2016
+00:49:05 ***
+00:49:05   echo "### Deployed commit $***GITHUB_SHA::7*** ($([[ "$***REAL***" == 1 ]] && echo "real lenses" || echo "fake lenses"))"
+00:49:05   echo '```'
+00:49:05   deploy/k8s/shell.sh bash -c 'source scripts/gcp-login.sh && gke_credentials &&
+00:49:05     kubectl --context "$***CONTEXT***" -n polyhistor get deployments,pods -o wide &&
+00:49:05     echo && echo "http://$(gcloud compute addresses describe "$***ADDRESS***" --global --format="value(address)")"' 2>&1 || true
+00:49:05   echo '```'
+00:49:05 *** >>"$***GITHUB_STEP_SUMMARY***"
+00:49:05 shell: /usr/bin/bash -e ***0***
+00:49:05 env:
+00:49:05   GCP_PROJECT: ac-215-project-511620
+00:49:05   REAL:
+00:49:05   GOOGLE_APPLICATION_CREDENTIALS: /home/runner/work/_temp/secrets/deployment.json
+00:49:05 ##[endgroup]
+
+=== step: Remove the key
+00:49:08 ##[group]Run rm -rf "$***RUNNER_TEMP***/secrets"
+00:49:08 rm -rf "$***RUNNER_TEMP***/secrets"
+00:49:08 shell: /usr/bin/bash -e ***0***
+00:49:08 env:
+00:49:08   GCP_PROJECT: ac-215-project-511620
+00:49:08   REAL:
+00:49:08   GOOGLE_APPLICATION_CREDENTIALS: /home/runner/work/_temp/secrets/deployment.json
+00:49:08 ##[endgroup]
