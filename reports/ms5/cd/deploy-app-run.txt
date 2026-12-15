@@ -1,0 +1,61 @@
+PolyHistor continuous deployment: the Deploy app run of 2026-12-15 00:24 UTC
+run: https://github.com/aidarrag/AC215_PolyHistor/actions/runs/49428752036
+started by hand (Actions > Deploy app > Run workflow) on main · commit: 82c6870 (the merge of PR #66)
+result: success · 00:24:32 to 00:49:13 UTC, 24 min 41 s
+cluster: gke_ac-215-project-511620_us-central1-a_polyhistor-cluster, made by make gke-up about an hour earlier and
+still empty: the run created the namespace and everything in it (a first deploy, not an update)
+
+[jobs] $ gh run view 49428752036 --json jobs
+JOB                                                 RESULT    STARTED   FINISHED  TOOK
+CI / Build frontend                                 success   00:24:36  00:24:43  7 s
+CI / Lint (ruff, hadolint, actionlint)              success   00:24:36  00:24:48  12 s
+CI / Tests, ingest                                  success   00:24:36  00:25:55  1 min 19 s
+CI / Tests, agent                                   success   00:24:36  00:26:04  1 min 28 s
+CI / Tests, tag                                     success   00:24:36  00:26:17  1 min 41 s
+CI / Tests, describe                                success   00:24:36  00:26:32  1 min 56 s
+CI / Tests, frontend                                success   00:24:36  00:26:35  1 min 59 s
+CI / Tests, preprocess                              success   00:24:36  00:26:55  2 min 19 s
+CI / Tests, data-versioning                         success   00:24:36  00:27:09  2 min 33 s
+CI / Tests, index-images                            success   00:24:36  00:28:49  4 min 13 s
+CI / Tests, index-text                              success   00:24:36  00:29:17  4 min 41 s
+CI / Tests, polyhistor-clip                         success   00:24:36  00:29:19  4 min 43 s
+CI / Tests, api                                     success   00:24:36  00:29:22  4 min 46 s
+CI / System tests (the whole app, on the fixture)   success   00:24:36  00:35:35  10 min 59 s
+CI / CI summary                                     success   00:35:38  00:35:41  3 s
+Deploy to GKE                                       success   00:35:44  00:49:11  13 min 27 s
+
+[steps of "Deploy to GKE"]
+STEP                                                RESULT    STARTED   FINISHED  TOOK
+Set up job                                          success   00:35:45  00:35:45  0 s
+Run actions/checkout@v4                             success   00:35:45  00:35:47  2 s
+Free disk space                                     success   00:35:47  00:37:24  1 min 37 s
+Settings and the deployment key                     success   00:37:24  00:37:24  0 s
+Build, push and roll out                            success   00:37:24  00:49:05  11 min 41 s
+The app's address and what is running               success   00:49:05  00:49:08  3 s
+Remove the key                                      success   00:49:08  00:49:08  0 s
+Post Run actions/checkout@v4                        success   00:49:08  00:49:09  1 s
+Complete job                                        success   00:49:09  00:49:09  0 s
+
+After the run, from a laptop (the pods are pinned to the digests of the images this run pushed; git_commit below
+is the commit the API's image was built from):
+
+[00:50] $ kubectl -n polyhistor get deployments,pods,gateway -o wide
+NAME                       READY   UP-TO-DATE   AVAILABLE   AGE     CONTAINERS   IMAGES                                                                                                                                         SELECTOR
+deployment.apps/agent      1/1     1            1           5m58s   agent        us-central1-docker.pkg.dev/ac-215-project-511620/polyhistor/agent@sha256:842022048dc2f2c8866ce8e7525183e0978f11d8cadc75df418bdbad07422a34      app=agent
+deployment.apps/api        1/1     1            1           5m58s   api          us-central1-docker.pkg.dev/ac-215-project-511620/polyhistor/api@sha256:fd4ee1197351b5ed9e05f8bfa9c6e23e3d9abc0854d9fbc37e7904e59241f781        app=api
+deployment.apps/frontend   2/2     2            2           5m58s   frontend     us-central1-docker.pkg.dev/ac-215-project-511620/polyhistor/frontend@sha256:b851ce1b87ebdcb26fa9c34a8c34d51c429e4cae32f46caca1244941fb6e2a33   app=frontend
+
+NAME                           READY   STATUS    RESTARTS   AGE     IP            NODE                                                  NOMINATED NODE   READINESS GATES
+pod/agent-fbbf7b9b8-2twcw      1/1     Running   0          5m59s   10.144.1.4    gke-polyhistor-cluste-polyhistor-pool-b85c3861-6p99   <none>           <none>
+pod/api-7b7879b544-kbcpd       2/2     Running   0          5m59s   10.144.0.5    gke-polyhistor-cluste-polyhistor-pool-b85c3861-sknh   <none>           <none>
+pod/frontend-5b4846b46-7z2zs   1/1     Running   0          5m59s   10.144.1.5    gke-polyhistor-cluste-polyhistor-pool-b85c3861-6p99   <none>           <none>
+pod/frontend-5b4846b46-d5nq5   1/1     Running   0          5m59s   10.144.2.14   gke-polyhistor-cluste-polyhistor-pool-b85c3861-kj2f   <none>           <none>
+
+NAME                                           CLASS                            ADDRESS         PROGRAMMED   AGE
+gateway.gateway.networking.k8s.io/polyhistor   gke-l7-global-external-managed   136.81.125.16   True         5m59s
+
+[00:51:05] $ curl http://136.81.125.16/api/health
+{"status":"ok","catalog_size":12534,"catalog":"/data/releases/data-v2/processed/data-v2/artworks.parquet","versions":{"dataset_version":"data-v2","clip_model":"ViT-B-32/laion2b_s34b_b79k","text_embedding_model":"BAAI/bge-base-en-v1.5","git_commit":"82c6870"}}
+
+[00:51:05] $ curl http://136.81.125.16/agent/health
+{"status":"ok","model":"claude-haiku-5-5","lenses":["artist","historical","literary","visual"],"fake_lenses":["artist","historical","literary","visual"],"api_url":"http://api:8000","web_search":false}
